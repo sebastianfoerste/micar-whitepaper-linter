@@ -10,5 +10,6 @@
 | [0006](0006-shared-site-tokens.md) | Shared site tokens (light theme; dark theme removed 2026-10-21) | Accepted |
 | [0007](0007-lei-rules.md) | LEI check-digit and consistency rules | Accepted |
 | [0008](0008-strict-exit-codes.md) | Exit codes of `--coverage --strict` and strict directory runs | Accepted (2026-11-10) |
+| [0009](0009-native-ixbrl-reporting-manual-and-consistency.md) | Native offline iXBRL / ESMA Reporting Manual checks, Table 4 sustainability indicators, and cross-field consistency | Accepted (2026-11-27) |
 
 Each record has Status, Context, Options, Decision, Consequences and a non-negotiables check. "Accepted" records describe code in this repository; "Proposed" records describe nothing built yet, except ADR 0005, whose point rules are built for every Annex point that a template field carries.

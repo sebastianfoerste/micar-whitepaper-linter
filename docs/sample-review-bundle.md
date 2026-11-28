@@ -143,7 +143,7 @@ Pass: 18  |  Review: 2  |  Missing: 1  |  Blockers: 3
            Section: 'notification_date'  (15 words)
 
 Warnings:
-  -  Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 5 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.
+  -  Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 6 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.
 
 ==============================================================================
 First-pass screening only. The draft is not package-ready. The white paper notification or submission for approval (Art. 8(1), Art. 16(2), second subparagraph, Art. 17(1), point (a), Art. 18(2), point (k), Art. 51(11) MiCAR) should not enter an external review or filing workflow until BLOCKER items are cured and a lawyer has signed off.
@@ -159,7 +159,7 @@ This tool is not legal advice.
 - **Rules Requiring Review**: 2 (the fact-dependent deposit floor and custody under Annex II, Part G)
 - **Missing Sections**: 1 (format: a JSON draft cannot satisfy the XHTML/iXBRL notification format)
 - **Open Blockers**: 3 (`COMMON.IXBRL_TAGGING`, `ANNEX_II.G.DEPOSIT_FLOOR_REVIEW`, `ANNEX_II.G.CUSTODY`)
-- **Not Run**: 70 field-level checks (the 65 point rules `ANNEX_II.A.P1` to `ANNEX_II.G.P5` and the template rules `ITS.PREDEFINED_TEXT`, `ITS.FIELD_FORMATS`, `ITS.CODE_LISTS`, `RTS.SUSTAINABILITY_INDICATORS`, `RTS.CLASSIFICATION_DATA`). They run only on drafts in the numbered-field layout; the JSON draft has no field numbers, so the report has no finding for them, neither open nor passed, and one note says so.
+- **Not Run**: 71 field-level checks (the 65 point rules `ANNEX_II.A.P1` to `ANNEX_II.G.P5` and the template rules `ITS.PREDEFINED_TEXT`, `ITS.FIELD_FORMATS`, `ITS.CODE_LISTS`, `RTS.SUSTAINABILITY_INDICATORS`, `ITS.CROSS_FIELD_CONSISTENCY`, `RTS.CLASSIFICATION_DATA`). They run only on drafts in the numbered-field layout; the JSON draft has no field numbers, so the report has no finding for them, neither open nor passed, and one note says so.
 
 ---
 

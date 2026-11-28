@@ -496,3 +496,27 @@ Example testing: ESLint executes every doc example and fails CI if incorrect exa
 
 ### Q8. CUAD and LegalBench accuracy reporting
 See B.14: CUAD → AUPR, precision@80%/90% recall, Jaccard≥0.5 span match, no intervals; LegalBench → balanced accuracy (exact match) / F1 per task, no intervals. Both **Observed** in code.
+
+---
+
+## Addendum: Live-network verification (November 2026)
+
+> **Verification dates:** 2026-11-25 (web search + GitHub API via MCP) and 2026-11-27 (direct ESMA and EUR-Lex Publications Office Cellar downloads).
+> **Evidence tags:** **Observed** = inspected directly via GitHub API/MCP or downloaded primary file from ESMA / Cellar; **Claimed** = public vendor product pages, press releases, or search summaries where the vendor application was not signed up for or run.
+
+### 1. Existing products resolved from October 2026 DNS blind spots
+- **Solidcheck (`solidcheck.io/free-tools/mica-xbrl-checker`) — Claimed:** Confirmed live. Markets a browser-based free MiCA White Paper XBRL Checker plus an XBRL export/generator tool and public MiCA Whitepaper Explorer covering OTHR, ART, and EMT against ESMA taxonomy data types, LEI formatting, and formula rules, alongside paid `DARA` on-chain risk monitoring tiers.
+- **easyESEF / easyMiCA (`easyesef.eu/mica/`) — Claimed:** Confirmed live. Markets an `.xlsb` Excel-based generator built on RECEiX and Arelle with 24 EU language support and Arelle validation.
+- **PwC Legal × Auditchain Labs START on Pacioli.ai (`pwc.de`) — Claimed:** Confirmed live. Markets isolated client instances with template-driven OTHR/ART/EMT workflows, automated ITS rulebook checks, integrated external PwC Legal validation, cryptographic timestamped audit trails, and iXBRL/`.xls`/`.pdf`/`.html` exports.
+- **Crypto Risk Metrics (`crypto-risk-metrics.com`) — Claimed:** Confirmed live. Lists a MiCA White Paper XBRL Checker, plain-text-to-XBRL formatting (including for lawyers), MiCA ESG indicator data, and managed white paper notification/consent services for exchanges.
+- **DataTracks Rainbow (`datatracks.com`), CoreFiling (`corefiling.com/mica`), Eunice (`eunice.ai`), and Bluprynt (`bluprynt.com`) — Claimed:** Confirmed live across enterprise iXBRL conversion/Beacon validation (`DataTracks`, `CoreFiling`) and AI-assisted white paper library/gap analysis (`Eunice` with CMS legal opinions; `Bluprynt` with Avalanche on-chain status metadata).
+
+### 2. Newly identified market entrants (November 2026)
+- **Micalytics (`micalytics.com`) — Claimed (ring: direct-drafting-filing):** Dedicated MiCA white paper authoring and ESMA iXBRL filing platform with structured OTHR/ART/EMT templates, Annex code mapping, risk libraries, and real-time ESMA formula linkbase validation. Enterprise quote/subscription pricing.
+- **Micahub (`micahub.net` / `micahub.ai`) — Claimed (ring: direct-drafting-filing):** Combines CASP scoping, ESMA register lookup, and an AI dataroom with a deterministic XHTML/iXBRL generator validated locally with Arelle against ESMA formula linkbases.
+- **Compliora AI (`compliora.ai`), MiCAR Whitepapers Europe (`micarwhitepapers.eu`), and Pazl (`pazl.ai`) — Claimed (ring: direct-drafting-filing):** Commercial/AI-assisted MiCA scoping and PDF/HTML-to-iXBRL conversion services targeting NCA filings (BaFin, AFM, CSSF).
+
+### 3. Open-source & ESMA primary-source status
+- **Arelle (`github.com/Arelle/Arelle`, Apache-2.0) — Observed:** [Issue #1898 ("ESMA MiCA Validation Rules")](https://github.com/Arelle/Arelle/issues/1898), queried via GitHub API on 2026-11-25, remains `open` since `2025-09-09` with `0` comments, `0` assignees, and no linked pull request. GitHub repository searches on 2026-11-25 surfaced no new open-source MiCA white paper linters.
+- **ESMA MiCA White Paper Taxonomy & Reporting Manual — Observed:** Downloaded directly from `esma.europa.eu` on 2026-11-27. `mica_taxonomy_2025.zip` (v1.0.0, publication date `2025-03-31`, 504 concrete `xbrli:item` concepts and 215 abstract concepts across Tables 2, 3 and 4) and `mica_taxonomy_reporting_manual_v1.0.pdf` (`ESMA65-55014868-14829`, July 2025, 22 pages) remain the current published ESMA specifications.
+

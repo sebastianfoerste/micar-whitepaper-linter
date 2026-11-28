@@ -10,6 +10,7 @@ from functools import partial
 
 from micar_linter.anchors import SourceAnchor, build_source_anchors
 from micar_linter.classification_data import classification_issues
+from micar_linter.consistency import cross_field_issues
 from micar_linter.contact import CONTACT_FIELDS, has_email_address, has_period_in_days, has_telephone_number
 from micar_linter.lei import (
     PARTY_SECTIONS,
@@ -1125,6 +1126,7 @@ FIELD_TEMPLATE_RULE_IDS = frozenset(
         "ITS.CODE_LISTS",
         "RTS.SUSTAINABILITY_INDICATORS",
         "RTS.CLASSIFICATION_DATA",
+        "ITS.CROSS_FIELD_CONSISTENCY",
     }
 )
 FIELD_ONLY_RULE_IDS = POINT_RULE_IDS | FIELD_TEMPLATE_RULE_IDS
@@ -1262,12 +1264,19 @@ def _field_types_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
 
 
 def _sustainability_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
-    """Fields S.1 to S.16 of Delegated Regulation (EU) 2025/422 (template_checks.py). Missing when none of
+    """Fields S.1 to S.36 of Delegated Regulation (EU) 2025/422 (template_checks.py). Missing when none of
     S.1 to S.9 holds an answer."""
     answers, _ = _fields(whitepaper)
     issues, answered = sustainability_issues(answers, whitepaper.language == "de")
     status = "missing" if not answered else "review" if issues else "pass"
     return Finding(rule=rule, status=status, word_count=0, issues=tuple(issues))
+
+
+def _cross_field_consistency_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Cross-field and MiCAR statutory timeline checks across numbered fields (consistency.py)."""
+    answers, _ = _fields(whitepaper)
+    status, issues = cross_field_issues(answers, whitepaper.type, whitepaper.language == "de")
+    return Finding(rule=rule, status=status, word_count=0, issues=issues)
 
 
 def _classification_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
@@ -1286,6 +1295,7 @@ TEMPLATE_RULE_CHECKS: dict[str, Callable[[Rule, Whitepaper], Finding]] = {
     "ITS.CODE_LISTS": _field_types_finding,
     "RTS.SUSTAINABILITY_INDICATORS": _sustainability_finding,
     "RTS.CLASSIFICATION_DATA": _classification_finding,
+    "ITS.CROSS_FIELD_CONSISTENCY": _cross_field_consistency_finding,
 }
 
 

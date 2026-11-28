@@ -106,6 +106,11 @@ SUSTAINABILITY = (
     ", and against Delegated Regulation (EU) 2025/422 and the templates of Implementing Regulation (EU) 2024/2984"
 )
 OJ_CHECKED = {
+    "COMMON.IXBRL_TAGGING": (
+        "Checked on 2026-11-27 against ESMA's MiCA White Papers Taxonomy 2025 v1.0.0 "
+        "(publicationDate 2025-03-31, mica_taxonomy_2025.zip) and ESMA's MiCA White Paper "
+        "Reporting Manual v1.0 (ESMA65-55014868-14829, July 2025)."
+    ),
     "COMMON.RISK_WARNING": _oj_checked("Art. 6(5), Art. 19(4) or Art. 51(4)"),
     "COMMON.MANAGEMENT_STATEMENT": _oj_checked("Art. 6(6), Art. 19(5), Art. 51(5) or the templates", TEMPLATES),
     "ANNEX_I.A": _oj_checked("Annex I Part A or the templates", TEMPLATES),
@@ -383,8 +388,9 @@ def examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                 "missing",
                 {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
                 "A JSON, DOCX, PDF or Markdown draft cannot carry Inline XBRL, so the blocker stays open. "
-                "An XHTML file is checked for the Inline XBRL 1.1 and ESMA MiCA taxonomy namespaces and "
-                "then shows Review, because tag completeness needs a taxonomy validator. A saved iXBRL viewer "
+                "An XHTML file is checked for Inline XBRL 1.1, closed ESMA MiCA Taxonomy 2025 concepts and "
+                "table entry points, and offline ESMA Reporting Manual v1.0 rules, and then shows Review "
+                "because Formula 1.0 tag completeness needs a taxonomy validator. A saved iXBRL viewer "
                 "page stays Missing: its text is unpacked for the content checks, and its format is not checked.",
             )
         ]
@@ -775,9 +781,14 @@ TEMPLATE_VERIFICATION = {
     "ITS.FIELD_FORMATS": _TEMPLATE_OJ.format(also=": the legend of Table 1 and the form column of Tables 2 to 4"),
     "ITS.CODE_LISTS": _TEMPLATE_OJ.format(also=": the form column of Tables 2 to 4"),
     "RTS.SUSTAINABILITY_INDICATORS": (
-        "Checked on 2026-11-04 against the English and German Official Journal text of Delegated Regulation (EU) "
-        "2025/422 (OJ L, 2025/422, 31.3.2025) as the Publications Office Cellar served it: Art. 4(1) and (2) and "
-        "Tables 1 to 3 of its Annex. No amendment or corrigendum was searched for."
+        "Checked on 2026-11-27 against the English and German Official Journal text of Delegated Regulation (EU) "
+        "2025/422 (OJ L, 2025/422, 31.3.2025) as the Publications Office Cellar served it: Art. 4(1), (2) and "
+        "(3) and Tables 1 to 4 of its Annex. No amendment or corrigendum was searched for."
+    ),
+    "ITS.CROSS_FIELD_CONSISTENCY": (
+        "Checked on 2026-11-27 against Art. 8(5), Art. 9(1), Art. 12(2), Art. 28 and Art. 51(11) and (13) MiCAR "
+        "(OJ L 150, 9.6.2023), Annex Tables 2 to 4 of Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, "
+        "3.12.2024), and Art. 6(2) of Delegated Regulation (EU) 2025/422 (OJ L, 2025/422, 31.3.2025)."
     ),
     "RTS.CLASSIFICATION_DATA": (
         "Checked against the OJ on 2026-11-04: Art. 1 to 4 and items 1 to 29 of the Annex against the English and "
@@ -794,6 +805,7 @@ TEMPLATE_ANSWERS = {
     "ITS.CODE_LISTS": "codes of the template's closed lists",
     "RTS.SUSTAINABILITY_INDICATORS": "the indicators and their formats",
     "RTS.CLASSIFICATION_DATA": "the register data and the identifier conditions",
+    "ITS.CROSS_FIELD_CONSISTENCY": "coherent dates, goals, flags, Member States and S.2 LEI",
 }
 _KIND_NAMES = {
     "date": "a date YYYY-MM-DD",
@@ -1089,6 +1101,53 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
         ]
     if rule.rule_id == "RTS.CLASSIFICATION_DATA":
         return _classification_examples(regime, no_fields)
+    if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
+        return [
+            no_fields,
+            _numbered_example(
+                "No comparable field pair",
+                "missing",
+                regime,
+                (("A.1", "Name", "Synthetic Offeror GmbH, a fictional company"),),
+                "The draft holds none of the date, goal, flag, Member State or S.2 LEI pairs checked together.",
+            ),
+            _numbered_example(
+                "Publication lead time below 20 working days and overlapping host state",
+                "review",
+                regime,
+                (
+                    ("01", "Date of notification", "2026-03-02"),
+                    ("F.5", "The type of submission", "NEWT"),
+                    ("F.10", "Publication date", "2026-03-16"),
+                    ("F.9", "Starting date of offer to the public or admission to trading", "2026-03-20"),
+                    ("F.18", "Home Member State", "DE"),
+                    ("F.19", "Host Member States", "DE, FR"),
+                ),
+                "Only 10 weekdays lie between 2026-03-02 and 2026-03-16 (Art. 8(5) MiCAR asks for at least 20 "
+                "working days), and Host Member States repeat Home Member State DE.",
+            ),
+            _numbered_example(
+                "Consistent timelines and cross-field values",
+                "pass",
+                regime,
+                (
+                    ("01", "Date of notification", "2026-03-02"),
+                    ("F.5", "The type of submission", "NEWT"),
+                    ("F.10", "Publication date", "2026-03-30"),
+                    ("F.9", "Starting date of offer to the public or admission to trading", "2026-04-01"),
+                    ("F.18", "Home Member State", "DE"),
+                    ("F.19", "Host Member States", "FR, AT"),
+                    ("B.1", "Issuer different from offeror or person seeking admission to trading", "false"),
+                    ("E.4", "Minimum subscription goals", "1000000 EUR"),
+                    ("E.3", "Fundraising target", "2500000 EUR"),
+                    ("E.5", "Maximum subscription goals", "5000000 EUR"),
+                    ("S.2", "Relevant legal entity identifier", SYNTHETIC_LEI),
+                    ("A.6", "Legal entity identifier", SYNTHETIC_LEI),
+                ),
+                "Notification to publication spans 20 weekdays before the starting date, goals and flags agree, "
+                "Host Member States exclude DE, and S.2 matches A.6.",
+            ),
+        ]
     return [
         no_fields,
         _numbered_example(
@@ -1112,6 +1171,13 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
             regime,
             _replaced(INDICATORS, "S.8", "1.2 MWh"),
             "The template reports the energy consumption in kWh.",
+        ),
+        _numbered_example(
+            "Optional Table 4 indicator without S.33",
+            "review",
+            regime,
+            (*INDICATORS, ("S.17", "Energy mix", "45.5%")),
+            "S.17 is optional (Art. 4(3)), so disclosing it requires source and methodology field S.33.",
         ),
         _numbered_example(
             "Mandatory indicators in the template's formats",
@@ -1335,6 +1401,27 @@ def _template_status_logic(rule: Rule) -> str:
             "report those defects again. The items of the Annex and the fields that carry them:</p>"
             f"{_classification_table()}"
         )
+    if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
+        return (
+            '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, no comparable '
+            "pair of fields is answered across the checks below.</li>"
+            "<li><strong>Review</strong>: one or more cross-field or statutory timeline invariants fail: "
+            "fewer than 20 weekdays from notification to publication (Art. 8(5) MiCAR for Title II, Art. 51(11) "
+            "for EMTs; 7 weekdays for Title II <code>MODI</code> under Art. 12(2); skipped on <code>CORR</code>/"
+            "<code>EROR</code>) or publication earlier than notification; publication on or after the offer or "
+            "admission starting date for Title II (Art. 9(1)) or EMTs (Art. 51(13)), or after the starting date "
+            "for ARTs (Art. 28), skipped on <code>MODI</code>/<code>CORR</code>/<code>EROR</code>; party "
+            "registration date after notification date; subscription start after end, or time-limited flag "
+            "contradicting subscription dates/N/A; fundraising goals out of order (min &lt;= target &lt;= max) "
+            "where explicit currencies do not conflict; utility-token flags contradicting (<code>D.6</code> vs "
+            "<code>G.6</code>, or <code>05</code> true while <code>D.6</code>/<code>G.6</code> false; "
+            "<code>05=false</code> with true flags stays in <code>ITS.PREDEFINED_TEXT</code>); <code>B.1=false</code> "
+            "with filled Part B fields (<code>B.2</code>/<code>B.7</code>); Host Member States repeating Home "
+            "Member State (all-EU/EEA formulations skipped); or <code>S.2</code> LEI matching no party LEI "
+            "(Art. 6(2) of Delegated Regulation (EU) 2025/422).</li>"
+            f"{no_fields}<li><strong>Pass</strong>: at least one comparable pair is present and every checked "
+            "invariant holds.</li></ul>"
+        )
     return (
         '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of fields S.1 to S.9 '
         "holds an answer other than a placeholder.</li>"
@@ -1343,9 +1430,12 @@ def _template_status_logic(rule: Rule) -> str:
         "one number in kWh of up to 18 digits with up to 5 decimals and a full stop as decimal separator "
         "({DECIMAL-18/5}; “per year” may follow); S.8 exceeds 500 000 kWh and one of S.10 to S.16 is empty, absent, "
         "a placeholder or marked not applicable (Art. 4(2)); S.8 cannot be read and one of S.10 to S.16 is not "
-        "answered; or an answered S.10 is not a percentage {DECIMAL-11/10} or an answered S.11 to S.14 is not an "
-        "amount {DECIMAL-18/5}, with up to five words for its unit. An amount in MWh, GWh or TWh is converted for "
-        "the threshold and still goes to review.</li>"
+        "answered; below 500 000 kWh a voluntarily disclosed indicator of S.10 to S.11 or S.12 to S.14 lacks "
+        "S.15 or S.16 (Art. 4(2), second subparagraph); an answered S.10 or Table 4 S.17/S.23/S.26/S.32 is not a "
+        "percentage {DECIMAL-11/10}, an answered S.18 is neither kWh {DECIMAL-18/5} nor a percentage "
+        "{DECIMAL-11/10}, or an answered S.11 to S.14 or S.19/S.20/S.22/S.24/S.25/S.27/S.31 is not an amount "
+        "{DECIMAL-18/5}; or a disclosed optional Table 4 indicator group lacks its source field S.33 to S.36 "
+        "(Art. 4(3)). An amount in MWh, GWh or TWh is converted for the threshold and still goes to review.</li>"
         f"{no_fields}<li><strong>Pass</strong>: none of the above.</li></ul>"
     )
 
@@ -1441,11 +1531,19 @@ def _template_limitations(rule: Rule) -> list[str]:
         ]
     if rule.rule_id == "RTS.SUSTAINABILITY_INDICATORS":
         items += [
-            "Checks S.1 to S.16 only. The optional indicators S.17 to S.36 of Table 4 of Delegated Regulation (EU) "
-            "2025/422 and their sources are not checked, nor the content of any indicator, the calculation guidance "
-            "of Art. 6 or whether S.1 to S.5 agree with the fields of Implementing Regulation (EU) 2024/2984 they "
-            "refer to.",
+            "Checks mandatory Table 2 (S.1 to S.9), supplementary Table 3 (S.10 to S.16 above 500 000 kWh, and "
+            "S.15/S.16 when Table 3 indicators are disclosed voluntarily) and optional Table 4 (S.17 to S.36 "
+            "formats and S.33 to S.36 sources when disclosed). Does not check the substantive content of an "
+            "indicator or the calculation guidance of Art. 6 of Delegated Regulation (EU) 2025/422; LEI matching "
+            "between S.2 and the party fields is checked by <code>ITS.CROSS_FIELD_CONSISTENCY</code>.",
             "S.8 of exactly 500 000 kWh does not exceed the threshold of Art. 4(2).",
+        ]
+    if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
+        items += [
+            "Lead-time checks count weekdays (Monday to Friday) and do not deduct Member State public holidays.",
+            "Conflicting explicit currencies across minimum, target and maximum subscription goals are skipped rather "
+            "than converted at an assumed exchange rate.",
+            "Whether an LEI is current in GLEIF is not queried.",
         ]
     return items
 
@@ -1812,11 +1910,20 @@ def status_logic(rule: Rule) -> str:
             '<ul class="plain"><li><strong>Missing</strong>: the draft is JSON, DOCX, PDF or Markdown, or a saved '
             "iXBRL viewer page. A viewer page packs the white paper into a script; the content checks read the "
             "unpacked text, and the viewer's rendering is not the XHTML document itself.</li>"
-            "<li><strong>Review</strong>: the draft is any other XHTML file. The check reports namespace problems "
-            "and always adds that tag completeness was not checked. It knows the 2025 taxonomy (namespace date "
-            "2025-03-31); facts tagged in an ESMA MiCA namespace with another date, which ESMA uses for later "
-            "releases, are named as a version the check does not know.</li><li><strong>Pass</strong>: never. This is "
-            "a fail-closed format gate.</li></ul>"
+            "<li><strong>Review</strong>: the draft is any other XHTML file. The check validates XML well-formedness, "
+            "the Inline XBRL 1.1 namespace, closed ESMA MiCA Taxonomy 2025 concept membership and table entry points "
+            "(226 Table 2, 204 Table 3, 136 Table 4 concepts; rejects <code>mica_all.xsd</code> and abstract "
+            "concepts), and offline ESMA Reporting Manual v1.0 rules (entity identifiers/schemes, ISO 17442 LEI "
+            "check digits, whole-day periods, no <code>xbrli:segment</code> and typed-only <code>xbrli:scenario</code>, "
+            "<code>decimals</code> without <code>precision</code>, inconsistent numeric/non-numeric duplicates across "
+            "<code>ix:continuation</code>, <code>@escape</code> matching <code>textBlockItemType</code>, "
+            "<code>xml:lang</code> inheritance, <code>ix:hidden</code> non-nil rules and <code>-ix-hidden</code> "
+            "links, no <code>&lt;base&gt;</code>/<code>xml:base</code>, no scripts or executable handlers, inline "
+            "<code>&lt;svg&gt;</code>, embedded <code>data:</code> image MIME/magic bytes, no <code>@target</code>, "
+            "no external CSS, and no inline <code>display:none</code> on visible facts). It always appends that "
+            "Formula 1.0 tag completeness was not checked. Facts in an ESMA MiCA namespace with another release "
+            "date are named as an unknown version.</li><li><strong>Pass</strong>: never. This is a fail-closed "
+            "format gate.</li></ul>"
         )
     if rule.rule_id == "COMMON.LEI_CHECK_DIGITS":
         return (
@@ -2098,7 +2205,8 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
         (
             "Reads draft metadata and percentages only. It does not test accuracy or decide whether a floor is met."
             if rule.rule_id == "ANNEX_II.G.DEPOSIT_FLOOR_REVIEW"
-            else "Checks the file format and taxonomy namespace only, not tag completeness."
+            else "Checks file format, ESMA MiCA Taxonomy 2025 vocabulary/table entry points and offline ESMA "
+            "Reporting Manual v1.0 rules, not Formula 1.0 tag completeness."
             if rule.rule_id == "COMMON.IXBRL_TAGGING"
             else "Works offline on the characters of each code. It does not confirm that an LEI is registered, "
             "current or held by the entity the draft names."
@@ -2433,6 +2541,17 @@ def source_links(rule: Rule) -> str:
         return (
             f'<a href="{REPO}/blob/main/src/micar_linter/rules/points.py">rules/points.py</a> and '
             f'<a href="{REPO}/blob/main/src/micar_linter/point_fields.py">point_fields.py</a>'
+        )
+    if rule.rule_id == "COMMON.IXBRL_TAGGING":
+        return (
+            f'<a href="{REPO}/blob/main/src/micar_linter/rules/common.py">rules/common.py</a>, '
+            f'<a href="{REPO}/blob/main/src/micar_linter/ixbrl.py">ixbrl.py</a> and '
+            f'<a href="{REPO}/blob/main/src/micar_linter/mica_taxonomy.py">mica_taxonomy.py</a>'
+        )
+    if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
+        return (
+            f'<a href="{REPO}/blob/main/src/micar_linter/rules/templates.py">rules/templates.py</a> and '
+            f'<a href="{REPO}/blob/main/src/micar_linter/consistency.py">consistency.py</a>'
         )
     if rule.rule_id == "RTS.CLASSIFICATION_DATA":
         return (

@@ -4,8 +4,8 @@ Read on 2026-11-04 from the English and German Official Journal text of Implemen
 2024/2984 (OJ L, 2024/2984, 3.12.2024) as the Publications Office Cellar serves it: the legend of Table 1
 of its Annex and the column "Form and standards to be used for reporting" of Tables 2, 3 and 4. The
 sustainability indicators S.1 to S.16 come from Tables 2 and 3 of the Annex to Delegated Regulation (EU)
-2025/422 (OJ L, 2025/422, 31.3.2025), read the same day in English and German. No corrigendum to either act
-was searched for.
+2025/422 (OJ L, 2025/422, 31.3.2025), read the same day in English and German; Table 4 optional indicators
+S.17 to S.36 were added on 2026-11-27 from the same Annex. No corrigendum to either act was searched for.
 
 Only fields with a data type or a closed list are listed. Free text, the predefined texts (fields 02 to 07 of
 Table 2, I.02 to I.07 of Tables 3 and 4, which ITS.PREDEFINED_TEXT reads) and the date of notification (field
@@ -254,13 +254,15 @@ NOTIFICATION_DATE_FIELDS = {
 }
 NOTIFICATION_DATE_NAMES = ("Date of notification", "Datum der Mitteilung")
 
-# Delegated Regulation (EU) 2025/422, Annex: Table 2 (mandatory, S.1 to S.9) and Table 3 (supplementary,
-# S.10 to S.16, required where S.8 exceeds 500 000 kWh, Art. 4(2)). Kinds: free text, a date, an amount in kWh
-# {DECIMAL-18/5}, a percentage {DECIMAL-11/10} and an amount in another unit {DECIMAL-18/5}.
+# Delegated Regulation (EU) 2025/422, Annex: Table 2 (mandatory, S.1 to S.9), Table 3 (supplementary,
+# S.10 to S.16, required where S.8 exceeds 500 000 kWh, Art. 4(2)), and Table 4 (optional, S.17 to S.36,
+# Art. 4(3)). Kinds: free text, a date, kWh {DECIMAL-18/5}, a percentage {DECIMAL-11/10}, another amount
+# {DECIMAL-18/5}, and S.18 accepting kWh {DECIMAL-18/5} or a percentage {DECIMAL-11/10}.
 TEXT = "text"
 ENERGY_KWH = "energy_kwh"
 PERCENTAGE = "percentage"
 QUANTITY = "quantity"
+ENERGY_OR_PERCENTAGE = "energy_or_percentage"
 
 SUSTAINABILITY_FIELDS: dict[str, tuple[str, str, str]] = {
     "S.1": ("Name", "Bezeichnung", TEXT),
@@ -299,9 +301,79 @@ SUSTAINABILITY_FIELDS: dict[str, tuple[str, str, str]] = {
     "S.14": ("GHG intensity", "THG-Intensität", QUANTITY),
     "S.15": ("Key energy sources and methodologies", "Wichtigste energiebezogene Quellen und Methoden", TEXT),
     "S.16": ("Key GHG sources and methodologies", "Wichtigste THG-Quellen und -Methoden", TEXT),
+    "S.17": ("Energy mix", "Energiemix", PERCENTAGE),
+    "S.18": ("Energy use reduction", "Senkung des Energieverbrauchs", ENERGY_OR_PERCENTAGE),
+    "S.19": ("Carbon intensity", "CO2-Intensität", QUANTITY),
+    "S.20": (
+        "Scope 3 DLT GHG emissions \u2013 Value chain",
+        "Scope-3-DLT-Treibhausgasemissionen \u2014 Wertschöpfungskette",
+        QUANTITY,
+    ),
+    "S.21": (
+        "GHG emissions reduction targets or commitments",
+        "Ziele oder Verpflichtungen zur Verringerung der Treibhausgasemissionen",
+        TEXT,
+    ),
+    "S.22": (
+        "Generation of waste electrical and electronic equipment (WEEE)",
+        "Aufkommen von Elektro- und Elektronik-Altgeräten (EEAG)",
+        QUANTITY,
+    ),
+    "S.23": (
+        "Non-recycled WEEE ratio",
+        "Anteil nicht recycelter Elektro- und Elektronik-Altgeräte",
+        PERCENTAGE,
+    ),
+    "S.24": ("Generation of hazardous waste", "Erzeugung gefährlicher Abfälle", QUANTITY),
+    "S.25": ("Generation of waste (all types)", "Erzeugung von Abfällen (alle Arten)", QUANTITY),
+    "S.26": (
+        "Non-recycled waste ratio (all types)",
+        "Anteil nicht recycelter Abfälle (alle Arten)",
+        PERCENTAGE,
+    ),
+    "S.27": ("Waste intensity (all types)", "Abfallintensität (alle Arten)", QUANTITY),
+    "S.28": (
+        "Waste reduction targets or commitments (all types)",
+        "Ziele oder Verpflichtung zur Vermeidung von Abfällen (alle Arten)",
+        TEXT,
+    ),
+    "S.29": (
+        "Impact of the use of equipment on natural resources",
+        "Auswirkungen des Einsatzes der Ausrüstung auf natürliche Ressourcen",
+        TEXT,
+    ),
+    "S.30": (
+        "Natural resources use reduction targets or commitments",
+        "Ziele oder Verpflichtungen zur Verringerung der Nutzung natürlicher Ressourcen",
+        TEXT,
+    ),
+    "S.31": ("Water use", "Wassernutzung", QUANTITY),
+    "S.32": ("Non recycled water ratio", "Anteil von nicht recyceltem Wasser", PERCENTAGE),
+    "S.33": ("Other energy sources and methodologies", "Sonstige energiebezogene Quellen und Methoden", TEXT),
+    "S.34": ("Other GHG sources and methodologies", "Sonstige THG-Quellen und -Methoden", TEXT),
+    "S.35": ("Waste sources and methodologies", "Abfallbezogene Quellen und Methoden", TEXT),
+    "S.36": (
+        "Natural resources sources and methodologies",
+        "Quellen und Methoden in Bezug auf natürliche Ressourcen",
+        TEXT,
+    ),
 }
 MANDATORY_INDICATORS = tuple(f"S.{n}" for n in range(1, 10))
 SUPPLEMENTARY_INDICATORS = tuple(f"S.{n}" for n in range(10, 17))
+OPTIONAL_INDICATORS = tuple(f"S.{n}" for n in range(17, 37))
+# Art. 4(2) subpara. 2 VO (EU) 2025/422: voluntary Table 3 indicators still require their source/methodology
+# field (S.15 for S.10-S.11; S.16 for S.12-S.14).
+SUPPLEMENTARY_SOURCE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("S.15", ("S.10", "S.11")),
+    ("S.16", ("S.12", "S.13", "S.14")),
+)
+# Art. 4(3) VO (EU) 2025/422: each optional Table 4 group requires its corresponding source/methodology field.
+OPTIONAL_SOURCE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("S.33", ("S.17", "S.18")),
+    ("S.34", ("S.19", "S.20", "S.21")),
+    ("S.35", ("S.22", "S.23", "S.24", "S.25", "S.26", "S.27", "S.28")),
+    ("S.36", ("S.29", "S.30", "S.31", "S.32")),
+)
 # Art. 4(2) VO (EU) 2025/422: Table 3 is required where the yearly energy consumption in S.8 "exceeds 500 000
 # kilowatt-hours" ("500 000 Kilowattstunden überschreitet").
 ENERGY_THRESHOLD_KWH = 500_000

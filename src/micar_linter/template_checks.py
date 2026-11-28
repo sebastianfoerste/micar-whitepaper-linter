@@ -39,6 +39,7 @@ from micar_linter.template_types import (
     DTI,
     DURATION,
     ENERGY_KWH,
+    ENERGY_OR_PERCENTAGE,
     ENERGY_THRESHOLD_KWH,
     FIELD_TYPES,
     FLAG,
@@ -49,9 +50,12 @@ from micar_linter.template_types import (
     MEMBER_STATES,
     MEMBER_STATES_BY_CODE,
     MIC,
+    OPTIONAL_INDICATORS,
+    OPTIONAL_SOURCE_GROUPS,
     PERCENTAGE,
     QUANTITY,
     SUPPLEMENTARY_INDICATORS,
+    SUPPLEMENTARY_SOURCE_GROUPS,
     SUSTAINABILITY_FIELDS,
     FieldType,
 )
@@ -774,8 +778,12 @@ def _presence_issue(number: str, answer: str, is_de: bool, basis_en: str, basis_
     return None
 
 
+def _is_indicator_answered(answer: str) -> bool:
+    return bool(answer.strip()) and not is_placeholder(answer) and not is_not_applicable(answer)
+
+
 def _format_issue(number: str, answer: str, is_de: bool) -> str | None:
-    """The format issue of an answered indicator S.6, S.7 or S.10 to S.14."""
+    """The format issue of an answered indicator S.6, S.7, S.10 to S.14, or S.17 to S.32."""
     kind = SUSTAINABILITY_FIELDS[number][2]
     name = _indicator_name(number, is_de)
     if kind == DATE:
@@ -785,6 +793,37 @@ def _format_issue(number: str, answer: str, is_de: bool) -> str | None:
             f"Feld {name} enthält kein Datum im Format JJJJ-MM-TT ({{DATEFORMAT}})."
             if is_de
             else f"Field {name} does not hold a date in the format YYYY-MM-DD ({{DATEFORMAT}})."
+        )
+    if kind == ENERGY_OR_PERCENTAGE:
+        has_energy_unit = bool(_UNIT.search(answer))
+        _kwh, energy_reasons = energy_kwh(answer)
+        pct_cleaned = re.sub(
+            r"\b(?:percent(?:age)?|prozent(?:satz)?|annually|jährlich|p\.?\s?a\.?|per\s+year|pro\s+jahr)\b",
+            " ",
+            answer.replace("%", " "),
+            flags=re.I,
+        )
+        pct_reason = _number_issue(pct_cleaned, 11, 10, integer=False, currency=False)
+        if pct_reason is None and re.findall(r"[^\W\d_]+", _NUMBER_TOKEN.sub(" ", pct_cleaned)):
+            pct_reason = "text"
+        if not energy_reasons or (not has_energy_unit and pct_reason is None):
+            return None
+        if not has_energy_unit and (
+            "%" in answer or re.search(r"\b(?:percent(?:age)?|prozent(?:satz)?)\b", answer, re.I)
+        ):
+            detail = _NUMBER_REASONS[pct_reason][1 if is_de else 0]
+        elif energy_reasons:
+            detail = _ENERGY_REASONS[energy_reasons[0]][1 if is_de else 0]
+        else:
+            detail = _NUMBER_REASONS[pct_reason or "text"][1 if is_de else 0]
+        if is_de:
+            return (
+                f"Feld {name} enthält weder eine Menge in kWh {{DEZIMALWERT-18/5}} noch einen "
+                f"Prozentsatz {{DEZIMALWERT-11/10}}: {detail}."
+            )
+        return (
+            f"Field {name} does not hold an amount in kilowatt-hours (kWh) {{DECIMAL-18/5}} or a "
+            f"percentage {{DECIMAL-11/10}}: {detail}."
         )
     if kind == PERCENTAGE:
         reason = _number_issue(answer.replace("%", " "), 11, 10, integer=False, currency=False)
@@ -806,11 +845,13 @@ def _format_issue(number: str, answer: str, is_de: bool) -> str | None:
 
 
 def sustainability_issues(answers: Mapping[str, str], is_de: bool) -> tuple[list[str], bool]:
-    """The issues of the indicators S.1 to S.16, and whether any of S.1 to S.9 holds an answer.
+    """The issues of the indicators S.1 to S.36, and whether any of S.1 to S.9 holds an answer.
 
     S.1 to S.9 are mandatory (Art. 4(1) and Table 2 of the Annex to Delegated Regulation (EU) 2025/422).
-    S.10 to S.16 are required where S.8 exceeds 500 000 kWh (Art. 4(2) and Table 3); below that they are
-    optional, and their form is checked wherever they are answered.
+    S.10 to S.16 are required where S.8 exceeds 500 000 kWh (Art. 4(2) and Table 3); below that threshold,
+    voluntary disclosure of S.10-S.11 requires S.15 and S.12-S.14 requires S.16 (Art. 4(2) subpara. 2), and
+    forms are checked wherever answered. Table 4 (S.17 to S.36) is optional (Art. 4(3)), with source fields
+    S.33 to S.36 required for any disclosed optional group.
     """
     issues: list[str] = []
     answered = False
@@ -869,9 +910,26 @@ def sustainability_issues(answers: Mapping[str, str], is_de: bool) -> tuple[list
             "of Delegated Regulation (EU) 2025/422) cannot be decided, because field S.8 holds no readable "
             "amount."
         )
+    if kwh is None or kwh <= ENERGY_THRESHOLD_KWH:
+        for source_num, triggers in SUPPLEMENTARY_SOURCE_GROUPS:
+            if any(_is_indicator_answered(supplementary[t]) for t in triggers) and (
+                presence := _presence_issue(source_num, supplementary[source_num], is_de, basis_en, basis_de)
+            ):
+                issues.append(presence)
     for number, answer in supplementary.items():
-        answered_here = answer.strip() and not is_placeholder(answer) and not is_not_applicable(answer)
-        if answered_here and (issue := _format_issue(number, answer, is_de)):
+        if _is_indicator_answered(answer) and (issue := _format_issue(number, answer, is_de)):
+            issues.append(issue)
+
+    optional = {number: _indicator_answer(answers, number) for number in OPTIONAL_INDICATORS}
+    opt_basis_en = "Art. 4(3) of Delegated Regulation (EU) 2025/422"
+    opt_basis_de = "Art. 4 Abs. 3 VO (EU) 2025/422"
+    for source_num, triggers in OPTIONAL_SOURCE_GROUPS:
+        if any(_is_indicator_answered(optional[t]) for t in triggers) and (
+            presence := _presence_issue(source_num, optional[source_num], is_de, opt_basis_en, opt_basis_de)
+        ):
+            issues.append(presence)
+    for number, answer in optional.items():
+        if _is_indicator_answered(answer) and (issue := _format_issue(number, answer, is_de)):
             issues.append(issue)
     return issues, answered
 

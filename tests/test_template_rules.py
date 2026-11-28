@@ -32,6 +32,7 @@ TEMPLATE_RULE_IDS = (
     "ITS.FIELD_FORMATS",
     "ITS.CODE_LISTS",
     "RTS.SUSTAINABILITY_INDICATORS",
+    "ITS.CROSS_FIELD_CONSISTENCY",
 )
 
 # The predefined texts in the template's English wording (Implementing Regulation (EU) 2024/2984).
@@ -252,9 +253,12 @@ def test_every_regime_runs_the_template_rules_with_stable_ids():
         assert all(ids.count(rule_id) == 1 for rule_id in TEMPLATE_RULE_IDS), regime
     severities = {rule.rule_id: rule.severity for rule in RULESETS[OTHER] if rule.rule_id in TEMPLATE_RULE_IDS}
     assert severities["ITS.CODE_LISTS"] is Severity.MAJOR
-    assert {severities[rule_id] for rule_id in TEMPLATE_RULE_IDS if rule_id != "ITS.CODE_LISTS"} == {
-        Severity.BLOCKER
-    }
+    assert severities["ITS.CROSS_FIELD_CONSISTENCY"] is Severity.MAJOR
+    assert {
+        severities[rule_id]
+        for rule_id in TEMPLATE_RULE_IDS
+        if rule_id not in ("ITS.CODE_LISTS", "ITS.CROSS_FIELD_CONSISTENCY")
+    } == {Severity.BLOCKER}
 
 
 def test_the_template_rule_ids_do_not_collide_with_other_rules():
@@ -284,7 +288,13 @@ def test_numbered_draft_without_template_fields_is_missing(tmp_path, regime):
 # --- Drafts without field numbers --------------------------------------------------------------------------
 
 
-FIELD_TEMPLATE_RULES = ("ITS.PREDEFINED_TEXT", "ITS.FIELD_FORMATS", "ITS.CODE_LISTS", "RTS.SUSTAINABILITY_INDICATORS")
+FIELD_TEMPLATE_RULES = (
+    "ITS.PREDEFINED_TEXT",
+    "ITS.FIELD_FORMATS",
+    "ITS.CODE_LISTS",
+    "RTS.SUSTAINABILITY_INDICATORS",
+    "ITS.CROSS_FIELD_CONSISTENCY",
+)
 
 
 @pytest.mark.parametrize("regime", list(WhitepaperType))
@@ -305,7 +315,7 @@ def test_field_template_rules_do_not_run_on_a_json_draft(tmp_path, regime):
     assert "ITS.NOTIFICATION_DATE_FORMAT" in ran
     notes = [warning for warning in report.warnings if warning.startswith("Field-level checks")]
     assert len(notes) == 1
-    assert "5 template checks did not run" in notes[0]
+    assert "6 template checks did not run" in notes[0]
 
 
 def test_json_draft_without_the_sections_has_no_template_field_findings(tmp_path):
@@ -319,7 +329,7 @@ def test_german_json_draft_gets_the_note_in_german(tmp_path):
     notes = [warning for warning in report.warnings if "Feldebene" in warning]
     assert len(notes) == 1
     assert notes[0].startswith("Die Prüfungen auf Feldebene nach den Vorlagen der Durchführungsverordnung (EU) 2024/2984")
-    assert "5 Vorlagenprüfungen nicht" in notes[0]
+    assert "6 Vorlagenprüfungen nicht" in notes[0]
     assert not any(warning.startswith("Field-level checks") for warning in report.warnings)
 
 
@@ -814,3 +824,74 @@ def test_iso_date_and_labels():
     assert label_fits("Type of white paper", ("Type of crypto-asset white paper",))
     assert not label_fits("Crypto-asset project description", ("Crypto-assets name",))
     assert strip_name("Registrierungsdatum: 2021-04-01", ("Registration date", "Registrierungsdatum")) == "2021-04-01"
+
+
+# --- Voluntary Table 3 sources & Table 4 optional indicators (VO (EU) 2025/422) ----------------------------
+
+
+def test_voluntary_table_3_indicators_require_sources_below_threshold(tmp_path):
+    # S.10 without S.15 -> S.15 required under Art. 4(2) subpara. 2.
+    finding = _indicators(tmp_path, [*INDICATORS, ("S.10", "45.5%")])
+    assert finding.status == "review"
+    assert finding.issues == ("Field S.15 (Key energy sources and methodologies) is empty or not in the draft.",)
+
+    # S.12 without S.16 in German -> S.16 required in German.
+    rows = [*TABLE_2_GERMAN, *INDICATORS, ("S.12", "12.5 tCO2e")]
+    de_finding = _finding(_numbered(tmp_path, [*TABLE_2_TYPED, *rows], german=True), "RTS.SUSTAINABILITY_INDICATORS")
+    assert de_finding.issues == ("Feld S.16 ist leer oder fehlt.",)
+
+    # With S.15 / S.16 answered -> passes.
+    passing = _indicators(
+        tmp_path,
+        [*INDICATORS, ("S.10", "45.5%"), ("S.15", "Public grid factors."), ("S.12", "0"), ("S.16", "GHG protocol.")],
+    )
+    assert passing.status == "pass"
+
+
+def test_table_4_optional_indicators_and_sources(tmp_path):
+    # Disclosing S.17 without S.33 triggers Art. 4(3).
+    finding = _indicators(tmp_path, [*INDICATORS, ("S.17", "42.5%")])
+    assert finding.status == "review"
+    assert any("S.33" in issue for issue in finding.issues)
+
+    # S.18 accepts kWh {DECIMAL-18/5} or percentage {DECIMAL-11/10}.
+    assert _indicators(tmp_path, [*INDICATORS, ("S.18", "12.5%"), ("S.33", "Metered methodology.")]).status == "pass"
+    assert _indicators(tmp_path, [*INDICATORS, ("S.18", "2500.5 kWh"), ("S.33", "Metered methodology.")]).status == "pass"
+    bad_s18 = _indicators(tmp_path, [*INDICATORS, ("S.18", "10 MWh"), ("S.33", "Metered methodology.")])
+    assert bad_s18.status == "review"
+    assert any("S.18" in issue for issue in bad_s18.issues)
+
+    # Disclosing S.19, S.22, S.29 requires S.34, S.35, S.36 respectively.
+    missing_sources = _indicators(tmp_path, [*INDICATORS, ("S.19", "0.2 kg CO2e per kWh"), ("S.23", "15%"), ("S.31", "100")])
+    assert any("S.34" in issue for issue in missing_sources.issues)
+    assert any("S.35" in issue for issue in missing_sources.issues)
+    assert any("S.36" in issue for issue in missing_sources.issues)
+
+    # Complete optional Table 4 disclosure passes.
+    all_t4 = [
+        ("S.17", "40%"),
+        ("S.18", "10%"),
+        ("S.19", "0.15 kg CO2e per kWh"),
+        ("S.20", "12.5 tCO2e"),
+        ("S.21", "Target 10% YoY reduction."),
+        ("S.22", "1.2 t"),
+        ("S.23", "20%"),
+        ("S.24", "0.1 t"),
+        ("S.25", "1.3 t"),
+        ("S.26", "15%"),
+        ("S.27", "0.5 g per Tx"),
+        ("S.28", "5% reduction."),
+        ("S.29", "Minimal mineral depletion."),
+        ("S.30", "Reuse hardware."),
+        ("S.31", "50 m3"),
+        ("S.32", "80%"),
+        ("S.33", "EN sources."),
+        ("S.34", "GHG sources."),
+        ("S.35", "Waste sources."),
+        ("S.36", "Resource sources."),
+    ]
+    assert _indicators(tmp_path, [*INDICATORS, *all_t4]).status == "pass"
+
+    # Bad percentage in S.32 is flagged.
+    bad_s32 = _indicators(tmp_path, [*INDICATORS, ("S.32", "half"), ("S.36", "Water meter.")])
+    assert any("S.32" in issue for issue in bad_s32.issues)
