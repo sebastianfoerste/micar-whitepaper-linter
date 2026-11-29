@@ -12,6 +12,7 @@
 
 ### Changed
 - Starter template: Dependabot waits seven days after an action release before it proposes the update, as this repository's own configuration does. Security updates are not delayed.
+- The GitHub Action pins `astral-sh/setup-uv` to v10.4.0 (`1db35dd8eee11c5894872e0b383ae6c406cf738d`) and `github/codeql-action/upload-sarif` to v4.39.4 (`1bd86f2fdb4b86187fa4059f16f31a3202acc9ea`), recorded in ADR 0001. Before, it pinned v10.3.3 and v4.39.3. `@v1` users get them once the owner releases this work and moves `v1` to that release.
 
 ### Fixed
 - `micar-study-report` lists every flagged rule under "Most frequent detector flags"; before, the table stopped at ten rows and left out the three Article 6 rules. Its "Human validation gate" paragraph takes the cell count from the findings and names `human-review-blinded.csv`, `REVIEWING.md` and `build_review_matrix.py --merge-blinded`. `findings-summary.md` is re-rendered, and a test now fails when it differs from a fresh render. The playground wheel is rebuilt.
