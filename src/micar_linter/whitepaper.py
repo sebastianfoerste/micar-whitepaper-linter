@@ -97,6 +97,9 @@ _RESERVED_METADATA_KEYS = (
     # absent where it is the same), which that rule reads too.
     "document_text",
     "shown_text",
+    # Set only by the PDF loaders: the pages pypdf could not read in full, which send the rules whose Pass
+    # rests on finding nothing to Review (linter.unread_pages_finding).
+    "unread_pdf_pages",
     # Set only by load_marketing_communication (ADR 0009): the kind of document, and the text of the white
     # paper given with a marketing communication, which MARKETING.CONSISTENCY compares the communication with.
     "document_kind",
@@ -233,6 +236,12 @@ def partly_read_pages_note(pages: tuple[int, ...], sections: bool = True) -> str
         parts.append("Every result, a Pass included, rests on the text that was read.")
     parts.append(f"Check {those} in the PDF itself.")
     return " ".join(parts)
+
+
+def unread_pdf_pages(parsed: Any) -> tuple[int, ...]:
+    """The pages of a parsed PDF (document.DocumentSections) that pypdf could not read in full, in order:
+    those it read no text of and those on which it left out a form XObject."""
+    return tuple(sorted({number for number, _ in parsed.unreadable_pages} | set(parsed.partly_read_pages)))
 
 
 def pdf_page_notes(parsed: Any, sections: bool = True) -> tuple[str, ...]:
@@ -575,6 +584,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     ixbrl_validated = False
     script_packed = False
     extraction_notes: tuple[str, ...] = ()
+    unread_pages: tuple[int, ...] = ()
     placeholder_fields: dict[str, tuple[str, ...]] = {}
     numbered_fields: dict[str, str] | None = None
     numbered_field_labels: dict[str, str] = {}
@@ -592,6 +602,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
             sections, extracted, headings = parsed.sections, parsed.text, parsed.headings
             document_text, shown_text = parsed.document_text, parsed.shown_text
             extraction_notes = pdf_page_notes(parsed)
+            unread_pages = unread_pdf_pages(parsed)
         elif suffix == ".docx":
             from micar_linter.document import parse_docx
 
@@ -688,6 +699,9 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     # Only a file with text a reader cannot see carries the key.
     if shown_text:
         metadata["shown_text"] = shown_text
+    # Only a PDF with pages that pypdf could not read in full carries the key.
+    if unread_pages:
+        metadata["unread_pdf_pages"] = unread_pages
     # Only a numbered-field draft carries the key, so a point rule can tell which layout it reads.
     if numbered_fields is not None:
         metadata["numbered_fields"] = numbered_fields
@@ -735,6 +749,7 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
         raise SystemExit(f"File not found: {path}")
     title = path.stem.replace("-", " ").replace("_", " ").title()
     extraction_notes: tuple[str, ...] = ()
+    unread_pages: tuple[int, ...] = ()
     try:
         if suffix == ".json":
             try:
@@ -758,6 +773,7 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
             parsed = parse_pdf(path)
             text = parsed.shown_text or parsed.document_text
             extraction_notes = pdf_page_notes(parsed, sections=False)
+            unread_pages = unread_pdf_pages(parsed)
         elif suffix == ".docx":
             from micar_linter.document import parse_docx
 
@@ -778,6 +794,8 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
         "document_kind": "marketing_communication",
         "extraction_notes": extraction_notes,
     }
+    if unread_pages:
+        metadata["unread_pdf_pages"] = unread_pages
     if reference is not None:
         metadata["reference_text"] = reference_text(reference)
     return Whitepaper(

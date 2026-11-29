@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import partial
 
@@ -103,8 +103,13 @@ class Linter:
 
     def lint(self, whitepaper: Whitepaper) -> tuple[Finding, ...]:
         """One finding per rule that runs on the draft; the field-level rules of a draft without field numbers
-        give none (field_rules_not_run)."""
-        return tuple(self._apply(rule, whitepaper) for rule in self.rules if runs_on(rule, whitepaper))
+        give none (field_rules_not_run). On a PDF that pypdf could not read in full, a rule whose Pass the
+        text it could not read may overturn reports Review instead (unread_pages_finding)."""
+        return tuple(
+            unread_pages_finding(self._apply(rule, whitepaper), whitepaper)
+            for rule in self.rules
+            if runs_on(rule, whitepaper)
+        )
 
     def not_run(self, whitepaper: Whitepaper) -> tuple[Rule, ...]:
         """The rules that give no finding on this draft (field_rules_not_run)."""
@@ -261,6 +266,61 @@ class Linter:
 
         status = "review" if issues else "pass"
         return Finding(rule=rule, status=status, word_count=word_count, issues=tuple(issues))
+
+
+# The rules whose Pass rests on finding nothing: no LEI that is malformed, fails its check digits or appears
+# in no party section, no wording sent to review (every rule with prohibited patterns: COMMON.RISK_WARNING
+# and MARKETING.MISLEADING_CLAIMS), no par value in an ART redemption section (ANNEX_II.I) and no value of a
+# marketing communication that its white paper lacks; and MARKETING.IDENTIFIABLE, whose Pass rests on the
+# opening words. Every other check passes on what it finds, which text left unread cannot take away.
+UNREAD_PAGES_RULE_IDS = frozenset(
+    {
+        "COMMON.LEI_CHECK_DIGITS",
+        "COMMON.LEI_CONSISTENCY",
+        "ANNEX_II.I",
+        "MARKETING.CONSISTENCY",
+        "MARKETING.IDENTIFIABLE",
+    }
+    | {
+        rule.rule_id
+        for rules in (*RULESETS.values(), *MARKETING_RULESETS.values())
+        for rule in rules
+        if rule.prohibited_patterns or rule.prohibited_patterns_de
+    }
+)
+
+
+def unread_pages_issue(pages: tuple[int, ...], is_de: bool) -> str:
+    """The issue for a Pass that pages pypdf could not read in full may overturn, naming the pages by their
+    numbers alone, so it quotes no text of the draft."""
+    numbers = [str(number) for number in pages]
+    one = len(numbers) == 1
+    if is_de:
+        listed = f"Seite {numbers[0]}" if one else f"den Seiten {_listed(numbers, 'und')}"
+        those = "Diese Seite" if one else "Diese Seiten"
+        return (
+            f"pypdf konnte nicht den ganzen Text von {listed} dieser PDF-Datei lesen, wie ein Hinweis zur "
+            "Extraktion angibt. Dieser Text kann enthalten, wonach diese Prüfung sucht; die Prüfung besteht "
+            f"daher nicht auf dem gelesenen Text. {those} in der PDF-Datei selbst prüfen."
+        )
+    listed = f"page {numbers[0]}" if one else f"pages {_listed(numbers, 'and')}"
+    those = "that page" if one else "those pages"
+    return (
+        f"pypdf could not read all the text of {listed} of this PDF, as an extraction note says. That text "
+        "may hold what this check looks for, so the check does not pass on the text that was read. Check "
+        f"{those} in the PDF itself."
+    )
+
+
+def unread_pages_finding(finding: Finding, whitepaper: Whitepaper) -> Finding:
+    """Review in place of a Pass for a rule of UNREAD_PAGES_RULE_IDS on a PDF with pages that pypdf could not
+    read in full: pages it read no text of and pages on which it left out a form XObject (the reserved
+    metadata key unread_pdf_pages, set only by the PDF loaders). Every other finding is returned as it is."""
+    pages = tuple(whitepaper.metadata.get("unread_pdf_pages", ()))
+    if not pages or finding.status != "pass" or finding.rule.rule_id not in UNREAD_PAGES_RULE_IDS:
+        return finding
+    issue = unread_pages_issue(pages, whitepaper.language == "de")
+    return replace(finding, status="review", issues=(*finding.issues, issue))
 
 
 def lint_whitepaper(whitepaper: Whitepaper) -> Report:

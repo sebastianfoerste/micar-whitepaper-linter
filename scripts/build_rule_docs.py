@@ -27,6 +27,7 @@ from micar_linter.linter import (
     EU_LANGUAGES,
     NOT_APPROVED_STATEMENT_RULE_IDS,
     TEMPLATE_RULE_CHECKS,
+    UNREAD_PAGES_RULE_IDS,
     Linter,
 )
 from micar_linter.point_fields import (
@@ -1981,20 +1982,26 @@ def _shown_draft(example: Example) -> str:
 
 
 def lint_example(rule: Rule, example: Example) -> str:
+    findings = Linter((rule,)).lint(example_whitepaper(rule, example))
+    # A field-level rule gives no finding on a draft without field numbers (linter.runs_on), and
+    # MARKETING.CONSISTENCY none without a white paper.
+    return findings[0].status if findings else NOT_RUN
+
+
+def example_whitepaper(rule: Rule, example: Example) -> Whitepaper:
+    """The draft or marketing communication of an example, as its loader would give it."""
     draft = example.draft
     if rule.rule_id in MARKETING_RULE_IDS:
         # The keys load_marketing_communication sets (whitepaper.py); a JSON communication cannot set them.
         metadata: dict = {"document_kind": "marketing_communication"}
         if example.reference is not None:
             metadata["reference_text"] = example.reference
-        communication = Whitepaper(
+        return Whitepaper(
             title=draft["title"],
             type=WhitepaperType.OTHER,
             sections={MARKETING_SECTION: draft["text"]},
             metadata=metadata,
         )
-        found = Linter((rule,)).lint(communication)
-        return found[0].status if found else NOT_RUN
     # The same filter as the JSON loader: a draft cannot set the reserved keys.
     metadata = {
         k: v
@@ -2006,15 +2013,12 @@ def lint_example(rule: Rule, example: Example) -> str:
         # The keys the XHTML loader sets for a numbered-field draft (whitepaper.py).
         metadata["numbered_fields"] = {number: answer for number, _, answer in example.fields}
         metadata["numbered_field_labels"] = {number: label for number, label, _ in example.fields}
-    whitepaper = Whitepaper(
+    return Whitepaper(
         title=draft["title"],
         type=WhitepaperType(draft["type"]),
         sections=dict(draft["sections"]),
         metadata=metadata,
     )
-    findings = Linter((rule,)).lint(whitepaper)
-    # A field-level rule gives no finding on a draft without field numbers (linter.runs_on).
-    return findings[0].status if findings else NOT_RUN
 
 
 def _e(text: object) -> str:
@@ -2058,7 +2062,31 @@ def _terms(terms: tuple[str, ...], patterns: tuple[str, ...] = ()) -> str:
     return ", ".join(shown) if shown else "none"
 
 
+# The status logic that the rules whose Pass the text pypdf could not read may overturn add
+# (linter.unread_pages_finding).
+UNREAD_PAGES_STATUS = (
+    "<li><strong>Review in place of a Pass</strong>: the draft is a PDF of which pypdf could not read all the "
+    "text, because it read no text of a page or left out a form XObject on one. An extraction note names those "
+    "pages, and so does the finding, which quotes no text of the draft. That text may hold what this check looks "
+    "for, so the check does not pass on the text that was read.</li>"
+)
+UNREAD_PAGES_LIMITATION = (
+    "On a PDF, the check reads only the text pypdf can read. Where pypdf reads no text of a page or leaves out a "
+    "form XObject, the check reports Review in place of a Pass and cannot tell what that text holds, so those "
+    "pages need checking in the PDF itself."
+)
+
+
 def status_logic(rule: Rule) -> str:
+    logic = _status_logic(rule)
+    if rule.rule_id in UNREAD_PAGES_RULE_IDS:
+        if not logic.endswith("</ul>"):
+            raise SystemExit(f"{rule.rule_id}: its status logic does not end with a list")
+        logic = logic[: -len("</ul>")] + UNREAD_PAGES_STATUS + "</ul>"
+    return logic
+
+
+def _status_logic(rule: Rule) -> str:
     if rule.rule_id in MARKETING_RULE_IDS:
         return _marketing_status_logic(rule)
     if rule.rule_id in POINT_RULE_IDS:
@@ -2646,6 +2674,8 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
             "of a heading-based XHTML draft unless a p, li or bold element, or a div with no div or p child, "
             "holds it, in the cell or around the table."
         )
+    if rule.rule_id in UNREAD_PAGES_RULE_IDS:
+        limitations.append(UNREAD_PAGES_LIMITATION)
     if rule.rule_id in NEVER_PASS:
         limitations.append(
             "This rule never reports Pass. A sign-off file (<code>--signoff</code>, ADR 0010) can acknowledge its "

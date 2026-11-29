@@ -8,7 +8,8 @@ When the report has warnings, the audit log lists them under Extraction Notes, a
 facts and before the rule table, and so do the review bundle's review table and sign-off page before
 their results; without warnings none of them has that section. In all three files the draft title,
 the audit log's source path and the warnings print as written, so a line break or Markdown in them
-cannot add a heading, an alert or HTML."""
+cannot add a heading, an alert or HTML. On a PDF that pypdf could not read in full, a Pass that rests on
+finding nothing turns to Review with an issue in fixed words that names the pages."""
 
 import json
 import re
@@ -49,6 +50,14 @@ LOG_BLOCKER = (
     "or filing workflow until the gaps are cured and a lawyer has signed off."
 )
 LOG_CLEAN = "> All automated checks passed. Substantive lawyer review is still required."
+UNREAD_PAGES = {
+    "en": "pypdf could not read all the text of page 2 of this PDF, as an extraction note says. That text may hold "
+    "what this check looks for, so the check does not pass on the text that was read. Check that page in the PDF "
+    "itself.",
+    "de": "pypdf konnte nicht den ganzen Text von Seite 2 dieser PDF-Datei lesen, wie ein Hinweis zur Extraktion "
+    "angibt. Dieser Text kann enthalten, wonach diese Prüfung sucht; die Prüfung besteht daher nicht auf dem "
+    "gelesenen Text. Diese Seite in der PDF-Datei selbst prüfen.",
+}
 LOG_OPEN_ONE_MAJOR = (
     "> **1 finding is still open (1 MAJOR) and no BLOCKER finding is open.** The draft still needs the open "
     "finding resolved or reviewed, and substantive lawyer review is still required."
@@ -463,3 +472,18 @@ def test_ordinary_title_and_source_path_print_unchanged():
     assert "- **Source File**: examples/art-stablecoin.json" in log
     assert f"- Title: {title}" in render_review_table_markdown(build_review_table(report)).splitlines()
     assert f"- Document title: {title}" in render_signoff_page(report).splitlines()
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_a_pass_on_a_pdf_read_in_part_turns_to_review_in_fixed_words(language):
+    # The loader sets unread_pdf_pages only for a PDF (linter.unread_pages_finding); here it is set by hand.
+    whitepaper = load_whitepaper(ROOT / "examples/art-stablecoin.json")
+    read_in_full = replace(whitepaper, metadata={**whitepaper.metadata, "language": language})
+    before = {f.rule.rule_id: f for f in lint_whitepaper(read_in_full).findings}
+    assert before["COMMON.LEI_CHECK_DIGITS"].status == "pass"
+    read_in_part = replace(read_in_full, metadata={**read_in_full.metadata, "unread_pdf_pages": (2,)})
+    report = lint_whitepaper(read_in_part)
+    check_digits = next(f for f in report.findings if f.rule.rule_id == "COMMON.LEI_CHECK_DIGITS")
+    assert check_digits.status == "review"
+    assert check_digits.issues == (UNREAD_PAGES[language],)
+    assert f"           -  {UNREAD_PAGES[language]}" in render_text(report)

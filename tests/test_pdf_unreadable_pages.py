@@ -1,8 +1,11 @@
 """A PDF page whose text pypdf cannot extract is left out and named in an extraction note, and so is a page on which
-pypdf left out the text of a form XObject."""
+pypdf left out the text of a form XObject. On such a PDF, the rules whose Pass rests on finding nothing report Review
+in place of a Pass."""
 
 import json
 import logging
+import runpy
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -13,7 +16,13 @@ from test_lei import _FONTS, _HELVETICA, ISSUER_TEXT, OFFEROR, OTHER_BROKEN, _pd
 
 from micar_linter.cli import main
 from micar_linter.document import parse_pdf
-from micar_linter.linter import lint_marketing, lint_whitepaper
+from micar_linter.linter import (
+    UNREAD_PAGES_RULE_IDS,
+    Linter,
+    lint_marketing,
+    lint_whitepaper,
+    unread_pages_issue,
+)
 from micar_linter.report import markdown_line, render_audit_log, render_json, render_text
 from micar_linter.review_table import build_review_table, render_review_table_markdown
 from micar_linter.whitepaper import (
@@ -248,6 +257,10 @@ def test_a_form_pypdf_cannot_read_names_its_page_as_partly_read(tmp_path: Path, 
     assert _words(ISSUER_TEXT) in _words(parsed.document_text)
     report = lint_whitepaper(load_whitepaper(path, WhitepaperType.OTHER))
     assert report.warnings[0] == FORM_NOTE
+    # The code with wrong check digits was only in the form, so the rule does not pass on the rest of the page.
+    check_digits = _check_digits(report)
+    assert check_digits.status == "review"
+    assert check_digits.issues == (unread_pages_issue((1,), False),)
     assert f"  -  {FORM_NOTE}" in render_text(report)
     assert json.loads(render_json(report))["warnings"][0] == FORM_NOTE
     assert f"- {markdown_line(FORM_NOTE)}" in render_audit_log(report, str(path), "0" * 64)
@@ -407,3 +420,119 @@ def test_the_wrapper_takes_both_ways_pypdf_calls_its_warning(
     # pypdf's own function gets the same arguments, and only the template is kept, never the operand or the error.
     assert received == [(args, values)]
     assert left_out == ([template] if template else [])
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = runpy.run_path(str(ROOT / "scripts" / "build_rule_docs.py"))
+# The offeror's code with wrong check digits, on page 2 only.
+LEI_PAGES = [
+    [("large", "Information about the Issuer"), ("body", ISSUER_TEXT)],
+    [("large", "Information about the Offeror"), ("body", f"The LEI of the offeror is {OTHER_BROKEN}.")],
+]
+
+
+def test_the_rules_whose_pass_rests_on_finding_nothing():
+    expected = {
+        "COMMON.LEI_CHECK_DIGITS",
+        "COMMON.LEI_CONSISTENCY",
+        "COMMON.RISK_WARNING",
+        "ANNEX_II.I",
+        "MARKETING.MISLEADING_CLAIMS",
+        "MARKETING.CONSISTENCY",
+        "MARKETING.IDENTIFIABLE",
+    }
+    assert expected == UNREAD_PAGES_RULE_IDS
+
+
+def test_an_unread_page_sends_the_lei_rules_to_review(tmp_path: Path):
+    readable = lint_whitepaper(load_whitepaper(_pdf_pages(tmp_path / "readable.pdf", LEI_PAGES), WhitepaperType.OTHER))
+    assert _check_digits(readable).status == "review"
+    assert any(OTHER_BROKEN in issue for issue in _check_digits(readable).issues)
+    path = _pdf_pages(tmp_path / "draft.pdf", LEI_PAGES, unreadable=(2,))
+    whitepaper = load_whitepaper(path, WhitepaperType.OTHER)
+    assert whitepaper.metadata["unread_pdf_pages"] == (2,)
+    report = lint_whitepaper(whitepaper)
+    findings = {finding.rule.rule_id: finding for finding in report.findings}
+    # Page 1 alone gives a valid issuer LEI, so both rules would pass on the text that was read.
+    for rule_id in ("COMMON.LEI_CHECK_DIGITS", "COMMON.LEI_CONSISTENCY"):
+        assert findings[rule_id].status == "review"
+        assert findings[rule_id].issues == (unread_pages_issue((2,), False),)
+    assert f"           -  {unread_pages_issue((2,), False)}" in render_text(report)
+
+
+def test_a_pdf_read_in_full_carries_no_unread_pages(tmp_path: Path):
+    whitepaper = load_whitepaper(_pdf_pages(tmp_path / "readable.pdf", PAGES), WhitepaperType.OTHER)
+    assert "unread_pdf_pages" not in whitepaper.metadata
+
+
+def test_the_unread_pages_list_both_kinds_of_page_in_order():
+    from micar_linter.whitepaper import unread_pdf_pages
+
+    parsed = MagicMock(unreadable_pages=((4, "LimitReachedError"), (1, "PdfStreamError")), partly_read_pages=(3, 4))
+    assert unread_pdf_pages(parsed) == (1, 3, 4)
+
+
+def test_a_marketing_communication_with_an_unread_page_does_not_pass_on_finding_nothing(tmp_path: Path):
+    pages = [
+        [("body", "Marketing communication. The Quillmoor token gives access to the shared ledger service.")],
+        [("body", "The token guarantees high returns.")],
+    ]
+    readable = lint_marketing(load_marketing_communication(_pdf_pages(tmp_path / "readable.pdf", pages)))
+    claims = next(f for f in readable.findings if f.rule.rule_id == "MARKETING.MISLEADING_CLAIMS")
+    assert claims.status == "review"
+    communication = load_marketing_communication(_pdf_pages(tmp_path / "communication.pdf", pages, unreadable=(2,)))
+    assert communication.metadata["unread_pdf_pages"] == (2,)
+    findings = {finding.rule.rule_id: finding for finding in lint_marketing(communication).findings}
+    for rule_id in ("MARKETING.MISLEADING_CLAIMS", "MARKETING.IDENTIFIABLE"):
+        assert findings[rule_id].status == "review"
+        assert findings[rule_id].issues == (unread_pages_issue((2,), False),)
+
+
+def _example_findings(unread: tuple[int, ...]):
+    """Each rule's finding on each example of its rule page, with the unread pages given (none for ())."""
+    for rule in BUILD["all_rules"]():
+        for variant, regimes in BUILD["variants"](rule.rule_id):
+            for example in BUILD["examples"](variant, regimes[0]):
+                whitepaper = BUILD["example_whitepaper"](variant, example)
+                if unread:
+                    whitepaper = replace(whitepaper, metadata={**whitepaper.metadata, "unread_pdf_pages": unread})
+                found = Linter((variant,)).lint(whitepaper)
+                yield rule.rule_id, example.title, whitepaper.language == "de", found[0] if found else None
+
+
+def test_on_a_pdf_read_in_part_only_a_pass_that_rests_on_finding_nothing_changes():
+    # Every example of every rule page: a rule of UNREAD_PAGES_RULE_IDS that passes reports Review with one more
+    # issue naming the pages; every other finding stays as it is.
+    changed = set()
+    for (rule_id, title, is_de, before), (_, _, _, after) in zip(
+        _example_findings(()), _example_findings((2, 4)), strict=True
+    ):
+        if before is not None and before.status == "pass" and rule_id in UNREAD_PAGES_RULE_IDS:
+            assert after.status == "review", (rule_id, title)
+            assert after.issues == (*before.issues, unread_pages_issue((2, 4), is_de)), (rule_id, title)
+            changed.add(rule_id)
+        else:
+            assert after == before, (rule_id, title)
+    assert changed == UNREAD_PAGES_RULE_IDS
+
+
+def test_the_unread_pages_issue_names_the_pages_and_no_text_of_the_draft():
+    assert unread_pages_issue((2, 4, 7), False).startswith(
+        "pypdf could not read all the text of pages 2, 4 and 7 of this PDF, as an extraction note says."
+    )
+    assert unread_pages_issue((2, 4), False).endswith("Check those pages in the PDF itself.")
+    assert unread_pages_issue((2, 4), True).startswith(
+        "pypdf konnte nicht den ganzen Text von den Seiten 2 und 4 dieser PDF-Datei lesen"
+    )
+    assert unread_pages_issue((2, 4), True).endswith("Diese Seiten in der PDF-Datei selbst prüfen.")
+
+
+def test_a_json_draft_cannot_mark_pages_as_unread(tmp_path: Path):
+    # The key is reserved: only the PDF loaders set it.
+    draft = json.loads((ROOT / "examples" / "art-stablecoin.json").read_text(encoding="utf-8"))
+    path = tmp_path / "draft.json"
+    path.write_text(json.dumps({**draft, "unread_pdf_pages": [2]}), encoding="utf-8")
+    whitepaper = load_whitepaper(path)
+    assert "unread_pdf_pages" not in whitepaper.metadata
+    expected = lint_whitepaper(load_whitepaper(ROOT / "examples" / "art-stablecoin.json"))
+    assert lint_whitepaper(whitepaper).findings == expected.findings
