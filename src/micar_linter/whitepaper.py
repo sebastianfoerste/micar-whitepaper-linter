@@ -184,6 +184,68 @@ VIEWER_EMPTY_NOTE = (
 )
 
 
+def unreadable_pages_note(pages: tuple[tuple[int, str], ...], sections: bool = True) -> str:
+    """The extraction note for the pages of a PDF whose text pypdf could not extract (DocumentSections.
+    unreadable_pages), each named by its number and pypdf's error, which carry no text of the draft.
+
+    With sections (a white paper), it says that a section printed only on those pages is missing and that
+    text after them counts toward no section until the next heading (document._line_sections); a marketing
+    communication is one text, so its note leaves that out."""
+    named = [f"{number} ({error})" for number, error in pages]
+    one = len(named) == 1
+    listed = named[0] if one else f"{', '.join(named[:-1])} and {named[-1]}"
+    those = "that page" if one else "those pages"
+    kind = "page" if one else "pages"
+    parts = [f"pypdf could not extract the text of {kind} {listed}, so the checks read no text on {those}."]
+    if sections:
+        after = "the page" if one else "each of them"
+        parts.append(
+            f"A section printed only there is reported missing, text after {after} counts toward no section "
+            "until the next heading, and every other result, a Pass included, rests on the other pages alone."
+        )
+    else:
+        parts.append("Every result, a Pass included, rests on the other pages alone.")
+    parts.append(f"Check {those} in the PDF itself.")
+    return " ".join(parts)
+
+
+def partly_read_pages_note(pages: tuple[int, ...], sections: bool = True) -> str:
+    """The extraction note for the pages of a PDF on which pypdf left out the text of a form XObject
+    (DocumentSections.partly_read_pages), named by their numbers alone, which carry no text of the draft.
+
+    With sections (a white paper), it says that a section printed only in such a form is missing; a marketing
+    communication is one text, so its note leaves that out."""
+    named = [str(number) for number in pages]
+    one = len(named) == 1
+    listed = named[0] if one else f"{', '.join(named[:-1])} and {named[-1]}"
+    those = "that page" if one else "those pages"
+    kind = "page" if one else "pages"
+    parts = [
+        f"pypdf left out the text of at least one form XObject on {kind} {listed} (a form it could not read, "
+        f"or forms past the number it draws on one page), so the checks read only part of {those}."
+    ]
+    if sections:
+        parts.append(
+            "A section printed only in such a form is reported missing, and every other result, a Pass "
+            "included, rests on the text that was read."
+        )
+    else:
+        parts.append("Every result, a Pass included, rests on the text that was read.")
+    parts.append(f"Check {those} in the PDF itself.")
+    return " ".join(parts)
+
+
+def pdf_page_notes(parsed: Any, sections: bool = True) -> tuple[str, ...]:
+    """The extraction notes for the pages of a parsed PDF (document.DocumentSections) that pypdf could not
+    read in full: those it read no text of, then those on which it left out a form XObject."""
+    notes = []
+    if parsed.unreadable_pages:
+        notes.append(unreadable_pages_note(parsed.unreadable_pages, sections))
+    if parsed.partly_read_pages:
+        notes.append(partly_read_pages_note(parsed.partly_read_pages, sections))
+    return tuple(notes)
+
+
 def _unpack_viewer_page(path: Path) -> bytes:
     """Return the markup a saved iXBRL viewer page writes into itself, or stop with the reason."""
     from micar_linter.xhtml_parser import (
@@ -529,6 +591,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
             parsed = parse_pdf(path)
             sections, extracted, headings = parsed.sections, parsed.text, parsed.headings
             document_text, shown_text = parsed.document_text, parsed.shown_text
+            extraction_notes = pdf_page_notes(parsed)
         elif suffix == ".docx":
             from micar_linter.document import parse_docx
 
@@ -671,6 +734,7 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
     if not path.exists():
         raise SystemExit(f"File not found: {path}")
     title = path.stem.replace("-", " ").replace("_", " ").title()
+    extraction_notes: tuple[str, ...] = ()
     try:
         if suffix == ".json":
             try:
@@ -693,6 +757,7 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
 
             parsed = parse_pdf(path)
             text = parsed.shown_text or parsed.document_text
+            extraction_notes = pdf_page_notes(parsed, sections=False)
         elif suffix == ".docx":
             from micar_linter.document import parse_docx
 
@@ -711,7 +776,7 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
     metadata: dict[str, Any] = {
         "source_file": str(path),
         "document_kind": "marketing_communication",
-        "extraction_notes": (),
+        "extraction_notes": extraction_notes,
     }
     if reference is not None:
         metadata["reference_text"] = reference_text(reference)
