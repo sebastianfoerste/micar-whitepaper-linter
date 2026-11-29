@@ -1921,6 +1921,7 @@ def test_pdf_optional_content_reads_a_shared_array_as_it_reads_it_alone(tmp_path
 
 # An integer too large for a float, and a decimal number that only an infinite float holds.
 _HUGE = "9" * 400
+_HUGE_NAME = f"/OC /{_HUGE} BDC EMC"
 
 
 @pytest.mark.parametrize(
@@ -1937,28 +1938,136 @@ _HUGE = "9" * 400
         f"/DeviceRGB cs {_HUGE} 0 0 sc 0 g",
         f"/DeviceRGB cs {_HUGE} 0 0 scn 0 g",
         f"{_HUGE}.5 Tr 0 Tr",
-        f"/OC /{_HUGE} BDC EMC",
+        _HUGE_NAME,
     ],
 )
 def test_a_number_too_large_for_a_float_does_not_stop_reading_a_pdf(tmp_path: Path, operators: str):
-    # pypdf reads on past each of these operators, and the reading as shown passes over it too, leaving its state as it
-    # was, so the code shown malformed still keeps the rule from passing. (pypdf itself stops at such a number for Tz,
-    # Tw, TL, Td or Tm, as on main.)
-    check_digits, _ = _check_digits(_pdf_hidden(tmp_path / "huge.pdf", None, operators))
-    assert check_digits.status == "review"
-    assert any(SHOWN in issue for issue in check_digits.issues)
+    # pypdf reads on past the long name, and the reading as shown passes over it too, leaving its state as it was, so
+    # the code shown malformed still keeps the rule from passing. pypdf 6.21.4 caps a number token at 64 bytes and
+    # reads it in chunks of 16, 32 and then 64 bytes, so it stops at each of the 400-digit numbers
+    # (LimitReachedError) and returns no text of the page. The run goes on: the page is left out and named in an
+    # extraction note, and with no text left the rule reports missing. The visitors of the reading as shown no longer
+    # see these numbers through pypdf; test_the_pdf_visitors_pass_over_a_number_too_large_for_a_float calls them with
+    # each one.
+    report = lint_whitepaper(load_whitepaper(_pdf_hidden(tmp_path / "huge.pdf", None, operators), WhitepaperType.OTHER))
+    check_digits = next(f for f in report.findings if f.rule.rule_id == "COMMON.LEI_CHECK_DIGITS")
+    if operators == _HUGE_NAME:
+        assert check_digits.status == "review"
+        assert any(SHOWN in issue for issue in check_digits.issues)
+    else:
+        assert check_digits.status == "missing"
+        assert report.warnings[0].startswith("pypdf could not extract the text of page 1 (LimitReachedError)")
+
+
+# The text matrix of the direct calls to the PDF visitors below: 10 pt text at (50, 700) shows.
+_TM = (1, 0, 0, 1, 50, 700)
+
+
+def _operands(text: str) -> list:
+    """The operands written in text as pypdf objects, numbers of any length included."""
+    from pypdf.generic import FloatObject, NameObject, NumberObject
+
+    return [
+        NameObject(token) if token.startswith("/") else FloatObject(token) if "." in token else NumberObject(token)
+        for token in text.split()
+    ]
+
+
+@pytest.mark.parametrize(
+    ("operator", "operands"),
+    [
+        ("g", _HUGE),
+        ("rg", f"{_HUGE} 0 0"),
+        ("k", f"0 0 0 {_HUGE}"),
+        ("G", _HUGE),
+        ("RG", f"{_HUGE} 0 0"),
+        ("K", f"0 0 0 {_HUGE}"),
+        ("cm", f"{_HUGE} 0 0 1 0 0"),
+        ("Tf", f"/F1 {_HUGE}"),
+        ("sc", f"{_HUGE} 0 0"),
+        ("scn", f"{_HUGE} 0 0"),
+        ("Tr", f"{_HUGE}.5"),
+    ],
+    ids=["g", "rg", "k", "G", "RG", "K", "cm", "Tf", "sc", "scn", "Tr"],
+)
+def test_the_pdf_visitors_pass_over_a_number_too_large_for_a_float(operator: str, operands: str):
+    # pypdf 6.21.4 stops at such a number before the visitors of the reading as shown see it
+    # (test_a_number_too_large_for_a_float_does_not_stop_reading_a_pdf), so this calls them with it directly, as
+    # pypdf 6.12.2 did. The operator leaves the state as it was and the visitors go on: text after it still shows,
+    # and text after a white fill is still hidden.
+    from pypdf.generic import TextStringObject
+
+    from micar_linter.document import _OptionalContent, _PdfInk
+
+    ink = _PdfInk({}, False, _OptionalContent(None))
+    for before, given in ((b"Tf", "/F1 10"), (b"cs", "/DeviceRGB"), (b"CS", "/DeviceRGB")):
+        ink.before(before, _operands(given), None, _TM)
+    state = ink._state
+    ink.before(operator.encode(), _operands(operands), None, _TM)
+    assert ink._state == state
+    assert not ink.failed
+    ink.before(b"Tj", [TextStringObject(SHOWN)], None, _TM)
+    assert not ink.hidden
+    ink.before(b"g", _operands("1"), None, _TM)
+    ink.before(b"Tj", [TextStringObject(HIDDEN)], None, _TM)
+    assert ink.hidden
+    assert not ink.failed
 
 
 def test_a_form_xobject_matrix_too_large_for_a_float_does_not_stop_reading_a_pdf(tmp_path: Path):
+    # pypdf 6.21.4 cannot read the 400-digit number in the form's /Matrix. It catches that error inside the form,
+    # leaves out the form's text ("Synthetic note") and reads the rest of the page, so the page is named as partly
+    # read and the code shown malformed on the page itself still keeps the rule from passing. (pypdf 6.12.2 read
+    # the form's text, and the visitors of the reading as shown left the matrix as it was;
+    # test_the_pdf_visitors_draw_a_form_whose_matrix_is_too_large_for_a_float calls them with such a form.)
+    from micar_linter.document import parse_pdf
+
     content = (
         f"BT 13 TL 50 770 Td /F2 14 Tf (Information about the Issuer) Tj 0 -13 Td /F1 10 Tf ({ISSUER_TEXT}) Tj "
         f"0 -13 Td /F2 14 Tf ({OFFEROR}) Tj 0 -13 Td /F1 10 Tf ({_CODE_LINE}) Tj ET /Fm1 Do "
         "BT 50 600 Td /F2 14 Tf (Risk Factors) Tj ET"
     )
     form = (f"{_HUGE} 0 0 1 0 0", "BT /F1 10 Tf 1 0 0 1 50 650 Tm (Synthetic note) Tj ET")
-    check_digits, _ = _check_digits(_pdf_file(tmp_path / "form.pdf", content, form))
+    path = _pdf_file(tmp_path / "form.pdf", content, form)
+    parsed = parse_pdf(path)
+    assert parsed.partly_read_pages == (1,)
+    assert "Synthetic note" not in parsed.document_text
+    assert "Risk Factors" in parsed.document_text
+    check_digits, _ = _check_digits(path)
     assert check_digits.status == "review"
     assert any(SHOWN in issue for issue in check_digits.issues)
+
+
+def test_the_pdf_visitors_draw_a_form_whose_matrix_is_too_large_for_a_float():
+    # pypdf 6.21.4 leaves out a form whose /Matrix holds a number it cannot read before the visitors of the reading
+    # as shown see the form's content (test_a_form_xobject_matrix_too_large_for_a_float_does_not_stop_reading_a_pdf),
+    # so this calls them with such a form directly, as pypdf 6.12.2 did. The matrix that cannot be read leaves the
+    # matrix as it was for the form's content, and what that content sets ends with the form.
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, TextStringObject
+
+    from micar_linter.document import _OptionalContent, _PdfInk
+
+    form = DictionaryObject(
+        {
+            NameObject("/Subtype"): NameObject("/Form"),
+            NameObject("/Matrix"): ArrayObject(_operands(f"{_HUGE} 0 0 1 0 0")),
+        }
+    )
+    resources = DictionaryObject({NameObject("/XObject"): DictionaryObject({NameObject("/Fm1"): form})})
+    ink = _PdfInk(resources, False, _OptionalContent(None))
+    ink.before(b"Tf", _operands("/F1 10"), None, _TM)
+    state = ink._state
+    ink.before(b"Do", _operands("/Fm1"), None, _TM)
+    assert ink._state == state
+    ink.before(b"Tj", [TextStringObject(SHOWN)], None, _TM)
+    assert not ink.hidden
+    # A white fill inside the form ends with it, so text after the form still shows.
+    ink.before(b"g", _operands("1"), None, _TM)
+    ink.after(b"Do", _operands("/Fm1"), None, _TM)
+    assert ink._state == state
+    ink.before(b"Tj", [TextStringObject(SHOWN)], None, _TM)
+    assert not ink.hidden
+    assert not ink.failed
 
 
 def _pdf_objects(path: Path, objects: list[bytes]) -> Path:
@@ -2126,21 +2235,16 @@ def test_a_pdf_form_matrix_that_is_no_array_of_numbers_is_not_read(tmp_path: Pat
     assert check_digits.status == status
 
 
-@pytest.mark.parametrize(
-    "resources",
-    [None, "[1]", "[]", "null", "99 0 R", "(synthetic)"],
-    ids=["absent", "array", "empty array", "null", "dangling reference", "string"],
-)
-def test_a_pdf_form_whose_resources_cannot_be_read_uses_those_around_it(tmp_path: Path, resources: str | None):
-    # The form marks its text with optional content that is off; the name /x is in the page's resources only. A form
-    # whose /Resources are not a dictionary (or are empty) uses those of the content around it, as one without
-    # /Resources does, so the marked text is hidden. Before, only a missing or empty /Resources fell back, and the
-    # marked text counted as shown.
-    from micar_linter.document import parse_pdf
+_UNREADABLE_RESOURCES = [None, "[1]", "[]", "null", "99 0 R", "(synthetic)"]
+_UNREADABLE_RESOURCE_IDS = ["absent", "array", "empty array", "null", "dangling reference", "string"]
 
+
+def _form_resources_pdf(path: Path, resources: str | None) -> Path:
+    """A PDF whose page draws a form XObject with the /Resources given (none for None). The form marks its text with
+    optional content that is off; the name /x of that content is in the page's resources only."""
     form = "/Type /XObject /Subtype /Form /BBox [0 0 612 792]" + ("" if resources is None else f" /Resources {resources}")
-    path = _pdf_objects(
-        tmp_path / "resources.pdf",
+    return _pdf_objects(
+        path,
         [
             b"<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [7 0 R] /D << /OFF [7 0 R] >> >> >>",
             b"<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
@@ -2152,11 +2256,48 @@ def test_a_pdf_form_whose_resources_cannot_be_read_uses_those_around_it(tmp_path
             _stream("/OC /x BDC BT /F1 10 Tf 1 0 0 1 50 700 Tm (Synthetic hidden layer) Tj ET EMC", form),
         ],
     )
-    parsed = parse_pdf(path)
-    # pypdf finds no font for the form's text (the form's own resources hold none), so the page's text holds it as
-    # characters it cannot map; the text as shown leaves all of it out.
-    assert parsed.shown_text is not None
-    assert parsed.shown_text.splitlines() == ["Synthetic layer test"]
+
+
+@pytest.mark.parametrize("resources", _UNREADABLE_RESOURCES, ids=_UNREADABLE_RESOURCE_IDS)
+def test_a_pdf_form_whose_resources_cannot_be_read_adds_no_text(tmp_path: Path, resources: str | None):
+    # pypdf 6.21.4 reads no text of a form whose own resources are missing, empty or not a dictionary, and calls no
+    # visitor for its content, so neither the page's text nor the text as shown holds the form's text, and with
+    # nothing hidden on the page the text as shown is "". (pypdf 6.12.2 read the form's text as characters it could
+    # not map, and the text as shown left it out, as the visitors drew the form with the page's resources.)
+    # test_the_pdf_visitors_draw_a_form_whose_resources_cannot_be_read_with_those_around_it calls the visitors with
+    # the form's content directly.
+    from micar_linter.document import parse_pdf
+
+    parsed = parse_pdf(_form_resources_pdf(tmp_path / "resources.pdf", resources))
+    assert parsed.document_text.splitlines() == ["Synthetic layer test"]
+    assert parsed.shown_text == ""
+
+
+@pytest.mark.parametrize(
+    ("resources", "hidden"),
+    [*((resources, True) for resources in _UNREADABLE_RESOURCES), ("<< >>", True), (f"<< {_FONTS.decode()} >>", False)],
+    ids=[*_UNREADABLE_RESOURCE_IDS, "empty dictionary", "own dictionary"],
+)
+def test_the_pdf_visitors_draw_a_form_whose_resources_cannot_be_read_with_those_around_it(
+    tmp_path: Path, resources: str | None, hidden: bool
+):
+    # A form whose /Resources are not a dictionary (or are empty) uses those of the content around it, as one without
+    # /Resources does, so the text it marks with the page's /x is hidden. A form with resources of its own that do not
+    # name /x shows that text. pypdf 6.21.4 reads no content of a form whose resources fall back
+    # (test_a_pdf_form_whose_resources_cannot_be_read_adds_no_text), so this calls the visitors with the form's
+    # content directly, as pypdf 6.12.2 did.
+    import pypdf
+    from pypdf.generic import TextStringObject
+
+    from micar_linter.document import _OptionalContent, _page_resources, _PdfInk
+
+    reader = pypdf.PdfReader(_form_resources_pdf(tmp_path / "resources.pdf", resources))
+    ink = _PdfInk(_page_resources(reader.pages[0]), False, _OptionalContent(reader))
+    for operator, operands in ((b"Do", "/Fm1"), (b"BDC", "/OC /x"), (b"BT", ""), (b"Tf", "/F1 10")):
+        ink.before(operator, _operands(operands), None, _TM)
+    ink.before(b"Tj", [TextStringObject("Synthetic hidden layer")], None, _TM)
+    assert ink.hidden is hidden
+    assert not ink.failed
 
 
 # A hidden separator inside a valid code: hidden text still takes up its room on the page (the text position moves
