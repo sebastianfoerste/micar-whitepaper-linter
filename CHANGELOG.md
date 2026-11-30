@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The minimum pypdf version rises from 4.0 to 6.21.4, in the runtime dependencies and in the `pdf`, `all` and `dev` extras. Installing the package now also upgrades a pypdf older than 6.21.4 in the same environment. pypdf 6.21.4 is the first release outside the vulnerable version ranges of the 40 published security advisories behind this repository's Dependabot alerts on pypdf, and every earlier pypdf release lies in at least three of those ranges. The full test suite passes with pypdf 6.21.4 and 7.2.0. The playground wheel is rebuilt.
+- `uv.lock`, which this repository's CI installs, moves pypdf from 6.21.4 to 7.2.0, the newest pypdf release on 2026-11-30. On that date `pip`, a fresh `uvx` and the GitHub Action install 7.2.0 too, so CI tests the pypdf that a fresh install gets.
+
 ## 1.4.0 - 2026-11-30
 
 The tag `v1.4.0` marks the PyPI package and the GitHub Action, and `v1` moves to it. Compared with `1.3.0`, this release adds checks of marketing communications under Art. 7 MiCAR (`--marketing`), a sign-off file with which a reviewer acknowledges the two never-pass gates for one version of a white paper file (`--signoff`), an offline check of the Title II study's cached source files (`micar-study-verify-cache`), a second review with adjudication for the study (`build_review_matrix.py --second-sheet` and `--disagreements`) and the analyses of its draft analysis plan (`micar-review-summary --analyses`). On a PDF, it reads on past a page on which pypdf raises one of its own errors, names such a page and a page on which pypdf reports that it left out a form XObject, and on such a PDF reports Review where a check would otherwise pass on finding nothing or, for `MARKETING.IDENTIFIABLE`, on the opening words. The Action pins `astral-sh/setup-uv` v10.4.0 and `github/codeql-action/upload-sarif` v4.39.4, and `uv.lock` moves pypdf to 6.21.4.
