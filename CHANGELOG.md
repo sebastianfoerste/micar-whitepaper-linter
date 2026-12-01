@@ -5,6 +5,8 @@
 ### Changed
 - Packaging: `pyproject.toml` states the licence as the SPDX expression `MIT` with `license-files = ["LICENSE"]` (PEP 639, hatchling 1.27 or later) in place of the licence file table and the `License :: OSI Approved :: MIT License` classifier, and adds the `Documentation` and `Changelog` project URLs. The metadata takes effect at the next release.
 - `docs/overview.md` states the legal state the checks assume (application dates of MiCAR, Implementing Regulation (EU) 2024/2984 and Delegated Regulation (EU) 2025/421, the transitional rules of Art. 143 MiCAR, the interim ESMA register, the pending MiCAR review and market integration and supervision package), each with its source and the date it was checked, lists the table of contents among the items not checked and states where the DTI is checked. `SECURITY.md` names the supported versions and a private reporting route.
+- The minimum pypdf version rises from 4.0 to 6.21.4, in the runtime dependencies and in the `pdf`, `all` and `dev` extras. Installing the package now also upgrades a pypdf older than 6.21.4 in the same environment. pypdf 6.21.4 is the first release outside the vulnerable version ranges of the 40 published security advisories behind this repository's Dependabot alerts on pypdf, and every earlier pypdf release lies in at least three of those ranges. The full test suite passes with pypdf 6.21.4 and 7.2.0. The playground wheel is rebuilt.
+- `uv.lock`, which this repository's CI installs, moves pypdf from 6.21.4 to 7.2.0, the newest pypdf release on 2026-11-30. On that date `pip`, a fresh `uvx` and the GitHub Action install 7.2.0 too, so CI tests the pypdf that a fresh install gets.
 
 ## 1.4.0 - 2026-11-30
 
