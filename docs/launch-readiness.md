@@ -54,7 +54,7 @@ pip install -e ".[docx]"
 
 ## Demo path
 
-1. Run the full ART example (`examples/art-stablecoin.json`). Its sections are drafted, and in 1.3.0 three BLOCKERs stay open: the iXBRL format check, which a JSON draft never passes, the deposit-floor review, which never passes, and the custody of the reserve assets.
+1. Run the full ART example (`examples/art-stablecoin.json`). Its sections are drafted, and in 1.4.0 three BLOCKERs stay open: the iXBRL format check, which a JSON draft never passes, the deposit-floor review, which never passes, and the custody of the reserve assets.
 2. Run the incomplete example in strict mode.
 3. Show that blocker findings create a non-zero exit code.
 4. Run JSON output and inspect machine-readable findings.
