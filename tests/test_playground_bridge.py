@@ -63,6 +63,16 @@ def test_browser_retains_lawyer_review_and_ignores_draft_authored_validation(bri
     assert indexed["ANNEX_II.G.DEPOSIT_FLOOR_REVIEW"]["status"] == "review"
 
 
+def test_browser_ignores_draft_authored_unread_pdf_pages(bridge):
+    # Only the PDF loaders mark pages that pypdf could not read in full (unread_pdf_pages), so a JSON draft cannot
+    # set the key, in the browser as in the CLI.
+    lint, _ = bridge
+    draft = json.loads((ROOT / "examples/art-stablecoin.json").read_text())
+    expected = json.loads(lint(json.dumps(draft)))["report"]
+    draft.update(unread_pdf_pages=[2])
+    assert json.loads(lint(json.dumps(draft)))["report"] == expected
+
+
 def test_browser_cleans_up_draft_after_parser_failure(bridge):
     lint, workdir = bridge
     assert "sections" in json.loads(lint('{"sections": null}'))["error"]

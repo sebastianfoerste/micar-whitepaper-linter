@@ -4,8 +4,8 @@ title: "micar-whitepaper-linter: deterministic MiCAR crypto-asset whitepaper che
 authors:
   - family-names: Förste
     given-names: Sebastian
-version: 1.3.0
-date-released: 2026-11-13
+version: 1.4.0
+date-released: 2026-11-30
 license: MIT
 repository-code: https://github.com/sebastianfoerste/micar-whitepaper-linter
 url: https://pypi.org/project/micar-whitepaper-linter/

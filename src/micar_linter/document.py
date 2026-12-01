@@ -5,10 +5,10 @@ from __future__ import annotations
 import math
 import re
 import statistics
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter
-from collections.abc import Callable, Iterable
-from contextlib import suppress
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from functools import partial
 from itertools import pairwise
@@ -423,7 +423,11 @@ class DocumentSections:
     reader cannot see (shown_text: _docx_texts for a DOCX, _pdf_lines for a PDF), which is empty where it
     equals document_text. For a DOCX, heading_positions gives each heading's place among the paragraphs
     directly in the body (python-docx's Document.paragraphs, empty ones included), which the change sets of
-    collaboration_workspace.py use to place a change under its heading.
+    collaboration_workspace.py use to place a change under its heading. For a PDF, unreadable_pages gives
+    each page whose text pypdf could not extract, counted from 1, with the name of pypdf's error; none of
+    the texts above holds anything from it. partly_read_pages gives each page, counted from 1, on which pypdf
+    left out the text of a form XObject (_pypdf_forms_left_out); the texts above hold the rest of that page
+    (_pdf_lines).
     """
 
     sections: dict[str, str]
@@ -432,6 +436,8 @@ class DocumentSections:
     document_text: str = ""
     shown_text: str = ""
     heading_positions: tuple[int, ...] = ()
+    unreadable_pages: tuple[tuple[int, str], ...] = ()
+    partly_read_pages: tuple[int, ...] = ()
 
 
 def _words(text: str) -> list[str]:
@@ -983,9 +989,17 @@ def _split_statement_fields(
     return (*result, starts)
 
 
-def _line_sections(lines: list[_Line], statement: bool = False) -> DocumentSections:
+def _line_sections(
+    lines: list[_Line], statement: bool = False, unread: Iterable[int] = ()
+) -> DocumentSections:
     """The sections of a draft read line by line. With statement, the Art. 6(3) / Art. 51(3) statement is
-    routed by its content to not_approved_statement (see statement_extent), as in the other loaders."""
+    routed by its content to not_approved_statement (see statement_extent), as in the other loaders.
+
+    unread holds the pages, counted from 0, whose text could not be read (_pdf_lines). Such a page may hold
+    a heading, so the section open before it ends there, and the lines after it count toward no section
+    until the next heading, as at the start of the draft.
+    """
+    gaps = sorted(set(unread))
     text = "\n".join(line.text for line in lines)
     body_font = _body_font(lines)
     styled = [_styled(line, body_font) for line in lines]
@@ -1068,7 +1082,16 @@ def _line_sections(lines: list[_Line], statement: bool = False) -> DocumentSecti
             and not page_header
         )
 
+    last_page: int | None = None
     for index, line in enumerate(lines):
+        if gaps and line.page is not None:
+            if last_page is not None and bisect_right(gaps, last_page) < bisect_left(gaps, line.page):
+                # A page that could not be read lies between this line and the one before it.
+                current_keys = []
+                opener = opener_number = None
+                section_level = None
+                previous, previous_role, previous_styled = None, _BREAK, False
+            last_page = line.page
         if statement and (
             index < statement_end or index in statement_starts or opens_statement(line_texts, index)
         ):
@@ -2042,8 +2065,14 @@ class _PdfInk:
 
     Text that is transparent, under other content, clipped away, off the page, in a pattern or in a colour
     space other than those is not told apart. An operator whose operands this cannot read (a number too large
-    for a float among them) changes nothing here; where pypdf itself cannot read it, pypdf stops the
-    extraction. A form XObject is drawn with the state saved and restored after it, also where its entries
+    for a float among them) changes nothing here. Where pypdf itself cannot read it in the content of a page,
+    pypdf stops the extraction of the page, and _pdf_lines leaves the page out; where it cannot read it in a
+    form XObject (its content or its dictionary), pypdf leaves out the form's text and reads on, and
+    _pdf_lines names the page as partly read (_pypdf_forms_left_out). pypdf 6.21.4 caps a number token at 64
+    bytes (NumberObject._LENGTH_LIMIT) and reads it in chunks of 16, 32 and then 64 bytes, checking the cap
+    after each chunk, so it cannot read a number token of 48 or more bytes (digits, sign and decimal point),
+    every number too large for a float among them, unless the stream ends soon after it. A form XObject is
+    drawn with the state saved and restored after it, also where its entries
     cannot be read (a /Matrix that is not an array of six numbers leaves the matrix as it was), so nothing its content sets
     outlasts it. The visitors never raise: anything else that goes wrong sets failed, and from then on they do
     nothing, so pypdf's own reading goes on as without them. With hide, the text of each text-showing operator
@@ -2242,20 +2271,94 @@ def _page_resources(page):
     return None
 
 
-def _pdf_lines(reader) -> tuple[list[_Line], str]:
-    """The non-empty text lines of a PDF, with the font and height of each where pypdf reports them, and the
-    same text without what cannot be seen (_PdfInk), or "" where nothing on any page is hidden.
+# The templates of the warnings with which pypdf's text extraction (pypdf._page) reports that it left out the text
+# of a form XObject: one it could not read (pypdf catches any exception inside a form and reads on without the
+# form's text), and every form after the most it draws in one extraction
+# (Configuration.xform_maximum_invocations_per_extraction, 5 000 by default).
+_PYPDF_FORM_SKIPS = ("Impossible to decode XFormObject", "Exceeded %(limit)d form XObject invocations")
+
+
+def _pypdf_form_skip(message: object) -> str | None:
+    """The template in _PYPDF_FORM_SKIPS of a warning that pypdf passes to logger_warning, or None for any other.
+
+    pypdf 6.12 and later pass the template and its values apart. Older versions, which the dependency range
+    still admits, pass the warning formatted, and pypdf 4 writes the first one as " impossible to decode
+    XFormObject ...". So case and leading spaces do not count, and the limit may stand in place of %(limit)d.
+    """
+    text = str(message).lstrip().casefold()
+    for template in _PYPDF_FORM_SKIPS:
+        head, _, tail = template.casefold().partition("%(limit)d")
+        if text.startswith(head) and tail in text[len(head) :]:
+            return template
+    return None
+
+
+@contextmanager
+def _pypdf_forms_left_out() -> Iterator[list[str]]:
+    """The warnings that pypdf gives while the block runs that it left out the text of a form XObject
+    (_PYPDF_FORM_SKIPS), each by its template.
+
+    pypdf logs them with pypdf._utils.logger_warning, which its docstring says exists so that people can
+    overwrite it, and pypdf._page calls it by that name. So the one pypdf._page calls is wrapped while the
+    block runs: the wrapper keeps the template of each such warning and never its values or its formatted
+    text, which can quote the file, and passes every warning on to pypdf's own with the same arguments, so what
+    pypdf logs does not change. It takes both ways pypdf calls the function: logger_warning(message,
+    source=..., **values) from pypdf 6.12, and logger_warning(message, source) before. The logging
+    configuration does not matter: a pypdf logger set above WARNING, or one switched off, still reports a form
+    left out. pypdf's warning that it skips a form drawn inside itself is not among them: that form is being
+    drawn further up the same page, where its text is read.
+    """
+    from pypdf import _page
+
+    found: list[str] = []
+    warn = _page.logger_warning
+
+    def watch(message: str, *args: object, **values: object) -> None:
+        template = _pypdf_form_skip(message)
+        if template is not None:
+            found.append(template)
+        warn(message, *args, **values)
+
+    _page.logger_warning = watch
+    try:
+        yield found
+    finally:
+        _page.logger_warning = warn
+
+
+def _pdf_lines(reader) -> tuple[list[_Line], str, list[tuple[int, str]], list[int]]:
+    """The non-empty text lines of a PDF, with the font and height of each where pypdf reports them, the
+    same text without what cannot be seen (_PdfInk), or "" where nothing on any page is hidden, the pages
+    whose text pypdf could not extract, and the pages on which it left out the text of a form XObject.
 
     The text visitor of pypdf reports each run of text with its font and position. Where the runs do not
     add up to the extracted page text (form XObjects, right-to-left text), that page goes by line shape
     alone. A page that draws text that cannot be seen is read a second time, without that text.
 
+    A page whose text pypdf cannot extract (it raises one of its own errors, a PyPdfError, such as the
+    LimitReachedError for a number token longer than pypdf reads) gives no line and no shown text, and is
+    returned, counted from 1, with the name of the error; the pages around it are read as before. Any other
+    exception stops the reading of the file, as before. pypdf documents that a broken file can raise other
+    exceptions too: a page with an unsupported filter raises NotImplementedError, and one with bad ASCII85
+    data ValueError, so such a page still stops the whole file. A fault in pypdf or in the text visitor here
+    stops it the same way, and is not taken for a page that cannot be read.
+
+    pypdf catches any exception inside a form XObject itself (a number it cannot read in the form's content or
+    its dictionary, among them) and returns the page without the form's text, and after the most forms it draws
+    in one extraction it leaves out the rest. Such a page is returned, counted from 1, as partly read
+    (_pypdf_forms_left_out): its other text is read as before, and the reading as shown leaves out the same
+    forms.
+
     The text without what cannot be seen only ever adds issues. Where reading it fails for any reason (a
     visitor fails, or the second reading raises), it is dropped for the whole file and the pages that follow
     are read without the visitors, so the file is read as it would be without it.
     """
+    from pypdf.errors import PyPdfError
+
     lines: list[_Line] = []
     shown: list[str] = []
+    unreadable: list[tuple[int, str]] = []
+    partly: list[int] = []
     any_hidden = failed = False
     optional = _OptionalContent(reader)
     for number, page in enumerate(reader.pages):
@@ -2267,7 +2370,16 @@ def _pdf_lines(reader) -> tuple[list[_Line], str]:
             except Exception:
                 failed = True
         visitors = {} if ink is None else {"visitor_operand_before": ink.before, "visitor_operand_after": ink.after}
-        text = page.extract_text(visitor_text=partial(_record_run, runs), **visitors) or ""
+        try:
+            with _pypdf_forms_left_out() as left_out:
+                text = page.extract_text(visitor_text=partial(_record_run, runs), **visitors) or ""
+        except PyPdfError as exc:
+            # pypdf raises without returning any text of the page, so nothing of it is read. The reading as shown
+            # leaves the page out too, and goes on for the pages after it.
+            unreadable.append((number + 1, type(exc).__name__))
+            continue
+        if left_out:
+            partly.append(number + 1)
         failed = ink is None or ink.failed
         if not failed and ink is not None:
             try:
@@ -2299,7 +2411,7 @@ def _pdf_lines(reader) -> tuple[list[_Line], str]:
                 lines.append(_Line(raw.strip(), size, bold, number, letters[0][2]))
             else:
                 lines.append(_Line(raw.strip(), page=number))
-    return lines, "\n".join(shown) if any_hidden and not failed else ""
+    return lines, "\n".join(shown) if any_hidden and not failed else "", unreadable, partly
 
 
 def parse_pdf(path: Path) -> DocumentSections:
@@ -2311,7 +2423,9 @@ def parse_pdf(path: Path) -> DocumentSections:
     but is not accepted as a heading ends the current section, and so does a heading that names no
     section unless it is a sub-heading (see _ends_section). A sub-heading that names the redemption alone
     keeps the rights section open (see _within_rights). A running page header or footer is body text.
-    Heading text is not section body.
+    Heading text is not section body. A page whose text pypdf cannot extract adds no text, ends the section
+    open before it and is listed in unreadable_pages; a page on which pypdf left out the text of a form XObject
+    adds the rest of its text and is listed in partly_read_pages (_pdf_lines).
     """
     try:
         import pypdf
@@ -2320,11 +2434,19 @@ def parse_pdf(path: Path) -> DocumentSections:
             "PDF support requires the optional 'pdf' extra: pip install micar-whitepaper-linter[pdf]"
         ) from exc
 
-    lines, shown_text = _pdf_lines(pypdf.PdfReader(path))
-    return replace(_line_sections(lines, statement=True), shown_text=shown_text)
+    lines, shown_text, unreadable, partly = _pdf_lines(pypdf.PdfReader(path))
+    unread = (number - 1 for number, _ in unreadable)
+    return replace(
+        _line_sections(lines, statement=True, unread=unread),
+        shown_text=shown_text,
+        unreadable_pages=tuple(unreadable),
+        partly_read_pages=tuple(partly),
+    )
 
 
 def load_from_pdf(path: Path) -> dict[str, str]:
+    """The sections of parse_pdf alone, without its lists of unreadable and partly read pages, so it gives no sign
+    of such a page. The loaders in whitepaper.py read those lists and turn them into extraction notes."""
     return parse_pdf(path).sections
 
 
