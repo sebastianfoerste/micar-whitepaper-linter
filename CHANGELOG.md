@@ -3,7 +3,8 @@
 ## Unreleased
 
 ### Changed
-
+- The minimum pypdf version rises from 4.0 to 6.21.4, in the runtime dependencies and in the `pdf`, `all` and `dev` extras. Installing the package now also upgrades a pypdf older than 6.21.4 in the same environment. pypdf 6.21.4 is the first release outside the vulnerable version ranges of the 40 published security advisories behind this repository's Dependabot alerts on pypdf, and every earlier pypdf release lies in at least three of those ranges. The full test suite passes with pypdf 6.21.4 and 7.2.0. The playground wheel is rebuilt.
+- `uv.lock`, which this repository's CI installs, moves pypdf from 6.21.4 to 7.2.0, the newest pypdf release on 2026-11-30. On that date `pip`, a fresh `uvx` and the GitHub Action install 7.2.0 too, so CI tests the pypdf that a fresh install gets.
 - Rule pages: `COMMON.IXBRL_TAGGING`, `ANNEX_I.C`, `ANNEX_II.G.DEPOSIT_FLOOR_REVIEW` and `ANNEX_II.G.CUSTODY` state the Official Journal check of 2026-10-31 in place of "Not re-verified since these pages were introduced (2026-10-20)"; `docs/research/2026-10-31-oj-verification.md` records the excerpts, addresses, corrigenda and consolidated version read. The pages of `ANNEX_I.NOT_APPROVED_STATEMENT` and `ANNEX_III.NOT_APPROVED_STATEMENT` keep their EUR-Lex check of 2026-11-10. No rule changed.
 
 ## 1.4.0 - 2026-11-30
