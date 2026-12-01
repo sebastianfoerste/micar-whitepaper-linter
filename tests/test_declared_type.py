@@ -1,4 +1,4 @@
-"""The white paper type a draft declares in the type field of the template (ADR 0009).
+"""The white paper type a draft declares in the type field of the template (ADR 0011).
 
 Every draft here is synthetic. The known-truth set writes each case in every format whose regime the wording
 decides (DOCX, PDF, Markdown, heading-layout XHTML and HTML) and in the numbered-field XHTML layout, and

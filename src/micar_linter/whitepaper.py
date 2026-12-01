@@ -97,6 +97,13 @@ _RESERVED_METADATA_KEYS = (
     # absent where it is the same), which that rule reads too.
     "document_text",
     "shown_text",
+    # Set only by the PDF loaders: the pages pypdf could not read in full, which send the rules whose Pass
+    # rests on finding nothing to Review (linter.unread_pages_finding).
+    "unread_pdf_pages",
+    # Set only by load_marketing_communication (ADR 0009): the kind of document, and the text of the white
+    # paper given with a marketing communication, which MARKETING.CONSISTENCY compares the communication with.
+    "document_kind",
+    "reference_text",
     "reserve_characterisation_reviewed_by",
     "reserve_characterisation_reviewed_on",
 )
@@ -178,6 +185,74 @@ VIEWER_EMPTY_NOTE = (
     "No section heading or numbered field was found in the white paper this page carries, "
     "so the content checks find no section text to read."
 )
+
+
+def unreadable_pages_note(pages: tuple[tuple[int, str], ...], sections: bool = True) -> str:
+    """The extraction note for the pages of a PDF whose text pypdf could not extract (DocumentSections.
+    unreadable_pages), each named by its number and pypdf's error, which carry no text of the draft.
+
+    With sections (a white paper), it says that a section printed only on those pages is missing and that
+    text after them counts toward no section until the next heading (document._line_sections); a marketing
+    communication is one text, so its note leaves that out."""
+    named = [f"{number} ({error})" for number, error in pages]
+    one = len(named) == 1
+    listed = named[0] if one else f"{', '.join(named[:-1])} and {named[-1]}"
+    those = "that page" if one else "those pages"
+    kind = "page" if one else "pages"
+    parts = [f"pypdf could not extract the text of {kind} {listed}, so the checks read no text on {those}."]
+    if sections:
+        after = "the page" if one else "each of them"
+        parts.append(
+            f"A section printed only there is reported missing, text after {after} counts toward no section "
+            "until the next heading, and every other result, a Pass included, rests on the other pages alone."
+        )
+    else:
+        parts.append("Every result, a Pass included, rests on the other pages alone.")
+    parts.append(f"Check {those} in the PDF itself.")
+    return " ".join(parts)
+
+
+def partly_read_pages_note(pages: tuple[int, ...], sections: bool = True) -> str:
+    """The extraction note for the pages of a PDF on which pypdf left out the text of a form XObject
+    (DocumentSections.partly_read_pages), named by their numbers alone, which carry no text of the draft.
+
+    With sections (a white paper), it says that a section printed only in such a form is missing; a marketing
+    communication is one text, so its note leaves that out."""
+    named = [str(number) for number in pages]
+    one = len(named) == 1
+    listed = named[0] if one else f"{', '.join(named[:-1])} and {named[-1]}"
+    those = "that page" if one else "those pages"
+    kind = "page" if one else "pages"
+    parts = [
+        f"pypdf left out the text of at least one form XObject on {kind} {listed} (a form it could not read, "
+        f"or forms past the number it draws on one page), so the checks read only part of {those}."
+    ]
+    if sections:
+        parts.append(
+            "A section printed only in such a form is reported missing, and every other result, a Pass "
+            "included, rests on the text that was read."
+        )
+    else:
+        parts.append("Every result, a Pass included, rests on the text that was read.")
+    parts.append(f"Check {those} in the PDF itself.")
+    return " ".join(parts)
+
+
+def unread_pdf_pages(parsed: Any) -> tuple[int, ...]:
+    """The pages of a parsed PDF (document.DocumentSections) that pypdf could not read in full, in order:
+    those it read no text of and those on which it left out a form XObject."""
+    return tuple(sorted({number for number, _ in parsed.unreadable_pages} | set(parsed.partly_read_pages)))
+
+
+def pdf_page_notes(parsed: Any, sections: bool = True) -> tuple[str, ...]:
+    """The extraction notes for the pages of a parsed PDF (document.DocumentSections) that pypdf could not
+    read in full: those it read no text of, then those on which it left out a form XObject."""
+    notes = []
+    if parsed.unreadable_pages:
+        notes.append(unreadable_pages_note(parsed.unreadable_pages, sections))
+    if parsed.partly_read_pages:
+        notes.append(partly_read_pages_note(parsed.partly_read_pages, sections))
+    return tuple(notes)
 
 
 def _unpack_viewer_page(path: Path) -> bytes:
@@ -529,6 +604,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     ixbrl_validated = False
     script_packed = False
     extraction_notes: tuple[str, ...] = ()
+    unread_pages: tuple[int, ...] = ()
     placeholder_fields: dict[str, tuple[str, ...]] = {}
     numbered_fields: dict[str, str] | None = None
     numbered_field_labels: dict[str, str] = {}
@@ -539,7 +615,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     # cannot see, "" where the two are the same.
     document_text = shown_text = ""
     # Whether the draft is in the numbered-field layout, and the type it declares in its type field (ADR
-    # 0009): the XHTML loader reads it itself, before it reads the fields under the regime.
+    # 0011): the XHTML loader reads it itself, before it reads the fields under the regime.
     numbered = False
     declared = None
     try:
@@ -549,6 +625,8 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
             parsed = parse_pdf(path)
             sections, extracted, headings = parsed.sections, parsed.text, parsed.headings
             document_text, shown_text = parsed.document_text, parsed.shown_text
+            extraction_notes = pdf_page_notes(parsed)
+            unread_pages = unread_pdf_pages(parsed)
         elif suffix == ".docx":
             from micar_linter.document import parse_docx
 
@@ -614,7 +692,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     # The regime of a PDF or DOCX is inferred from its extracted text (for a DOCX the runs and hyperlinks
     # directly in the paragraphs of its body): a heading ("Reserve of Assets"), which is not section body, or
     # text in no section may be all that names it. A negated marker does not count.
-    # The order (ADR 0009): a stated regime (--type), then the type the draft declares in the type field of
+    # The order (ADR 0011): a stated regime (--type), then the type the draft declares in the type field of
     # the template, then the wording. A stated regime is not inferred, so the wording is not read for it.
     # Where the draft declares its type, the wording of a draft that is not in the numbered-field layout is
     # read too, and the note on the declared type says where the two differ; the checks run under the
@@ -657,6 +735,9 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     # Only a file with text a reader cannot see carries the key.
     if shown_text:
         metadata["shown_text"] = shown_text
+    # Only a PDF with pages that pypdf could not read in full carries the key.
+    if unread_pages:
+        metadata["unread_pdf_pages"] = unread_pages
     # Only a numbered-field draft carries the key, so a point rule can tell which layout it reads.
     if numbered_fields is not None:
         metadata["numbered_fields"] = numbered_fields
@@ -666,5 +747,96 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
         title=title,
         type=wp_type,
         sections=sections,
+        metadata=metadata,
+    )
+
+
+MARKETING_SUFFIXES = (".json", ".md", ".txt", ".html", ".htm", ".xhtml", ".docx", ".pdf")
+
+
+def reference_text(whitepaper: Whitepaper) -> str:
+    """The text of a white paper that a marketing communication is compared with: its title, every section
+    and, for a document file, the whole text of the file."""
+    parts = [
+        whitepaper.title,
+        *whitepaper.sections.values(),
+        str(whitepaper.metadata.get("document_text", "")),
+    ]
+    return "\n\n".join(part for part in parts if part)
+
+
+def load_marketing_communication(path: Path, reference: Whitepaper | None = None) -> Whitepaper:
+    """Load a marketing communication for the rules of Art. 7 MiCAR (rules/marketing.py, ADR 0009).
+
+    The whole text a reader sees goes into one section, `marketing_communication`; a JSON file gives it under
+    "text", with an optional "title" and "type" (only "other": Art. 29 and 53 MiCAR are not covered). The text
+    of ``reference``, the white paper given with the communication, is kept under the reserved key
+    "reference_text"; without it, MARKETING.CONSISTENCY does not run.
+    """
+    from micar_linter.rules.marketing import MARKETING_SECTION
+
+    suffix = path.suffix.lower()
+    if suffix not in MARKETING_SUFFIXES:
+        raise SystemExit(
+            f"Unsupported file format '{suffix}' for a marketing communication. Expected: "
+            + ", ".join(MARKETING_SUFFIXES)
+        )
+    if not path.exists():
+        raise SystemExit(f"File not found: {path}")
+    title = path.stem.replace("-", " ").replace("_", " ").title()
+    extraction_notes: tuple[str, ...] = ()
+    unread_pages: tuple[int, ...] = ()
+    try:
+        if suffix == ".json":
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise SystemExit(f"Invalid JSON in {path}: {exc}") from exc
+            if not isinstance(data, dict) or "text" not in data:
+                raise SystemExit("Marketing communication JSON must be an object with a 'text' value.")
+            if str(data.get("type", "other")).lower() != WhitepaperType.OTHER.value:
+                raise SystemExit(
+                    "The marketing communication checks cover crypto-assets other than ARTs and EMTs "
+                    "(Art. 7 MiCAR); 'type' must be 'other'."
+                )
+            title = str(data.get("title", "Untitled marketing communication"))
+            text = _section_text(data["text"])
+        elif suffix in (".md", ".txt"):
+            text = path.read_text(encoding="utf-8")
+        elif suffix == ".pdf":
+            from micar_linter.document import parse_pdf
+
+            parsed = parse_pdf(path)
+            text = parsed.shown_text or parsed.document_text
+            extraction_notes = pdf_page_notes(parsed, sections=False)
+            unread_pages = unread_pdf_pages(parsed)
+        elif suffix == ".docx":
+            from micar_linter.document import parse_docx
+
+            parsed = parse_docx(path)
+            text = parsed.shown_text or parsed.document_text
+        else:
+            from micar_linter.xhtml_parser import document_texts
+
+            document_text, shown_text = document_texts(path)
+            text = shown_text or document_text
+    except SystemExit:
+        raise
+    except Exception as exc:
+        raise SystemExit(f"Error reading document {path}: {exc}") from exc
+
+    metadata: dict[str, Any] = {
+        "source_file": str(path),
+        "document_kind": "marketing_communication",
+        "extraction_notes": extraction_notes,
+    }
+    if unread_pages:
+        metadata["unread_pdf_pages"] = unread_pages
+    if reference is not None:
+        metadata["reference_text"] = reference_text(reference)
+    return Whitepaper(
+        title=title,
+        type=WhitepaperType.OTHER,
+        sections={MARKETING_SECTION: text},
         metadata=metadata,
     )

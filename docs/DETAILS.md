@@ -38,13 +38,50 @@ Generate a review bundle from synthetic data:
 uv run --extra dev python -m micar_linter examples/incomplete.json --review-bundle-dir /tmp/micar-incomplete-review-bundle
 ```
 
-Check an XHTML white paper in the numbered-field layout of Implementing Regulation (EU) 2024/2984 ("A.1 Name", "A.2 Legal form"). State the regime, because it is not inferred from the wording of such a file; a draft that declares its type in its type field (F.4 OTHR, B.7 ARTW or B.4 EMTW, ADR 0009) is linted under that type without `--type`, and the sample has no such field:
+Check an XHTML white paper in the numbered-field layout of Implementing Regulation (EU) 2024/2984 ("A.1 Name", "A.2 Legal form"). State the regime, because it is not inferred from the wording of such a file; a draft that declares its type in its type field (F.4 OTHR, B.7 ARTW or B.4 EMTW, ADR 0011) is linted under that type without `--type`, and the sample has no such field:
 
 ```bash
 uv run micar-lint examples/numbered-other-draft.xhtml --type other
 ```
 
 A saved iXBRL viewer page packs the white paper into a script and shows it only when a browser runs that script. The linter unpacks it in memory (gzip, zlib, raw deflate or uncompressed, up to 8 MB) and checks the white paper it carries; a page in the numbered-field layout still needs `--type`. Its `COMMON.IXBRL_TAGGING` result stays Missing, because the viewer's rendering is not the XHTML document itself, and its findings point at line 1. A page that cannot be unpacked, unpacks to more than 8 MB, or packs more than one document stops with exit 1 and a message.
+
+## Marketing communications
+
+`--marketing` checks a marketing communication for a crypto-asset other than an ART or EMT against Art. 7(1) MiCAR instead of a white paper ([ADR 0009](adr/0009-marketing-communications.md)). Five rules run: a marketing label in the title or the opening words, listed misleading claims, consistency with the white paper given with `--whitepaper`, the statement that a white paper has been published with a website, a telephone number and an e-mail address, and the statement of Art. 7(1)(e) word for word in English or German. Without `--whitepaper` the consistency check does not run. Art. 7(2), Art. 29 and Art. 53 are not covered. The checks have not yet been run against a real marketing communication.
+
+```bash
+uv run micar-lint examples/marketing-other.md --marketing --whitepaper examples/other-crypto-asset.json --strict
+```
+
+```bash
+uv run micar-lint examples/marketing-incomplete.md --marketing --whitepaper examples/other-crypto-asset.json
+```
+
+## Strict mode with a sign-off file
+
+`COMMON.IXBRL_TAGGING` and, for ARTs, `ANNEX_II.G.DEPOSIT_FLOOR_REVIEW` never pass, so `--strict` alone fails every white paper. A reviewer who has checked them outside the linter can acknowledge them for the exact file version in a sign-off file kept outside the draft ([ADR 0010](adr/0010-strict-signoff-file.md)); `--strict` then fails only on the other open blockers. The finding stays open in every report, and any change to the draft voids the entry.
+
+```json
+{
+  "schema": "micar-whitepaper-linter.signoff.v1",
+  "acknowledgements": [
+    {
+      "rule_id": "COMMON.IXBRL_TAGGING",
+      "sha256": "<SHA-256 of the white paper file, lower-case hex>",
+      "reviewer": "Reviewing lawyer",
+      "date": "2026-11-25",
+      "note": "iXBRL file validated against the ESMA MiCA taxonomy outside the linter."
+    }
+  ]
+}
+```
+
+```bash
+uv run micar-lint whitepaper.xhtml --type other --strict --signoff signoff.json
+```
+
+In the GitHub Action, pass it with `extra-args: --signoff signoff.json`.
 
 ## Coverage caveats
 
@@ -128,7 +165,7 @@ See also [FEATURES.md](FEATURES.md), [SETUP.md](SETUP.md), [ARCHITECTURE.md](ARC
 
 ## What the checks establish
 
-A pass means that the section exists, meets the minimum length and contains the rule's keywords; for the LEI checks, that the LEIs found have valid check digits and the parties' LEIs agree across sections; for the notification date and the language, that the section names a calendar date or an official EU language in a form the rule page lists (from the next release; release 1.2.1, on PyPI and `@v1`, still checks those two by listed terms and length); for the contact details of Annex I and III Part A point 6 (`ANNEX_I.A.P6`, `ANNEX_III.A.P6`, from the next release), that a telephone number, an e-mail address and a period in days are found, each in the template field that carries it in a numbered-field draft and otherwise in the `offeror` section (Annex I) or the `issuer` section (Annex III); and for the template rules (from the next release), that in a numbered-field draft the predefined texts match the template's English or German wording (`ITS.PREDEFINED_TEXT`), the date of notification is written YYYY-MM-DD (`ITS.NOTIFICATION_DATE_FORMAT`, which in any other draft reads the `notification_date` section), the typed fields hold their data type (`ITS.FIELD_FORMATS`) and the fields with a closed list a code of it (`ITS.CODE_LISTS`), the sustainability indicators S.1 to S.9, and S.10 to S.16 above 500 000 kWh, are answered in their format (`RTS.SUSTAINABILITY_INDICATORS`), and the register data that the Annex to Delegated Regulation (EU) 2025/421 lists without "where available" are answered in their template fields, a MIC is given where admission to trading is sought, and the DTI and the group DTI meet its Art. 3 (`RTS.CLASSIFICATION_DATA`; whether an LEI is listed in the GLEIF database, which its Art. 2 also asks, is not checked). On a draft without field numbers the last five do not run: they give no finding, so they are neither open nor passed, and the report carries one note that names how many point and template checks did not run. For the other point rules (from the next release; `ANNEX_I.A.P1` to `ANNEX_I.I.P5`, `ANNEX_II.A.P1` to `ANNEX_II.G.P5`, `ANNEX_III.A.P1` to `ANNEX_III.F.P3`), a pass means that in a numbered-field draft every template field that carries the Annex point and applies under the template's conditions holds an answer, with "not applicable" accepted only where the template asks "where applicable" or "if any"; they do not run on a draft without field numbers and are counted in the same note, never passed. It does not mean that the disclosure is correct, complete or compliant. Annex selection follows the `type` field of a JSON draft (a CLI run lints a draft without one as other, with no warning) and the regime stated for numbered-field XHTML; for other formats it is set by `--type` (in the playground, by the regime chosen for an XHTML file) or else inferred from English phrases in the text (in Markdown and heading-layout XHTML or HTML, from the section text only, not the headings); rule IDs are stable, unmatched keywords produce cited candidate flags, severity is tested, and JSON outputs can be used by review workflows without hiding the legal basis.
+A pass means that the section exists, meets the minimum length and contains the rule's keywords; for the LEI checks, that the LEIs found have valid check digits and the parties' LEIs agree across sections; for the notification date and the language, that the section names a calendar date or an official EU language in a form the rule page lists; for the contact details of Annex I and III Part A point 6 (`ANNEX_I.A.P6`, `ANNEX_III.A.P6`), that a telephone number, an e-mail address and a period in days are found, each in the template field that carries it in a numbered-field draft and otherwise in the `offeror` section (Annex I) or the `issuer` section (Annex III); and for the template rules, that in a numbered-field draft the predefined texts match the template's English or German wording (`ITS.PREDEFINED_TEXT`), the date of notification is written YYYY-MM-DD (`ITS.NOTIFICATION_DATE_FORMAT`, which in any other draft reads the `notification_date` section), the typed fields hold their data type (`ITS.FIELD_FORMATS`) and the fields with a closed list a code of it (`ITS.CODE_LISTS`), the sustainability indicators S.1 to S.9, and S.10 to S.16 above 500 000 kWh, are answered in their format (`RTS.SUSTAINABILITY_INDICATORS`), and the register data that the Annex to Delegated Regulation (EU) 2025/421 lists without "where available" are answered in their template fields, a MIC is given where admission to trading is sought, and the DTI and the group DTI meet its Art. 3 (`RTS.CLASSIFICATION_DATA`; whether an LEI is listed in the GLEIF database, which its Art. 2 also asks, is not checked). On a draft without field numbers the last five do not run: they give no finding, so they are neither open nor passed, and the report carries one note that names how many point and template checks did not run. For the other point rules (`ANNEX_I.A.P1` to `ANNEX_I.I.P5`, `ANNEX_II.A.P1` to `ANNEX_II.G.P5`, `ANNEX_III.A.P1` to `ANNEX_III.F.P3`), a pass means that in a numbered-field draft every template field that carries the Annex point and applies under the template's conditions holds an answer, with "not applicable" accepted only where the template asks "where applicable" or "if any"; they do not run on a draft without field numbers and are counted in the same note, never passed. It does not mean that the disclosure is correct, complete or compliant. Annex selection follows the `type` field of a JSON draft (a CLI run lints a draft without one as other, with no warning) and the regime stated for numbered-field XHTML; for other formats it is set by `--type` (in the playground, by the regime chosen for an XHTML file) or else inferred from English phrases in the text (in Markdown and heading-layout XHTML or HTML, from the section text only, not the headings); rule IDs are stable, unmatched keywords produce cited candidate flags, severity is tested, and JSON outputs can be used by review workflows without hiding the legal basis.
 
 The tool preserves legal judgment. It flags candidate disclosure gaps and produces draft review artifacts. It does not decide whether a white paper is lawful or complete.
 

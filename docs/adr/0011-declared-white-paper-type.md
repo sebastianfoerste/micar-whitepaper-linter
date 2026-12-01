@@ -1,4 +1,4 @@
-# 0009. Read the declared white-paper type before inferring it from the prose
+# 0011. Read the declared white-paper type before inferring it from the prose
 
 Status: Accepted. Decided on 2026-11-10 in a Claude Code session on the owner's instruction to answer the open decisions ("finish everything as you recommend. Do deep research if required. Answer everything yourself."); the owner has not reviewed the detail below. Built on 2026-11-11 (`src/micar_linter/declared_type.py`).
 

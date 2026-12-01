@@ -1,4 +1,4 @@
-"""The white paper type a draft declares in the type field of the template (ADR 0009).
+"""The white paper type a draft declares in the type field of the template (ADR 0011).
 
 Tables 2, 3 and 4 of the Annex to Implementing Regulation (EU) 2024/2984 each carry one coded field for the
 type of the white paper, with one code: F.4 of Table 2 (OTHR), B.7 of Table 3 (ARTW) and B.4 of Table 4
