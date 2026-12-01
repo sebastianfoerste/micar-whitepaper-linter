@@ -24,18 +24,18 @@ classifiers = [
 ]
 dependencies = [
   "lxml>=5.0",
-  "pypdf>=4.0",
+  "pypdf>=6.21.4",
 ]
 
 [project.optional-dependencies]
 docx = ["python-docx>=1.0"]
-pdf = ["pypdf>=4.0"]
-all = ["python-docx>=1.0", "pypdf>=4.0"]
+pdf = ["pypdf>=6.21.4"]
+all = ["python-docx>=1.0", "pypdf>=6.21.4"]
 dev = [
   "pytest>=8.0",
   "ruff>=0.5",
   "python-docx>=1.0",
-  "pypdf>=4.0",
+  "pypdf>=6.21.4",
 ]
 
 [project.scripts]
