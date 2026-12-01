@@ -4,17 +4,47 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import partial
 
+from micar_linter import marketing_checks
 from micar_linter.anchors import SourceAnchor, build_source_anchors
+from micar_linter.classification_data import classification_issues
 from micar_linter.contact import CONTACT_FIELDS, has_email_address, has_period_in_days, has_telephone_number
-from micar_linter.lei import PARTY_SECTIONS, has_valid_check_digits, leis_by_section, other_person_leis
-from micar_linter.placeholders import is_not_applicable, is_placeholder
-from micar_linter.rules import RULESETS
+from micar_linter.lei import (
+    PARTY_SECTIONS,
+    codes_only_as_shown,
+    codes_outside_sections,
+    draft_reads_leis,
+    has_valid_check_digits,
+    leis_by_section,
+    malformed_leis_by_section,
+    other_person_leis,
+    reads_leis,
+)
+from micar_linter.placeholders import is_not_applicable, is_placeholder, is_template_note
+from micar_linter.point_fields import ANNEX_REGIMES, POINTS_BY_RULE, point_issues
+from micar_linter.rules import MARKETING_RULESETS, RULESETS
 from micar_linter.rules.base import Finding, Rule, Severity
+from micar_linter.rules.marketing import (
+    NOT_REVIEWED_STATEMENT_DE,
+    NOT_REVIEWED_STATEMENT_EN,
+    RESPONSIBILITY_CLAUSE_DE,
+    RESPONSIBILITY_CLAUSE_EN,
+)
+from micar_linter.rules.points import POINT_RULE_IDS
+from micar_linter.signoff import Acknowledgement
+from micar_linter.template_checks import (
+    field_type_issues,
+    is_iso_date,
+    iso_dates_in,
+    predefined_text_issues,
+    strip_name,
+    sustainability_issues,
+)
 from micar_linter.template_fields import FIELD_NAMES
+from micar_linter.template_types import NOTIFICATION_DATE_FIELDS, NOTIFICATION_DATE_NAMES
 from micar_linter.whitepaper import Whitepaper, WhitepaperType
 
 
@@ -27,6 +57,22 @@ class Report:
     findings: tuple[Finding, ...]
     warnings: tuple[str, ...] = field(default_factory=tuple)
     source_anchors: dict[str, SourceAnchor] = field(default_factory=dict)
+    # The rules of the regime that did not run (field_rules_not_run): no finding, so never passed or open.
+    not_run: tuple[Rule, ...] = field(default_factory=tuple)
+    # "white_paper", or "marketing_communication" for a report of lint_marketing (ADR 0009).
+    document_kind: str = "white_paper"
+    # The never-pass gates that a sign-off file acknowledges for this file version (signoff.py, ADR 0010).
+    # Their findings keep their status; open_blockers, which --strict reads, leaves them out.
+    acknowledged: tuple[Acknowledgement, ...] = field(default_factory=tuple)
+
+    @property
+    def acknowledged_rule_ids(self) -> frozenset[str]:
+        return frozenset(ack.rule_id for ack in self.acknowledged)
+
+    @property
+    def open_blockers(self) -> tuple[Finding, ...]:
+        """The blockers that no sign-off acknowledges: what --strict fails on."""
+        return tuple(f for f in self.blockers if f.rule.rule_id not in self.acknowledged_rule_ids)
 
     @property
     def passed(self) -> tuple[Finding, ...]:
@@ -56,10 +102,27 @@ class Linter:
         self.rules = rules
 
     def lint(self, whitepaper: Whitepaper) -> tuple[Finding, ...]:
-        return tuple(self._apply(rule, whitepaper) for rule in self.rules)
+        """One finding per rule that runs on the draft; the field-level rules of a draft without field numbers
+        give none (field_rules_not_run). On a PDF that pypdf could not read in full, a rule whose Pass the
+        text it could not read may overturn reports Review instead (unread_pages_finding)."""
+        return tuple(
+            unread_pages_finding(self._apply(rule, whitepaper), whitepaper)
+            for rule in self.rules
+            if runs_on(rule, whitepaper)
+        )
+
+    def not_run(self, whitepaper: Whitepaper) -> tuple[Rule, ...]:
+        """The rules that give no finding on this draft (field_rules_not_run)."""
+        return field_rules_not_run(self.rules, whitepaper)
 
     @staticmethod
     def _apply(rule: Rule, whitepaper: Whitepaper) -> Finding:
+        if not runs_on(rule, whitepaper):
+            raise ValueError(f"{rule.rule_id} does not run on this draft (runs_on)")
+
+        if rule.rule_id in MARKETING_RULE_CHECKS:
+            return MARKETING_RULE_CHECKS[rule.rule_id](rule, whitepaper)
+
         if rule.rule_id == "COMMON.IXBRL_TAGGING":
             return _ixbrl_finding(rule, whitepaper)
 
@@ -85,6 +148,12 @@ class Linter:
 
         if rule.rule_id in CONTACT_POINT_RULE_IDS:
             return _contact_point_finding(rule, whitepaper)
+
+        if rule.rule_id in TEMPLATE_RULE_CHECKS:
+            return TEMPLATE_RULE_CHECKS[rule.rule_id](rule, whitepaper)
+
+        if rule.rule_id in POINT_RULE_IDS:
+            return _point_finding(rule, whitepaper)
 
         is_de = whitepaper.language == "de"
 
@@ -199,15 +268,74 @@ class Linter:
         return Finding(rule=rule, status=status, word_count=word_count, issues=tuple(issues))
 
 
+# The rules whose Pass rests on finding nothing: no LEI that is malformed, fails its check digits or appears
+# in no party section, no wording sent to review (every rule with prohibited patterns: COMMON.RISK_WARNING
+# and MARKETING.MISLEADING_CLAIMS), no par value in an ART redemption section (ANNEX_II.I) and no value of a
+# marketing communication that its white paper lacks; and MARKETING.IDENTIFIABLE, whose Pass rests on the
+# opening words. Every other check passes on what it finds, which text left unread cannot take away.
+UNREAD_PAGES_RULE_IDS = frozenset(
+    {
+        "COMMON.LEI_CHECK_DIGITS",
+        "COMMON.LEI_CONSISTENCY",
+        "ANNEX_II.I",
+        "MARKETING.CONSISTENCY",
+        "MARKETING.IDENTIFIABLE",
+    }
+    | {
+        rule.rule_id
+        for rules in (*RULESETS.values(), *MARKETING_RULESETS.values())
+        for rule in rules
+        if rule.prohibited_patterns or rule.prohibited_patterns_de
+    }
+)
+
+
+def unread_pages_issue(pages: tuple[int, ...], is_de: bool) -> str:
+    """The issue for a Pass that pages pypdf could not read in full may overturn, naming the pages by their
+    numbers alone, so it quotes no text of the draft."""
+    numbers = [str(number) for number in pages]
+    one = len(numbers) == 1
+    if is_de:
+        listed = f"Seite {numbers[0]}" if one else f"den Seiten {_listed(numbers, 'und')}"
+        those = "Diese Seite" if one else "Diese Seiten"
+        return (
+            f"pypdf konnte nicht den ganzen Text von {listed} dieser PDF-Datei lesen, wie ein Hinweis zur "
+            "Extraktion angibt. Dieser Text kann enthalten, wonach diese Prüfung sucht; die Prüfung besteht "
+            f"daher nicht auf dem gelesenen Text. {those} in der PDF-Datei selbst prüfen."
+        )
+    listed = f"page {numbers[0]}" if one else f"pages {_listed(numbers, 'and')}"
+    those = "that page" if one else "those pages"
+    return (
+        f"pypdf could not read all the text of {listed} of this PDF, as an extraction note says. That text "
+        "may hold what this check looks for, so the check does not pass on the text that was read. Check "
+        f"{those} in the PDF itself."
+    )
+
+
+def unread_pages_finding(finding: Finding, whitepaper: Whitepaper) -> Finding:
+    """Review in place of a Pass for a rule of UNREAD_PAGES_RULE_IDS on a PDF with pages that pypdf could not
+    read in full: pages it read no text of and pages on which it left out a form XObject (the reserved
+    metadata key unread_pdf_pages, set only by the PDF loaders). Every other finding is returned as it is."""
+    pages = tuple(whitepaper.metadata.get("unread_pdf_pages", ()))
+    if not pages or finding.status != "pass" or finding.rule.rule_id not in UNREAD_PAGES_RULE_IDS:
+        return finding
+    issue = unread_pages_issue(pages, whitepaper.language == "de")
+    return replace(finding, status="review", issues=(*finding.issues, issue))
+
+
 def lint_whitepaper(whitepaper: Whitepaper) -> Report:
     """Convenience entry point: pick the right ruleset and lint."""
     rules = RULESETS[whitepaper.type]
-    findings = Linter(rules).lint(whitepaper)
+    linter = Linter(rules)
+    findings = linter.lint(whitepaper)
+    not_run = linter.not_run(whitepaper)
 
     # Check for unrecognized/misspelled sections. The LEI rules read every party section in every regime: an
     # ART white paper names the persons other than the issuer who offer the token in its offeror section.
     valid_sections = {rule.section for rule in rules} | set(PARTY_SECTIONS)
     warnings: list[str] = list(whitepaper.metadata.get("extraction_notes", ()))
+    if not_run:
+        warnings.append(not_run_note(not_run, whitepaper.language == "de"))
     for section_name in whitepaper.sections:
         if section_name not in valid_sections:
             warnings.append(
@@ -221,6 +349,7 @@ def lint_whitepaper(whitepaper: Whitepaper) -> Report:
         findings=findings,
         warnings=tuple(warnings),
         source_anchors=build_source_anchors(whitepaper, findings),
+        not_run=not_run,
     )
 
 
@@ -237,11 +366,12 @@ def _collapse_whitespace(text: str) -> str:
     return _WHITESPACE_RUN.sub(" ", _LINE_END_HYPHEN.sub("-", text)).strip()
 
 
-# Art. 6(3) and Art. 51(3) MiCAR prescribe the first-page statement word for word. The
-# English wording was checked against the EUR-Lex text of Art. 6(3) and 51(3) MiCAR as
-# mirrored in legalize-dev/legalize-eu (CELEX 32023R1114). The German wording has not been
-# checked against the German Official Journal text, so a German draft is referred to review
-# and never passes.
+# Art. 6(3) and Art. 51(3) MiCAR prescribe the first-page statement word for word. Its English
+# and German wording, and the sentence that Table 2 field 02 and Table 4 field I.02 of
+# Implementing Regulation (EU) 2024/2984 print for each person, were read in the Official
+# Journal texts on EUR-Lex on 2026-11-10 (CELEX 32023R1114 and 32024R2984). The generic checks
+# take the draft's language: an English draft is checked for the English sentences, a German
+# draft for the German ones.
 NOT_APPROVED_STATEMENT_RULE_IDS = frozenset(
     {"ANNEX_I.NOT_APPROVED_STATEMENT", "ANNEX_III.NOT_APPROVED_STATEMENT"}
 )
@@ -268,13 +398,6 @@ def _not_approved_statement_finding(rule: Rule, whitepaper: Whitepaper) -> Findi
             "Check the wording and its first-page placement manually."
         )
         return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
-    if is_de:
-        msg = (
-            f"Der deutsche Wortlaut der Erklärung nach {article_de} MiCAR ist in diesem Linter "
-            "noch nicht gegen die deutsche Fassung im Amtsblatt geprüft. Wortlaut und "
-            "Platzierung auf der ersten Seite manuell mit dem Amtsblatt abgleichen."
-        )
-        return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
     return None
 
 
@@ -286,6 +409,14 @@ _TITLE_II_RESPONSIBLE_PERSON = re.compile(
     r"\b(?:offeror|person seeking admission to trading|operator of the trading platform) "
     + _TITLE_II_RESPONSIBILITY_CLAUSE
 )
+# The German sentences of Table 2 field 02. Art. 6 Abs. 3 UAbs. 2 MiCAR names the "Person, die die Zulassung
+# zum Handel beantragt" but prints no German sentence for it; the template's sentence places "des Kryptowerts"
+# inside the relative clause, so only the template's words pass and other words go to review.
+_TITLE_II_RESPONSIBILITY_CLAUSE_DE = "trägt die alleinige verantwortung"
+_TITLE_II_RESPONSIBLE_PERSON_DE = re.compile(
+    r"\b(?:anbieter des kryptowerts|person, die die zulassung des kryptowerts zum handel beantragt,"
+    r"|betreiber der handelsplattform des kryptowerts) " + _TITLE_II_RESPONSIBILITY_CLAUSE_DE
+)
 
 # Art. 49(4) MiCAR has an e-money token redeemed "at par value" ("zum Nennwert"); an ART issuer redeems
 # by paying funds, other than electronic money, equivalent to the market value of the referenced assets,
@@ -293,7 +424,8 @@ _TITLE_II_RESPONSIBLE_PERSON = re.compile(
 # therefore goes to review, also where it describes the reserve of assets or issuance, or where the
 # section denies it: what the words refer to is left to the reviewer. Only uses that never mean par
 # value do not count: "par" for a paragraph next to an article number, "on (a) par", "par for the
-# course", "par excellence", "sub-par", "pari passu", "rank at par" and "at par with each other".
+# course", "par excellence", "sub-par", "pari passu", "rank at par", "at par with each other" or "with one
+# another", and "at nominal" before "cost", "fee" or "charge".
 _PAR_VALUE = re.compile(
     r"(?<!\bon )(?<!\bon a )(?<!\brank at )(?<!\branks at )(?<!\branked at )(?<!\branking at )(?<!\bsub-)"
     r"\bpar\b(?! (?:for the course|excellence|with each other|with one another)\b)"
@@ -342,13 +474,24 @@ def _rule_specific_issues(rule: Rule, text: str, normalized: str, is_de: bool) -
             "(Art. 39(2) MiCAR). Check whether the section ties the token's redemption to par value; the "
             "note also appears where par value refers to the reserve of assets or to issuance."
         ]
+    if rule.rule_id == "ANNEX_I.NOT_APPROVED_STATEMENT" and is_de:
+        names_clause = _TITLE_II_RESPONSIBILITY_CLAUSE_DE in normalized
+        if names_clause and not _TITLE_II_RESPONSIBLE_PERSON_DE.search(normalized):
+            return [
+                "Nach Art. 6 Abs. 3 MiCAR und Feld 02 der Tabelle 2 der Durchführungsverordnung (EU) "
+                "2024/2984 steht unmittelbar vor „trägt die alleinige Verantwortung“ „Der Anbieter des "
+                "Kryptowerts“, „Die Person, die die Zulassung des Kryptowerts zum Handel beantragt,“ oder "
+                "„Der Betreiber der Handelsplattform des Kryptowerts“; in dieser Erklärung stehen dort "
+                "andere Worte, etwa eine andere Person, ein Name oder „Die Person, die die Zulassung zum "
+                "Handel beantragt,“ ohne „des Kryptowerts“."
+            ]
     if rule.rule_id == "ANNEX_I.NOT_APPROVED_STATEMENT" and not is_de:
         names_clause = _TITLE_II_RESPONSIBILITY_CLAUSE in normalized
         if names_clause and not _TITLE_II_RESPONSIBLE_PERSON.search(normalized):
             return [
-                "Art. 6(3) MiCAR names the offeror, the person seeking admission to trading or the "
-                "operator of the trading platform as solely responsible; the statement names "
-                "someone else."
+                "Art. 6(3) MiCAR puts the offeror, the person seeking admission to trading or the "
+                "operator of the trading platform directly before \"of the crypto-asset is solely "
+                "responsible\"; in this statement other words stand there, such as another person or a name."
             ]
     return []
 
@@ -383,6 +526,12 @@ def _absent(text: str, is_de: bool) -> str | None:
     """The issue that makes a section Missing (empty, or placeholders such as TBD only), else None."""
     if not text.strip():
         return "Abschnitt ist leer oder fehlt." if is_de else "Section is empty or absent."
+    if is_template_note(text):
+        return (
+            "Abschnitt enthält noch den Hinweis REPLACE: der Vorlage."
+            if is_de
+            else "Section still holds the template's REPLACE: note."
+        )
     if is_placeholder(text):
         return (
             "Abschnitt enthält nur Platzhalter wie TBD oder TBC."
@@ -574,7 +723,8 @@ def _other_identifier_note(is_de: bool) -> str:
 
 
 def _no_lei_finding(rule: Rule, whitepaper: Whitepaper, msg: str) -> Finding:
-    """Fails closed without an LEI: Missing when no party section has text, Review when one has.
+    """Fails closed without an LEI: Missing when no party section has text other than placeholders, Review
+    when one has.
 
     Point 5 of each party Part allows another identifier required pursuant to applicable national law
     in place of the LEI, and VO (EU) 2024/2984 asks for the LEI "where available", so a party section
@@ -587,11 +737,96 @@ def _no_lei_finding(rule: Rule, whitepaper: Whitepaper, msg: str) -> Finding:
     return Finding(rule=rule, status="review", word_count=0, issues=(msg, note))
 
 
+# Where a code of a document file sits that no section holds.
+_OUTSIDE = (
+    "outside the section text (in a heading, a table, a header or footer, or text in no section)",
+    "außerhalb der Abschnittstexte (in einer Überschrift, einer Tabelle, einer Kopf- oder Fußzeile oder in "
+    "keinem Abschnitt)",
+)
+# Where a code sits that only the text of a document file as a reader sees it holds (the reserved metadata key
+# shown_text).
+_SHOWN = (
+    "in the text as a reader sees it (without hidden, deleted or moved-away text)",
+    "im Text, wie ihn ein Leser sieht (ohne verborgenen, gelöschten oder verschobenen Text)",
+)
+
+
+def _place(section: str | tuple[str, str] | None, is_de: bool) -> str:
+    """Where a code sits: a section key, None for _OUTSIDE, or _SHOWN."""
+    if isinstance(section, str):
+        return f"im Abschnitt '{section}'" if is_de else f"in section '{section}'"
+    return (section or _OUTSIDE)[1 if is_de else 0]
+
+
+def _malformed_lei_issue(code: str, section: str | tuple[str, str] | None, is_de: bool) -> str:
+    place = _place(section, is_de)
+    if is_de:
+        return (
+            f"Der Code '{code}' {place} ist keine korrekt gebildete LEI "
+            "(20 Zeichen: 18 Großbuchstaben oder Ziffern, dann zwei Prüfziffern)."
+        )
+    return (
+        f"The code '{code}' {place} is not a well-formed LEI "
+        "(20 characters: 18 upper-case letters or digits, then two check digits)."
+    )
+
+
+def _invalid_lei_issue(code: str, section: str | tuple[str, str] | None, is_de: bool) -> str:
+    place = _place(section, is_de)
+    if is_de:
+        return f"LEI '{code}' {place} hat ungültige Prüfziffern (ISO/IEC 7064 MOD 97-10)."
+    return f"LEI '{code}' {place} fails the ISO/IEC 7064 MOD 97-10 check digits."
+
+
 def _lei_check_digits_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
-    """Fails closed: a draft without any LEI cannot show valid check digits."""
+    """Fails closed: a draft without any LEI cannot show valid check digits, and every LEI-like code in a
+    draft that reads LEIs must be an LEI with valid check digits.
+
+    A draft reads LEIs in all its text once it has a party section, or a section or its file text names an
+    LEI label or holds an LEI-shaped code with a letter (lei.draft_reads_leis). Then every section is read,
+    and so is the text of a document file outside its sections (the reserved metadata key document_text,
+    set only by the document loaders: headings, tables, headers and footers, text in no section, and the text
+    of each section that the regime drops, so no regime makes a code that a section shows malformed pass).
+    Where a DOCX, PDF, XHTML or HTML file holds text a reader cannot see, the same text without it is read too
+    (the reserved metadata key shown_text, see the loaders), so text that is not shown cannot complete, split
+    or glue a code that is shown, in a section the regime drops too: reading it can only add issues. Each text
+    is read as written and, where markup or a character reference changes it, as shown. An LEI-shaped code
+    there with invalid check digits, and an LEI-like code that is not LEI-shaped (wrong length, lower case, a
+    letter in a check-digit position, a character outside ASCII, glued to a word, split into groups), keeps
+    the rule from passing. Only an LEI-shaped code that a section that reads LEIs on its own holds as written
+    counts as found, so a draft whose only LEI sits outside such a section keeps the no-LEI status.
+    """
     is_de = whitepaper.language == "de"
-    found = leis_by_section(whitepaper.sections)
-    if not found:
+    sections = whitepaper.sections
+    document_text = str(whitepaper.metadata.get("document_text", ""))
+    shown_text = str(whitepaper.metadata.get("shown_text", ""))
+    everywhere = draft_reads_leis(sections, document_text) or reads_leis(shown_text)
+    outside_leis, outside_malformed = (
+        codes_outside_sections(sections, document_text) if everywhere else ((), ())
+    )
+    shown_leis, shown_malformed = (
+        codes_only_as_shown(sections, document_text, shown_text) if everywhere else ((), ())
+    )
+    issues = [
+        _invalid_lei_issue(code, section, is_de)
+        for section, codes in leis_by_section(sections, everywhere, shown=True).items()
+        for code in codes
+        if not has_valid_check_digits(code)
+    ]
+    issues.extend(
+        _invalid_lei_issue(code, None, is_de) for code in outside_leis if not has_valid_check_digits(code)
+    )
+    issues.extend(
+        _malformed_lei_issue(code, section, is_de)
+        for section, codes in malformed_leis_by_section(sections, everywhere).items()
+        for code in codes
+    )
+    issues.extend(_malformed_lei_issue(code, None, is_de) for code in outside_malformed)
+    issues.extend(
+        _invalid_lei_issue(code, _SHOWN, is_de) for code in shown_leis if not has_valid_check_digits(code)
+    )
+    issues.extend(_malformed_lei_issue(code, _SHOWN, is_de) for code in shown_malformed)
+    if not leis_by_section(sections):
         msg = (
             "Im Entwurf wurde keine Rechtsträgerkennung (LEI, 20 Zeichen nach ISO 17442) gefunden; "
             "die Prüfziffern konnten nicht geprüft werden."
@@ -599,17 +834,8 @@ def _lei_check_digits_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
             else "No Legal Entity Identifier (20 characters, ISO 17442) was found in the draft, "
             "so its check digits could not be checked."
         )
-        return _no_lei_finding(rule, whitepaper, msg)
-    issues = []
-    for section, codes in found.items():
-        for code in codes:
-            if not has_valid_check_digits(code):
-                issues.append(
-                    f"LEI '{code}' im Abschnitt '{section}' hat ungültige Prüfziffern "
-                    "(ISO/IEC 7064 MOD 97-10)."
-                    if is_de
-                    else f"LEI '{code}' in section '{section}' fails the ISO/IEC 7064 MOD 97-10 check digits."
-                )
+        finding = _no_lei_finding(rule, whitepaper, msg)
+        return Finding(rule=rule, status=finding.status, word_count=0, issues=(*finding.issues, *issues))
     return Finding(rule=rule, status="review" if issues else "pass", word_count=0, issues=tuple(issues))
 
 
@@ -638,7 +864,11 @@ def _lei_consistency_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
             "so consistency cannot be checked."
         )
         return _no_lei_finding(rule, whitepaper, msg)
-    others = {code for text in whitepaper.sections.values() for code in other_person_leis(str(text))}
+    others = {
+        code
+        for section, text in whitepaper.sections.items()
+        for code in other_person_leis(str(text), section in PARTY_SECTIONS)
+    }
     issues = []
     issuer_codes = [code for code in valid.get("issuer", ()) if code not in others]
     if len(issuer_codes) > 1:
@@ -718,6 +948,24 @@ def _exists(year: int, month: int, day: int) -> bool:
     except ValueError:
         return False
     return True
+
+
+def calendar_dates_in(text: str) -> list[date]:
+    """Every calendar date the text names, in the forms has_calendar_date reads: a numeric date day first, and
+    month first only where the day-first reading does not exist."""
+    found: list[tuple[int, int, int]] = []
+    for m in _ISO_DATE.finditer(text):
+        found.append((int(m["year"]), int(m["month"]), int(m["day"])))
+    for m in _NUMERIC_DATE.finditer(text):
+        day, month, year = int(m["day"]), int(m["month"]), int(m["year"])
+        found.append((year, month, day) if _exists(year, month, day) else (year, day, month))
+    for pattern in _WRITTEN_DATES:
+        found += [(int(m["year"]), _MONTHS[m["name"].lower()], int(m["day"])) for m in pattern.finditer(text)]
+    dates: list[date] = []
+    for year, month, day in found:
+        if _exists(year, month, day) and date(year, month, day) not in dates:
+            dates.append(date(year, month, day))
+    return dates
 
 
 # The official languages of the Union, by English and German name, as Art. 1 of Council Regulation No 1
@@ -963,3 +1211,463 @@ def _summary_words(text: str, whitepaper: Whitepaper) -> int:
                 start = text.rfind("\n", 0, index) + 1
                 text = text[:start] + text[index + len(part) :]
     return _count_words(_SUMMARY_WARNING.sub(" ", _collapse_whitespace(text)))
+
+
+# The template rules (rules/templates.py). A numbered-field draft carries the answer and the label of every
+# field (metadata keys numbered_fields and numbered_field_labels); any other draft has no field numbers.
+#
+# The rules that read nothing but template fields: the point rules built from POINTS (not the two contact
+# rules, which search their section in any draft) and the template rules other than
+# ITS.NOTIFICATION_DATE_FORMAT, which reads the notification_date section of a draft without field numbers.
+# On such a draft they do not run and give no finding; the report carries one note instead (owner decision
+# of 2026-11-10, ADR 0005).
+FIELD_TEMPLATE_RULE_IDS = frozenset(
+    {
+        "ITS.PREDEFINED_TEXT",
+        "ITS.FIELD_FORMATS",
+        "ITS.CODE_LISTS",
+        "RTS.SUSTAINABILITY_INDICATORS",
+        "RTS.CLASSIFICATION_DATA",
+    }
+)
+FIELD_ONLY_RULE_IDS = POINT_RULE_IDS | FIELD_TEMPLATE_RULE_IDS
+_NOT_RUN_NOTE = (
+    "Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated "
+    "Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This "
+    "draft has no field numbers, so {points} and {templates} did not run. They are left out of this report "
+    "and count neither as passed nor as open; check the white paper in the numbered-field layout to run "
+    "them.",
+    "Die Prüfungen auf Feldebene nach den Vorlagen der Durchführungsverordnung (EU) 2024/2984 und der "
+    "Delegierten Verordnungen (EU) 2025/421 und 2025/422 laufen nur bei Entwürfen im Layout mit nummerierten "
+    "Feldern (XHTML). Dieser Entwurf hat keine Feldnummern, daher liefen {points} und {templates} nicht. Sie "
+    "fehlen in diesem Bericht und zählen weder als bestanden noch als offen; prüfen Sie das Whitepaper im "
+    "Layout mit nummerierten Feldern, um sie auszuführen.",
+)
+
+
+def has_field_numbers(whitepaper: Whitepaper) -> bool:
+    """Whether the draft carries the numbered fields of the template (only the XHTML loader sets them)."""
+    return _numbered(whitepaper) is not None
+
+
+def runs_on(rule: Rule, whitepaper: Whitepaper) -> bool:
+    """Whether the rule runs on the draft: every rule but the field-only ones, and those on a numbered-field
+    draft; MARKETING.CONSISTENCY only on a marketing communication given with its white paper."""
+    if rule.rule_id == "MARKETING.CONSISTENCY":
+        return isinstance(whitepaper.metadata.get("reference_text"), str)
+    return rule.rule_id not in FIELD_ONLY_RULE_IDS or has_field_numbers(whitepaper)
+
+
+def field_rules_not_run(rules: tuple[Rule, ...], whitepaper: Whitepaper) -> tuple[Rule, ...]:
+    """The field-only rules among ``rules`` that do not run on a draft without field numbers."""
+    return tuple(rule for rule in rules if not runs_on(rule, whitepaper))
+
+
+def not_run_note(not_run: tuple[Rule, ...], is_de: bool) -> str:
+    """The one report note that names how many point and template checks did not run."""
+    points = sum(rule.rule_id in POINT_RULE_IDS for rule in not_run)
+    templates = len(not_run) - points
+    if is_de:
+        return _NOT_RUN_NOTE[1].format(
+            points=f"{points} {'Prüfung' if points == 1 else 'Prüfungen'} von Anhangspunkten",
+            templates=f"{templates} {'Vorlagenprüfung' if templates == 1 else 'Vorlagenprüfungen'}",
+        )
+    return _NOT_RUN_NOTE[0].format(
+        points=f"{points} point {'check' if points == 1 else 'checks'}",
+        templates=f"{templates} template {'check' if templates == 1 else 'checks'}",
+    )
+
+
+def _numbered(whitepaper: Whitepaper) -> tuple[dict[str, str], dict[str, str]] | None:
+    """The answers and labels of a numbered-field draft, or None for a draft without field numbers."""
+    answers = whitepaper.metadata.get("numbered_fields")
+    if not isinstance(answers, dict):
+        return None
+    labels = whitepaper.metadata.get("numbered_field_labels")
+    return answers, labels if isinstance(labels, dict) else {}
+
+
+def _fields(whitepaper: Whitepaper) -> tuple[dict[str, str], dict[str, str]]:
+    """The answers and labels of the numbered-field draft a field-only rule runs on (Linter._apply refuses
+    any other draft)."""
+    numbered = _numbered(whitepaper)
+    if numbered is None:
+        raise ValueError("a field-only rule ran on a draft without field numbers")
+    return numbered
+
+
+def _notification_date_format_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Field 01 of Table 2 (I.01 of Tables 3 and 4) holds exactly a date written YYYY-MM-DD. A draft without
+    field numbers passes once its notification_date section holds a date in that form."""
+    is_de = whitepaper.language == "de"
+    numbered = _numbered(whitepaper)
+    if numbered is None:
+        text = whitepaper.section(rule.section)
+        if absent := _absent(text, is_de):
+            return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
+        if iso_dates_in(text):
+            return Finding(rule=rule, status="pass", word_count=_count_words(text))
+        msg = (
+            "Der Abschnitt enthält kein gültiges Datum in der Form JJJJ-MM-TT, die die Vorlage der "
+            "Durchführungsverordnung (EU) 2024/2984 für das Datum der Mitteilung verlangt (etwa 2026-03-02)."
+            if is_de
+            else "The section holds no valid date written YYYY-MM-DD, the form the template of Implementing "
+            "Regulation (EU) 2024/2984 requires for the date of notification (for example 2026-03-02)."
+        )
+        return Finding(rule=rule, status="review", word_count=_count_words(text), issues=(msg,))
+    answers, _ = numbered
+    number = NOTIFICATION_DATE_FIELDS[whitepaper.type]
+    answer = strip_name(str(answers.get(number, "")), NOTIFICATION_DATE_NAMES)
+    name = number if is_de else f"{number} (Date of notification)"
+    if not answer.strip() or is_placeholder(answer):
+        msg = (
+            f"Feld {name} ist leer, fehlt oder enthält nur einen Platzhalter."
+            if is_de
+            else f"Field {name} is empty, not in the draft or holds only a placeholder."
+        )
+        return Finding(rule=rule, status="missing", word_count=0, issues=(msg,))
+    if is_iso_date(answer):
+        return Finding(rule=rule, status="pass", word_count=_count_words(answer))
+    msg = (
+        f"Feld {name} enthält nicht genau ein gültiges Datum in der Form JJJJ-MM-TT (etwa 2026-03-02)."
+        if is_de
+        else f"Field {name} does not hold exactly one valid date written YYYY-MM-DD (for example "
+        "2026-03-02)."
+    )
+    return Finding(rule=rule, status="review", word_count=_count_words(answer), issues=(msg,))
+
+
+def _predefined_text_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """The predefined texts of the regime's table in the template's English or German wording
+    (template_checks.py). Missing when none of their fields holds an answer."""
+    answers, labels = _fields(whitepaper)
+    issues, answered = predefined_text_issues(answers, labels, whitepaper.type, whitepaper.language == "de")
+    status = "missing" if not answered else "review" if issues else "pass"
+    return Finding(rule=rule, status=status, word_count=0, issues=tuple(issues))
+
+
+def _field_types_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """The typed fields of the regime's table: data formats (ITS.FIELD_FORMATS) or code lists
+    (ITS.CODE_LISTS). Missing when the draft carries none of them under its number and template name."""
+    answers, labels = _fields(whitepaper)
+    is_de = whitepaper.language == "de"
+    code_lists = rule.rule_id == "ITS.CODE_LISTS"
+    issues, present = field_type_issues(answers, labels, whitepaper.type, is_de, code_lists=code_lists)
+    if not present:
+        what = ("Codelisten", "code lists") if code_lists else ("Datentypen", "data types")
+        msg = (
+            f"Kein Feld mit einem der {what[0]} der Vorlage wurde unter seiner Nummer und seinem Namen in "
+            "der Vorlage gefunden."
+            if is_de
+            else f"No field with one of the template's {what[1]} was found under its number and template "
+            "name."
+        )
+        return Finding(rule=rule, status="missing", word_count=0, issues=(msg,))
+    return Finding(rule=rule, status="review" if issues else "pass", word_count=0, issues=tuple(issues))
+
+
+def _sustainability_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Fields S.1 to S.16 of Delegated Regulation (EU) 2025/422 (template_checks.py). Missing when none of
+    S.1 to S.9 holds an answer."""
+    answers, _ = _fields(whitepaper)
+    issues, answered = sustainability_issues(answers, whitepaper.language == "de")
+    status = "missing" if not answered else "review" if issues else "pass"
+    return Finding(rule=rule, status=status, word_count=0, issues=tuple(issues))
+
+
+def _classification_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """The register data of Delegated Regulation (EU) 2025/421 in the fields of the regime's table
+    (classification_data.py): presence and the conditions of Art. 2 and 3; formats and codes are left to
+    ITS.FIELD_FORMATS and ITS.CODE_LISTS."""
+    answers, _ = _fields(whitepaper)
+    status, issues = classification_issues(answers, whitepaper.type, whitepaper.language == "de")
+    return Finding(rule=rule, status=status, word_count=0, issues=issues)
+
+
+TEMPLATE_RULE_CHECKS: dict[str, Callable[[Rule, Whitepaper], Finding]] = {
+    "ITS.NOTIFICATION_DATE_FORMAT": _notification_date_format_finding,
+    "ITS.PREDEFINED_TEXT": _predefined_text_finding,
+    "ITS.FIELD_FORMATS": _field_types_finding,
+    "ITS.CODE_LISTS": _field_types_finding,
+    "RTS.SUSTAINABILITY_INDICATORS": _sustainability_finding,
+    "RTS.CLASSIFICATION_DATA": _classification_finding,
+}
+
+
+def _point_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """A point rule (rules/points.py): the template fields that carry the Annex point, under the template's
+    conditions (point_fields.py). It runs only on a numbered-field draft (runs_on)."""
+    point = POINTS_BY_RULE[rule.rule_id]
+    answers, _ = _fields(whitepaper)
+    regime = ANNEX_REGIMES[point.annex]
+    status, issues, words = point_issues(point, answers, regime, whitepaper.language == "de")
+    return Finding(rule=rule, status=status, word_count=words, issues=issues)
+
+
+# Marketing communications under Art. 7 MiCAR (rules/marketing.py, marketing_checks.py, ADR 0009). The loader
+# puts the whole text a reader sees into the section marketing_communication; the title is the document's
+# title.
+
+
+def _marketing_text(rule: Rule, whitepaper: Whitepaper) -> tuple[str, int, str | None]:
+    """The communication's text, its word count and the issue that makes the finding Missing, if any."""
+    text = whitepaper.section(rule.section)
+    return text, _count_words(text), _absent(text, whitepaper.language == "de")
+
+
+def _marketing_identifiable_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    text, words, absent = _marketing_text(rule, whitepaper)
+    if absent:
+        return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
+    if marketing_checks.has_marketing_label(whitepaper.title, text):
+        return Finding(rule=rule, status="pass", word_count=words)
+    opening = marketing_checks.OPENING_WORDS
+    msg = (
+        f"Weder der Titel noch die ersten {opening} Wörter bezeichnen die Mitteilung als Werbung, etwa als "
+        "„Marketingmitteilung“ oder „Werbung“. Nach Art. 7 Abs. 1 Buchst. a MiCAR muss sie eindeutig als "
+        "solche "
+        "erkennbar sein; die Aufmachung prüfen."
+        if whitepaper.language == "de"
+        else f"Neither the title nor the first {opening} words label the text as marketing, for example as a "
+        "\"marketing communication\" or an \"advertisement\". Art. 7(1)(a) MiCAR requires the communication "
+        "to be "
+        "clearly identifiable as such; check its presentation."
+    )
+    return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
+
+
+def _marketing_claims_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Art. 7(1)(b): the listed claims, English and German patterns in a draft of either language, each named
+    by its group, never by the matched text."""
+    text, words, absent = _marketing_text(rule, whitepaper)
+    if absent:
+        return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
+    collapsed = _collapse_whitespace(_SOFT_BREAK.sub("", text).translate(_UNICODE_HYPHENS))
+    names: list[str] = []
+    for pattern in (*rule.prohibited_patterns, *rule.prohibited_patterns_de):
+        found = re.search(pattern, collapsed, re.IGNORECASE)
+        if found:
+            for name, value in found.groupdict().items():
+                label = name.replace("_", " ")
+                if value is not None and label not in names:
+                    names.append(label)
+    if not names:
+        return Finding(rule=rule, status="pass", word_count=words)
+    is_de = whitepaper.language == "de"
+    msg = (
+        "Formulierungen, die die Informationen unredlich, uneindeutig oder irreführend machen können "
+        f"(Art. 7 Abs. 1 Buchst. b MiCAR): {_listed(names, 'und')}. Jede im Zusammenhang prüfen."
+        if is_de
+        else "Wording that can make the information unfair, unclear or misleading (Art. 7(1)(b) MiCAR): "
+        f"{_listed(names, 'and')}. Check each in context."
+    )
+    return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
+
+
+_VALUE_KINDS = {
+    "lei": ("LEI", "LEI"),
+    "identifier": ("token identifier", "Token-Kennung"),
+    "email": ("e-mail address", "E-Mail-Adresse"),
+    "website": ("web address", "Webadresse"),
+    "telephone": ("telephone number", "Telefonnummer"),
+    "date": ("date", "Datum"),
+    "percentage": ("percentage", "Prozentsatz"),
+    "amount": ("amount", "Betrag"),
+}
+# The values a consistency finding names; the rest are counted.
+_MAX_NAMED_VALUES = 10
+
+
+def _values_missing_from_reference(text: str, reference: str) -> list[tuple[str, str]]:
+    """The values of the communication that the white paper does not contain, as (kind, value as shown)."""
+    upper, lower = reference.upper(), reference.lower()
+    missing: list[tuple[str, str]] = []
+    missing += [("lei", code) for code in marketing_checks.valid_leis(text) if code not in upper]
+    missing += [
+        ("identifier", code) for code in marketing_checks.token_identifiers(text) if code not in upper
+    ]
+    missing += [
+        ("email", address) for address in marketing_checks.email_addresses(text) if address not in lower
+    ]
+    missing += [("website", host) for host in marketing_checks.web_hosts(text) if host not in lower]
+    phones = set(marketing_checks.phone_numbers(reference))
+    missing += [
+        ("telephone", number) for number in marketing_checks.phone_numbers(text) if number not in phones
+    ]
+    dates = set(calendar_dates_in(reference))
+    missing += [("date", day.isoformat()) for day in calendar_dates_in(text) if day not in dates]
+    percentages = set(marketing_checks.percentages(reference))
+    missing += [
+        ("percentage", marketing_checks.format_percentage(value))
+        for value in marketing_checks.percentages(text)
+        if value not in percentages
+    ]
+    amounts = set(marketing_checks.amounts(reference))
+    missing += [
+        ("amount", marketing_checks.format_amount(currency, value))
+        for currency, value in marketing_checks.amounts(text)
+        if (currency, value) not in amounts
+    ]
+    return missing
+
+
+def _marketing_consistency_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Art. 7(1)(c): each identifier, e-mail address, web host, international telephone number, date,
+    percentage and amount of the communication must be found in the white paper given with it (runs_on)."""
+    text, words, absent = _marketing_text(rule, whitepaper)
+    if absent:
+        return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
+    missing = _values_missing_from_reference(text, whitepaper.metadata["reference_text"])
+    if not missing:
+        return Finding(rule=rule, status="pass", word_count=words)
+    is_de = whitepaper.language == "de"
+    shown = [
+        f"{_VALUE_KINDS[kind][1 if is_de else 0]} {value}" for kind, value in missing[:_MAX_NAMED_VALUES]
+    ]
+    more = len(missing) - len(shown)
+    if more:
+        shown.append(f"{more} weitere" if is_de else f"{more} more")
+    listed = "; ".join(shown)
+    msg = (
+        f"Das Kryptowerte-Whitepaper enthält diese Angaben der Marketingmitteilung nicht: {listed}. Nach "
+        "Art. 7 "
+        "Abs. 1 Buchst. c MiCAR müssen die Informationen mit denen im Kryptowerte-Whitepaper übereinstimmen; "
+        "jede Angabe prüfen."
+        if is_de
+        else f"The white paper does not contain these values of the marketing communication: {listed}. "
+        "Art. 7(1)(c) MiCAR requires the information to be consistent with the white paper; check each value."
+    )
+    return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
+
+
+def _marketing_reference_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Art. 7(1)(d): the statement that a white paper has been published, a website, a telephone number and an
+    e-mail address."""
+    text, words, absent = _marketing_text(rule, whitepaper)
+    if absent:
+        return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
+    is_de = whitepaper.language == "de"
+    items = (
+        (marketing_checks.states_white_paper_published(text), "ein Hinweis, dass ein Kryptowerte-Whitepaper "
+         "veröffentlicht wurde", "a statement that a crypto-asset white paper has been published"),
+        (bool(marketing_checks.web_hosts(text)), "eine Website-Adresse", "a website address"),
+        (has_telephone_number(text), "eine Telefonnummer", "a telephone number"),
+        (has_email_address(text), "eine E-Mail-Adresse", "an e-mail address"),
+    )
+    absent_items = [de if is_de else en for found, de, en in items if not found]
+    if not absent_items:
+        return Finding(rule=rule, status="pass", word_count=words)
+    msg = (
+        f"Nicht gefunden: {_listed(absent_items, 'und')}. Art. 7 Abs. 1 Buchst. d MiCAR verlangt den "
+        "Hinweis, "
+        "dass ein Kryptowerte-Whitepaper veröffentlicht wurde, die Adresse der Website des Anbieters, der "
+        "Person, "
+        "die die Zulassung zum Handel beantragt, oder des Betreibers der Handelsplattform sowie eine "
+        "Telefonnummer "
+        "und eine E-Mail-Adresse."
+        if is_de
+        else f"Not found: {_listed(absent_items, 'and')}. Art. 7(1)(d) MiCAR asks for a statement that a "
+        "crypto-asset "
+        "white paper has been published, the address of the website of the offeror, the person seeking "
+        "admission "
+        "to trading or the operator of the trading platform, and a telephone number and an e-mail address."
+    )
+    return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
+
+
+# Art. 7(1)(e), second subparagraph: the person before the responsibility clause.
+_MARKETING_RESPONSIBLE_PERSON_EN = re.compile(
+    r"\b(?:offeror|person seeking admission to trading|operator of the trading platform) "
+    + re.escape(RESPONSIBILITY_CLAUSE_EN)
+)
+_MARKETING_RESPONSIBLE_PERSON_DE = re.compile(
+    r"\b(?:anbieter des kryptowerts|person, die die zulassung (?:des kryptowerts )?zum handel beantragt,?"
+    r"|betreiber der handelsplattform(?: des kryptowerts)?) " + re.escape(RESPONSIBILITY_CLAUSE_DE)
+)
+
+
+def _marketing_statement_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Art. 7(1)(e): the statement word for word, in English for an English draft and German for a German
+    one, with the offeror, the person seeking admission to trading or the operator of the trading platform
+    named."""
+    text, words, absent = _marketing_text(rule, whitepaper)
+    if absent:
+        return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
+    is_de = whitepaper.language == "de"
+    normalized = _collapse_whitespace(_SOFT_BREAK.sub("", text).translate(_UNICODE_HYPHENS)).lower()
+    first, clause = (NOT_REVIEWED_STATEMENT_DE, RESPONSIBILITY_CLAUSE_DE) if is_de else (
+        NOT_REVIEWED_STATEMENT_EN,
+        RESPONSIBILITY_CLAUSE_EN,
+    )
+    person = _MARKETING_RESPONSIBLE_PERSON_DE if is_de else _MARKETING_RESPONSIBLE_PERSON_EN
+    issues: list[str] = []
+    if first not in normalized:
+        issues.append(
+            "Der erste Satz der Erklärung nach Art. 7 Abs. 1 Buchst. e MiCAR steht nicht im Wortlaut im Text."
+            if is_de
+            else "The first sentence of the Art. 7(1)(e) MiCAR statement is not in the text word for word."
+        )
+    if clause not in normalized:
+        issues.append(
+            "Der zweite Satz der Erklärung („… trägt die alleinige Verantwortung für den Inhalt dieser "
+            "Kryptowert-Marketingmitteilung.“) steht nicht im Wortlaut im Text."
+            if is_de
+            else "The second sentence of the statement (\"... of the crypto-asset is solely responsible for "
+            "the "
+            "content of this crypto-asset marketing communication.\") is not in the text word for word."
+        )
+    elif not person.search(normalized):
+        issues.append(
+            "Nach Art. 7 Abs. 1 MiCAR steht vor „trägt die alleinige Verantwortung“ der Anbieter des "
+            "Kryptowerts "
+            "oder nach Unterabsatz 2 die Person, die die Zulassung zum Handel beantragt, oder der Betreiber "
+            "der "
+            "Handelsplattform; in dieser Erklärung stehen dort andere Worte."
+            if is_de
+            else "Art. 7(1) MiCAR puts the offeror, or under its second subparagraph the person seeking "
+            "admission to "
+            "trading or the operator of the trading platform, directly before \"of the crypto-asset is "
+            "solely "
+            "responsible\"; in this statement other words stand there."
+        )
+    return Finding(rule=rule, status="review" if issues else "pass", word_count=words, issues=tuple(issues))
+
+
+MARKETING_RULE_CHECKS: dict[str, Callable[[Rule, Whitepaper], Finding]] = {
+    "MARKETING.IDENTIFIABLE": _marketing_identifiable_finding,
+    "MARKETING.MISLEADING_CLAIMS": _marketing_claims_finding,
+    "MARKETING.CONSISTENCY": _marketing_consistency_finding,
+    "MARKETING.WHITE_PAPER_AND_CONTACT": _marketing_reference_finding,
+    "MARKETING.NOT_REVIEWED_STATEMENT": _marketing_statement_finding,
+}
+_MARKETING_NOT_RUN_NOTE = (
+    "No white paper was given (--whitepaper), so MARKETING.CONSISTENCY did not run. It is left out of this "
+    "report "
+    "and counts neither as passed nor as open; give the white paper to compare the communication's "
+    "identifiers, "
+    "dates, percentages, amounts and contact details with it.",
+    "Es wurde kein Kryptowerte-Whitepaper angegeben (--whitepaper), daher lief MARKETING.CONSISTENCY nicht. "
+    "Die "
+    "Prüfung fehlt in diesem Bericht und zählt weder als bestanden noch als offen; geben Sie das Whitepaper "
+    "an, um "
+    "Kennungen, Daten, Prozentsätze, Beträge und Kontaktangaben der Mitteilung damit abzugleichen.",
+)
+
+
+def lint_marketing(communication: Whitepaper) -> Report:
+    """Lint a marketing communication (whitepaper.load_marketing_communication) under Art. 7 MiCAR."""
+    rules = MARKETING_RULESETS[communication.type]
+    linter = Linter(rules)
+    findings = linter.lint(communication)
+    not_run = linter.not_run(communication)
+    warnings: list[str] = list(communication.metadata.get("extraction_notes", ()))
+    if not_run:
+        warnings.append(_MARKETING_NOT_RUN_NOTE[1 if communication.language == "de" else 0])
+    return Report(
+        title=communication.title,
+        whitepaper_type=communication.type,
+        findings=findings,
+        warnings=tuple(warnings),
+        not_run=not_run,
+        document_kind="marketing_communication",
+    )

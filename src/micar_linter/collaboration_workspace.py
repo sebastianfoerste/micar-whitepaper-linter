@@ -10,11 +10,15 @@ import os
 import tempfile
 import zipfile
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from lxml import etree
+
+from micar_linter.document import match_heading_to_section, parse_docx
+from micar_linter.rules import RULESETS
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -22,7 +26,7 @@ R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 NSMAP = {"w": W_NS}
 # Paragraph content skipped without ending a match: deleted or moved-away text, properties and range markers.
 # A drawing, including its hidden mc:Fallback copy, ends a match; paragraphs inside mc:Fallback are never
-# candidates (see render_tracked_docx).
+# candidates (see export_tracked_docx).
 _SKIPPED = {
     f"{{{W_NS}}}{name}"
     for name in [
@@ -181,17 +185,58 @@ def update_cell(
     return result
 
 
+def _section_headings(document: dict[str, Any]) -> dict[str, tuple[str, int]]:
+    """The first heading of a DOCX draft that names each section, by section key, as parse_docx reads the
+    headings: its text and its place among the paragraphs directly in the body. A paragraph in a contents
+    style is no heading here. Empty for another format, or when the file is gone or no longer has the digest
+    it was read with.
+    """
+    path = Path(document.get("source_path", ""))
+    if path.suffix.lower() != ".docx" or not path.is_file():
+        return {}
+    if hashlib.sha256(path.read_bytes()).hexdigest() != document.get("source_sha256"):
+        return {}
+    parsed = parse_docx(path)
+    # A contents line in capitals or bold reads as a heading too; the section's heading comes after it.
+    contents = _contents_positions(path)
+    headings: dict[str, tuple[str, int]] = {}
+    for heading, position in zip(parsed.headings, parsed.heading_positions, strict=True):
+        if position in contents:
+            continue
+        for key in match_heading_to_section(heading):
+            headings.setdefault(key, (heading, position))
+    return headings
+
+
 def build_change_set(workspace: dict[str, Any]) -> dict[str, Any]:
+    """One pending change per finding that did not pass.
+
+    A change built from a finding replaces no draft text: its original_text is empty, and its proposed_text,
+    the remediation, is added. anchor_text names the heading of a DOCX draft under which it belongs (the
+    first heading that names the rule's section) and anchor_paragraph that heading's place among the
+    paragraphs directly in the body; they are empty and None when the draft has no such heading or is not a
+    DOCX. The tracked DOCX export inserts the change after that heading (#59).
+    """
+    sections = {rule.rule_id: rule.section for rules in RULESETS.values() for rule in rules}
+    documents = {document["document_id"]: document for document in workspace["vault"]["documents"]}
+    headings: dict[str, dict[str, tuple[str, int]]] = {}
     changes = []
     for row in workspace["review_table"]["rows"]:
-        if row["status"] == "PASS":
+        if row["status"] == "pass":
             continue
+        document_id = row["document_id"]
+        if document_id not in headings:
+            headings[document_id] = _section_headings(documents.get(document_id, {}))
+        section = sections.get(row["rule_id"], "")
+        anchor_text, anchor_paragraph = headings[document_id].get(section, ("", None))
         changes.append(
             {
                 "id": f"change:{row['row_id']}",
-                "document_id": row["document_id"],
+                "document_id": document_id,
                 "locator": row["rule_id"],
-                "original_text": row["extracted_value"],
+                "original_text": "",
+                "anchor_text": anchor_text,
+                "anchor_paragraph": anchor_paragraph,
                 "proposed_text": row["remediation"]
                 or "Add the required MiCAR disclosure with verified support.",
                 "rationale": f"Review against {row['citation']}",
@@ -223,6 +268,45 @@ def decide_change(change_set: dict[str, Any], change_id: str, decision: str) -> 
         item["decision"] in {"accepted", "rejected"} for item in result["changes"]
     )
     return result
+
+
+def _inserted_paragraph(
+    text: str, ids: Iterator[int], author: str, date: str, excluded: set[etree._Element]
+) -> etree._Element:
+    """A new paragraph whose text and paragraph mark are tracked insertions, so Reject All removes it whole
+    where a paragraph follows it; before a table or at the end of the body an empty paragraph can remain."""
+    paragraph = etree.Element(f"{{{W_NS}}}p")
+    mark = etree.SubElement(etree.SubElement(paragraph, f"{{{W_NS}}}pPr"), f"{{{W_NS}}}rPr")
+    mark.append(_revision("ins", ids, author, date))
+    insertion = _revision("ins", ids, author, date)
+    inserted_run = etree.SubElement(insertion, f"{{{W_NS}}}r")
+    etree.SubElement(inserted_run, f"{{{W_NS}}}t").text = text
+    excluded.add(insertion)
+    paragraph.append(insertion)
+    return paragraph
+
+
+# What python-docx reads as a paragraph's text (Paragraph.text), from which parse_docx takes a heading: the
+# runs directly in the paragraph and in its hyperlinks, a tab as "\t" and a line break as "\n".
+_PARAGRAPH_TEXT = (
+    "(w:r | w:hyperlink/w:r)/*[self::w:t or self::w:tab or self::w:ptab or self::w:br or self::w:cr"
+    " or self::w:noBreakHyphen]"
+)
+
+
+def _paragraph_text(paragraph: etree._Element) -> str:
+    parts = []
+    for element in paragraph.xpath(_PARAGRAPH_TEXT, namespaces=NSMAP):
+        name = etree.QName(element).localname
+        if name == "t":
+            parts.append(element.text or "")
+        elif name in {"tab", "ptab"}:
+            parts.append("\t")
+        elif name == "cr" or (name == "br" and element.get(f"{{{W_NS}}}type") in {None, "textWrapping"}):
+            parts.append("\n")
+        elif name == "noBreakHyphen":
+            parts.append("-")
+    return "".join(parts).strip()
 
 
 def _revision(tag: str, ids: Iterator[int], author: str, date: str) -> etree._Element:
@@ -486,33 +570,87 @@ def _redline_match(
     excluded.add(inserted)
 
 
-def _contents_styles(styles_path: Path, parser: etree.XMLParser) -> set[str]:
+def _contents_styles(styles: etree._Element | None) -> set[str]:
     """Ids of the table-of-contents paragraph styles: Word's built-in ids, and any style named "toc 1" to
     "toc 9" or "contents 1" to "contents 9", whatever id the document language gives it."""
     levels = range(1, 10)
     ids = {f"TOC{level}" for level in levels}
-    if not styles_path.exists():
+    if styles is None:
         return ids
     names = {f"{prefix} {level}" for prefix in ("toc", "contents") for level in levels}
     return ids | {
         style.get(f"{{{W_NS}}}styleId")
-        for style in etree.parse(str(styles_path), parser=parser).xpath(
-            "w:style[@w:type='paragraph']", namespaces=NSMAP
-        )
+        for style in styles.xpath("w:style[@w:type='paragraph']", namespaces=NSMAP)
         if style.xpath("string(w:name/@w:val)", namespaces=NSMAP).lower() in names
     }
+
+
+def _contents_positions(path: Path) -> set[int]:
+    """The places, among the paragraphs directly in the body, of a DOCX's paragraphs in a contents style."""
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    with zipfile.ZipFile(path) as package:
+        body = etree.fromstring(package.read("word/document.xml"), parser=parser).find("w:body", NSMAP)
+        has_styles = "word/styles.xml" in package.namelist()
+        styles = etree.fromstring(package.read("word/styles.xml"), parser=parser) if has_styles else None
+    if body is None:
+        return set()
+    contents = _contents_styles(styles)
+    return {
+        position
+        for position, paragraph in enumerate(body.findall("w:p", NSMAP))
+        if paragraph.xpath("string(w:pPr/w:pStyle/@w:val)", namespaces=NSMAP) in contents
+    }
+
+
+@dataclass(frozen=True)
+class TrackedDocxExport:
+    """What export_tracked_docx wrote: the output path and the ids of the accepted changes it placed in the
+    document, appended at its end because their original text was not found where it can be redlined or,
+    for a change that replaces nothing, its heading was not found (_anchor_paragraph), or left out
+    because they belong to another document of the change set. A change without an id is named by its
+    position, "changes[3]"."""
+
+    path: Path
+    placed: tuple[str, ...]
+    unplaced: tuple[str, ...]
+    skipped: tuple[str, ...]
 
 
 def render_tracked_docx(
     source: Path, output: Path, change_set: dict[str, Any], author: str = "MiCAR reviewer"
 ) -> Path:
+    """Write the tracked DOCX and return its path; export_tracked_docx also reports the changes not placed."""
+    return export_tracked_docx(source, output, change_set, author).path
+
+
+def export_tracked_docx(
+    source: Path, output: Path, change_set: dict[str, Any], author: str = "MiCAR reviewer"
+) -> TrackedDocxExport:
+    """Write a copy of the source DOCX with the accepted changes of the change set as tracked revisions.
+
+    A change whose original text is found where it can be redlined is written there as a tracked deletion
+    and insertion. A change that replaces nothing (empty original_text, as build_change_set writes it) is
+    inserted as a new paragraph after the heading of its section (#59): the paragraph directly in the body at
+    its anchor_paragraph, which must still read its anchor_text, or, without anchor_paragraph, the first such
+    paragraph outside a table of contents (_anchor_paragraph). Any other change, including one whose text lies
+    only across the edge of a content control or over part of a link to an external address, is appended at
+    the end of the body as a tracked insertion alone, with no deletion of text the document never held (#61),
+    and its id is reported as unplaced. With a change set that names its documents (`source_digests`), only
+    the changes whose `document_id` maps to the source's digest apply, besides changes without a
+    `document_id`; the others are reported as skipped (#60).
+    """
     if source.resolve() == output.resolve():
         raise ValueError("redline output must not overwrite the source document")
     if not change_set.get("export_allowed"):
         raise ValueError("tracked DOCX export requires every change to be decided")
-    expected_digests = set(change_set.get("source_digests", {}).values())
-    if expected_digests and hashlib.sha256(source.read_bytes()).hexdigest() not in expected_digests:
+    source_digests: dict[str, str] = change_set.get("source_digests") or {}
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    if source_digests and digest not in set(source_digests.values()):
         raise ValueError("source DOCX digest does not match the reviewed workspace")
+    document_ids = {document_id for document_id, value in source_digests.items() if value == digest}
+    placed: list[str] = []
+    unplaced: list[str] = []
+    skipped: list[str] = []
     change_timestamp = _reproducible_timestamp()
     with tempfile.TemporaryDirectory() as temp_dir:
         extracted = Path(temp_dir)
@@ -536,7 +674,10 @@ def render_tracked_docx(
         # A table of contents that is not a field repeats the headings as plain text: try its paragraphs last,
         # so a change to a heading reaches the heading.
         candidates = body.xpath(".//w:p[not(ancestor::mc:Fallback)]", namespaces=namespaces)
-        contents_styles = _contents_styles(extracted / "word" / "styles.xml", parser)
+        styles_path = extracted / "word" / "styles.xml"
+        contents_styles = _contents_styles(
+            etree.parse(str(styles_path), parser=parser).getroot() if styles_path.exists() else None
+        )
         contents = {
             paragraph
             for paragraph in candidates
@@ -547,8 +688,18 @@ def render_tracked_docx(
             )
         }
         candidates = [p for p in candidates if p not in contents] + [p for p in candidates if p in contents]
-        for change in (item for item in change_set["changes"] if item["decision"] == "accepted"):
-            original = change["original_text"]
+        # The paragraphs directly in the body, as python-docx and so parse_docx count them, before any change.
+        direct = body.findall("w:p", NSMAP)
+        last_inserted: dict[etree._Element, etree._Element] = {}
+        for index, change in enumerate(change_set["changes"]):
+            if change["decision"] != "accepted":
+                continue
+            change_id = str(change.get("id") or f"changes[{index}]")
+            document_id = change.get("document_id")
+            if source_digests and document_id is not None and document_id not in document_ids:
+                skipped.append(change_id)
+                continue
+            original = change.get("original_text") or ""
             proposed = change.get("proposed_text") or ""
             match = next(
                 (
@@ -561,24 +712,49 @@ def render_tracked_docx(
             )
             if match is not None:
                 _redline_match(*match, original, proposed, ids, author, change_timestamp, excluded)
+                placed.append(change_id)
                 continue
-            deletion = _revision("del", ids, author, change_timestamp)
-            deleted_run = etree.SubElement(deletion, f"{{{W_NS}}}r")
-            etree.SubElement(deleted_run, f"{{{W_NS}}}delText").text = original or "Missing disclosure"
-            insertion = _revision("ins", ids, author, change_timestamp)
-            inserted_run = etree.SubElement(insertion, f"{{{W_NS}}}r")
-            etree.SubElement(inserted_run, f"{{{W_NS}}}t").text = proposed
-            excluded.add(insertion)
-            paragraph = etree.Element(f"{{{W_NS}}}p")
-            paragraph.extend([deletion, insertion])
+            heading = None if original else _anchor_paragraph(change, direct, contents)
+            paragraph = _inserted_paragraph(proposed, ids, author, change_timestamp, excluded)
+            if heading is not None:
+                # A change that replaces nothing goes under its heading, after the changes placed there
+                # before it (#59).
+                last_inserted.get(heading, heading).addnext(paragraph)
+                last_inserted[heading] = paragraph
+                placed.append(change_id)
+                continue
+            # The original text is not in the document, or the change replaces nothing and names no heading
+            # the document has (a missing section), so the proposed text is appended at the end.
             body.insert(body.index(section) if section is not None else len(body), paragraph)
+            unplaced.append(change_id)
         tree.write(str(document_path), xml_declaration=True, encoding="UTF-8", standalone=True)
         output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as target:
             for path in sorted(extracted.rglob("*")):
                 if path.is_file():
                     target.write(path, path.relative_to(extracted))
-    return output
+    return TrackedDocxExport(output, tuple(placed), tuple(unplaced), tuple(skipped))
+
+
+def _anchor_paragraph(
+    change: dict[str, Any], direct: list[etree._Element], contents: set[etree._Element]
+) -> etree._Element | None:
+    """The heading paragraph after which a change that replaces nothing belongs, or None.
+
+    A change set built from a draft names the heading's place among the paragraphs directly in the body
+    (anchor_paragraph); the paragraph there must still read anchor_text and be no contents line. A change set
+    built by hand that names only anchor_text takes the first such paragraph outside a table of contents.
+    """
+    anchor = (change.get("anchor_text") or "").strip()
+    if not anchor:
+        return None
+    position = change.get("anchor_paragraph")
+    if position is None:
+        return next((p for p in direct if p not in contents and _paragraph_text(p) == anchor), None)
+    valid = isinstance(position, int) and not isinstance(position, bool) and 0 <= position < len(direct)
+    if not valid or direct[position] in contents:
+        return None
+    return direct[position] if _paragraph_text(direct[position]) == anchor else None
 
 
 def build_workflow_pack(
@@ -634,6 +810,138 @@ def build_workflow_pack(
         "external_action_allowed": False,
     }
     return {"definitions": definitions, "run": run}
+
+
+_DEFINITION_SCHEMA = "workflow.definition.v1"
+_RUN_SCHEMA = "workflow.run.v1"
+_DEFINITION_STATUSES = {"active", "draft", "retired"}
+_RUN_STATUSES = {"blocked", "review_required"}
+# The decision of a review cell: "pending" from build_review_sidecar, the others from update_cell.
+_CELL_DECISIONS = {"pending", "approved", "changes_requested", "rejected"}
+_DIGEST = 64
+
+
+def _is_string_list(value: Any, non_empty: bool = False) -> bool:
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        return False
+    return bool(value) or not non_empty
+
+
+def _definition_problems(definition: Any) -> list[str]:
+    if not isinstance(definition, dict):
+        return ["expected an object"]
+    problems = []
+    if definition.get("schema") != _DEFINITION_SCHEMA:
+        problems.append(f"schema is not {_DEFINITION_SCHEMA}")
+    if not isinstance(definition.get("id"), str) or not definition["id"]:
+        problems.append("id is missing or empty")
+    if not isinstance(definition.get("version"), int) or definition["version"] < 1:
+        problems.append("version is not a positive integer")
+    if definition.get("status") not in _DEFINITION_STATUSES:
+        problems.append("status is not one of " + ", ".join(sorted(_DEFINITION_STATUSES)))
+    for key in ("source_policy", "input_schema"):
+        if not isinstance(definition.get(key), str) or not definition[key]:
+            problems.append(f"{key} is missing or empty")
+    for key in ("permitted_roles", "artifact_contracts", "steps"):
+        if not _is_string_list(definition.get(key), non_empty=True):
+            problems.append(f"{key} is not a non-empty list of strings")
+    if "export_gate" not in (definition.get("steps") or []):
+        problems.append("steps do not end in the export gate")
+    if definition.get("external_action_allowed") is not False:
+        problems.append("external_action_allowed is not false")
+    return problems
+
+
+def _run_problems(run: dict[str, Any], definitions: list[Any]) -> list[str]:
+    problems = []
+    if run.get("schema") != _RUN_SCHEMA:
+        problems.append(f"schema is not {_RUN_SCHEMA}")
+    if not isinstance(run.get("id"), str) or not run["id"]:
+        problems.append("id is missing or empty")
+    version = run.get("definition_version")
+    snapshot = run.get("definition_snapshot")
+    if not isinstance(version, int):
+        problems.append("definition_version is not an integer")
+    if not any(
+        isinstance(item, dict) and item == snapshot and item.get("version") == version for item in definitions
+    ):
+        problems.append("definition_snapshot is not one of the definitions at definition_version")
+    inputs = run.get("inputs")
+    workspace_digest = inputs.get("workspace_digest") if isinstance(inputs, dict) else None
+    if not (
+        isinstance(workspace_digest, str) and len(workspace_digest) == _DIGEST and _is_hex(workspace_digest)
+    ):
+        problems.append("inputs.workspace_digest is not a SHA-256 hex digest")
+    if not _is_string_list(run.get("source_refs")):
+        problems.append("source_refs is not a list of strings")
+    decisions = run.get("decisions")
+    if not _is_string_list(decisions) or any(item not in _CELL_DECISIONS for item in decisions):
+        problems.append("decisions is not a list of review cell decisions")
+        decisions = []
+    if not isinstance(run.get("audit"), list):
+        problems.append("audit is not a list")
+    if not _is_string_list(run.get("artifacts"), non_empty=True):
+        problems.append("artifacts is not a non-empty list of strings")
+    blockers = run.get("blockers")
+    if not isinstance(blockers, dict):
+        problems.append("blockers is not an object")
+        return problems
+    lint, pending = blockers.get("lint"), blockers.get("pending_review_cells")
+    stale = blockers.get("stale_sidecar")
+    counts_valid = all(
+        isinstance(value, int) and not isinstance(value, bool) and value >= 0 for value in (lint, pending)
+    )
+    if not counts_valid:
+        problems.append("blockers.lint and blockers.pending_review_cells are not non-negative integers")
+    if not isinstance(stale, bool):
+        problems.append("blockers.stale_sidecar is not a boolean")
+    if counts_valid and pending != decisions.count("pending"):
+        problems.append("blockers.pending_review_cells does not count the pending decisions")
+    status = run.get("status")
+    if status not in _RUN_STATUSES:
+        problems.append("status is not one of " + ", ".join(sorted(_RUN_STATUSES)))
+    elif counts_valid and isinstance(stale, bool):
+        expected = "blocked" if lint or pending or stale else "review_required"
+        if status != expected:
+            problems.append(f"status {status} does not follow from the blockers ({expected} expected)")
+    export_allowed = run.get("export_allowed")
+    if not isinstance(export_allowed, bool):
+        problems.append("export_allowed is not a boolean")
+    elif export_allowed and counts_valid and (lint or pending):
+        problems.append("export_allowed is true while lint blockers or pending review cells remain")
+    if run.get("external_action_allowed") is not False:
+        problems.append("external_action_allowed is not false")
+    return problems
+
+
+def _is_hex(value: str) -> bool:
+    return all(character in "0123456789abcdef" for character in value)
+
+
+def validate_workflow_pack(pack: Any) -> list[str]:
+    """The structural problems of a workflow pack from build_workflow_pack, or an empty list when it is sound.
+
+    Checks the schema ids and required keys of every definition and of the run, that no definition or run
+    allows an external action, that the run's definition snapshot is one of the definitions, that its status
+    follows from its blockers (lint blockers, pending review cells, a stale sidecar), that the pending count
+    matches the decisions, and that the export gate stays closed while blockers or pending cells remain. It
+    does not decide whether the review is complete.
+    """
+    if not isinstance(pack, dict):
+        return ["workflow pack is not an object"]
+    problems: list[str] = []
+    definitions = pack.get("definitions")
+    if not isinstance(definitions, list) or not definitions:
+        problems.append("definitions: expected a non-empty list")
+        definitions = []
+    for index, definition in enumerate(definitions):
+        problems.extend(f"definitions[{index}]: {problem}" for problem in _definition_problems(definition))
+    run = pack.get("run")
+    if not isinstance(run, dict):
+        problems.append("run: expected an object")
+    else:
+        problems.extend(f"run: {problem}" for problem in _run_problems(run, definitions))
+    return problems
 
 
 def write_collaboration_bundle(workspace: dict[str, Any], output_dir: Path) -> list[Path]:
