@@ -1,4 +1,5 @@
 import hashlib
+import json
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,10 +16,12 @@ from micar_linter.collaboration_workspace import (
     build_review_sidecar,
     build_workflow_pack,
     decide_change,
+    export_tracked_docx,
     lock_cell,
     reconcile_sidecar,
     render_tracked_docx,
     update_cell,
+    validate_workflow_pack,
 )
 from micar_linter.workspace import build_whitepaper_workspace
 
@@ -60,15 +63,21 @@ def test_sidecar_uses_stable_cells_and_stale_lock_conflicts() -> None:
 
 
 def test_docx_redline_uses_tracked_insertions_and_deletions(tmp_path) -> None:
+    workspace = _workspace()
+    change_set = build_change_set(workspace)
+    first = change_set["changes"][0]
+    # A reviewer's change that replaces draft text: the paragraph that holds it is redlined in place.
+    first["original_text"] = "Summary to be rewritten"
     source = tmp_path / "source.docx"
     document = docx.Document()
     document.add_paragraph("Original clause survives")
     document.add_table(rows=1, cols=1).cell(0, 0).text = "Original table survives"
+    document.add_paragraph(first["original_text"])
     document.save(source)
     source_digest = hashlib.sha256(source.read_bytes()).hexdigest()
-    change_set = build_change_set(_workspace())
-    change_set["source_digests"] = {"source": source_digest}
-    change_set = decide_change(change_set, change_set["changes"][0]["id"], "accepted")
+    # The change set names its document (#60): the workspace document id maps to the DOCX digest.
+    change_set["source_digests"] = {first["document_id"]: source_digest}
+    change_set = decide_change(change_set, first["id"], "accepted")
     for change in list(change_set["changes"][1:]):
         change_set = decide_change(change_set, change["id"], "rejected")
     output = render_tracked_docx(source, tmp_path / "reviewed.docx", change_set)
@@ -76,16 +85,273 @@ def test_docx_redline_uses_tracked_insertions_and_deletions(tmp_path) -> None:
     with zipfile.ZipFile(output) as package:
         xml = etree.fromstring(package.read("word/document.xml"))
     ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-    assert xml.xpath("count(.//w:ins)", namespaces=ns) > 0
-    assert xml.xpath("count(.//w:del)", namespaces=ns) > 0
+    assert xml.xpath("count(.//w:ins)", namespaces=ns) == 1
+    assert xml.xpath("count(.//w:del)", namespaces=ns) == 1
     text = "".join(xml.xpath(".//w:t/text()", namespaces=ns))
     assert "Original clause survives" in text
     assert "Original table survives" in text
-    assert xml.xpath("count(.//w:ins)", namespaces=ns) == 1
+    assert xml.xpath("string(.//w:del//w:delText)", namespaces=ns) == first["original_text"]
     inserted_changes = [
         "".join(node.xpath(".//w:t/text()", namespaces=ns)) for node in xml.xpath(".//w:ins", namespaces=ns)
     ]
-    assert inserted_changes == [change_set["changes"][0]["proposed_text"]]
+    assert inserted_changes == [first["proposed_text"]]
+    result = export_tracked_docx(source, tmp_path / "reviewed-again.docx", change_set)
+    assert (result.path, result.placed, result.unplaced, result.skipped) == (
+        tmp_path / "reviewed-again.docx",
+        (first["id"],),
+        (),
+        (),
+    )
+
+
+def test_unplaced_change_is_appended_as_an_insertion_without_a_deletion(tmp_path) -> None:
+    # #61: the original text is not in the document, so the proposed text is appended as an insertion alone.
+    source = tmp_path / "unplaced.docx"
+    _docx_with_paragraphs(source, _run("The issuer is Example AG."))
+    change_set = _accepted_change_set(source, "Plain-language summary", "Summary: key information follows.")
+    change_set["changes"][0]["id"] = "change:summary"
+    result = export_tracked_docx(source, tmp_path / "unplaced-reviewed.docx", change_set)
+    assert (result.placed, result.unplaced, result.skipped) == ((), ("change:summary",), ())
+    with zipfile.ZipFile(result.path) as package:
+        xml = etree.fromstring(package.read("word/document.xml"))
+    ns = {"w": _W}
+    paragraphs = xml.xpath(".//w:body/w:p", namespaces=ns)
+    assert len(paragraphs) == 2
+    assert paragraphs[0].xpath("count(.//w:del | .//w:ins)", namespaces=ns) == 0
+    assert xml.xpath("count(.//w:del | .//w:delText)", namespaces=ns) == 0
+    # Accept All shows the proposed text; Reject All leaves nothing, not "Plain-language summary".
+    assert _paragraph_views(paragraphs[1]) == ("Summary: key information follows.", "")
+    assert paragraphs[1].xpath("string(w:ins/@w:author)", namespaces=ns) == "MiCAR reviewer"
+    # The paragraph mark is an insertion too, so Reject All removes the paragraph, not only its text.
+    assert paragraphs[1].xpath("count(w:pPr/w:rPr/w:ins)", namespaces=ns) == 1
+    # A change without an id is named by its position.
+    del change_set["changes"][0]["id"]
+    assert export_tracked_docx(source, tmp_path / "positional.docx", change_set).unplaced == ("changes[0]",)
+
+
+def test_export_applies_only_the_changes_of_the_exported_document(tmp_path) -> None:
+    # #60: a change set built from two drafts carries each change's document_id; exporting one DOCX writes
+    # the changes recorded for that DOCX and skips the other document's.
+    source = Path("examples/sample-draft.docx")
+    workspace = build_whitepaper_workspace([source, Path("examples/incomplete.json")])
+    change_set = build_change_set(workspace)
+    for change in list(change_set["changes"]):
+        change_set = decide_change(change_set, change["id"], "accepted")
+    docx_digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    by_document = {}
+    for change in change_set["changes"]:
+        by_document.setdefault(change["document_id"], []).append(change["id"])
+    assert set(by_document) == set(change_set["source_digests"])
+    own = by_document[docx_digest]
+    other = [change_id for document_id, ids in by_document.items() if document_id != docx_digest for change_id in ids]
+    assert own and other
+    result = export_tracked_docx(source, tmp_path / "sample-reviewed.docx", change_set)
+    assert sorted(result.placed + result.unplaced) == sorted(own)
+    assert sorted(result.skipped) == sorted(other)
+    with zipfile.ZipFile(result.path) as package:
+        xml = etree.fromstring(package.read("word/document.xml"))
+    ns = {"w": _W}
+    assert xml.xpath("count(.//w:ins[w:r])", namespaces=ns) == len(own)
+    # Changes built from a draft replace nothing (#59).
+    assert xml.xpath("count(.//w:del)", namespaces=ns) == 0
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == docx_digest
+    # A change set without document ids keeps applying every change, as before.
+    change_set["source_digests"] = {"source": docx_digest}
+    for change in change_set["changes"]:
+        change.pop("document_id")
+    everything = export_tracked_docx(source, tmp_path / "all-reviewed.docx", change_set)
+    assert everything.skipped == ()
+    assert len(everything.placed + everything.unplaced) == len(own) + len(other)
+
+
+def _body_texts(xml) -> list[str]:
+    ns = {"w": _W}
+    return ["".join(p.xpath(".//w:t/text()", namespaces=ns)) for p in xml.xpath("w:body/w:p", namespaces=ns)]
+
+
+def _rejected(xml):
+    """The document as Reject All leaves it: inserted paragraphs gone, as their paragraph marks are insertions."""
+    ns = {"w": _W}
+    for paragraph in xml.xpath("w:body/w:p[w:pPr/w:rPr/w:ins]", namespaces=ns):
+        paragraph.getparent().remove(paragraph)
+    return xml
+
+
+def test_change_set_built_from_a_docx_inserts_each_change_under_its_heading(tmp_path) -> None:
+    # #59: a change built from a draft used the rule label as its original text, so none of the changes of
+    # examples/sample-draft.docx was placed. It now replaces nothing and names the heading of its section.
+    source = Path("examples/sample-draft.docx")
+    workspace = build_whitepaper_workspace([source])
+    change_set = build_change_set(workspace)
+    assert {change["original_text"] for change in change_set["changes"]} == {""}
+    # A rule that passed gets no change.
+    passed = {row["rule_id"] for row in workspace["review_table"]["rows"] if row["status"] == "pass"}
+    assert passed
+    assert not passed & {change["locator"] for change in change_set["changes"]}
+    under: dict[str, list[str]] = {}
+    for change in change_set["changes"]:
+        # A text of its own for each change, so the test sees which heading each one went under.
+        change["proposed_text"] = change["id"]
+        if change["anchor_text"]:
+            assert isinstance(change["anchor_paragraph"], int)
+            under.setdefault(change["anchor_text"], []).append(change["id"])
+        else:
+            assert change["anchor_paragraph"] is None
+    assert under
+    for change in list(change_set["changes"]):
+        change_set = decide_change(change_set, change["id"], "accepted")
+    result = export_tracked_docx(source, tmp_path / "anchored.docx", change_set)
+    anchored = {change_id for ids in under.values() for change_id in ids}
+    assert set(result.placed) == anchored
+    assert set(result.unplaced) == {change["id"] for change in change_set["changes"]} - anchored
+    with zipfile.ZipFile(source) as package:
+        before = etree.fromstring(package.read("word/document.xml"))
+    with zipfile.ZipFile(result.path) as package:
+        after = etree.fromstring(package.read("word/document.xml"))
+    assert after.xpath("count(.//w:del)", namespaces={"w": _W}) == 0
+    original, texts = _body_texts(before), _body_texts(after)
+    # Each heading is followed by its own changes, in change-set order, and then by the draft's next paragraph.
+    for heading, ids in under.items():
+        position = texts.index(heading)
+        following = original[original.index(heading) + 1 : original.index(heading) + 2]
+        assert texts[position + 1 : position + 1 + len(ids) + len(following)] == ids + following
+    # Reject All leaves the draft's own paragraphs as they were.
+    assert _body_texts(_rejected(after)) == original
+
+
+def _anchor_export(tmp_path: Path, name: str, paragraphs: list[str], anchor: dict) -> tuple:
+    source = tmp_path / f"{name}.docx"
+    _docx_with_paragraphs(source, *paragraphs)
+    change_set = _accepted_change_set(source, "", "Add the key information.")
+    change_set["changes"][0].update(id="change:summary", **anchor)
+    result = export_tracked_docx(source, tmp_path / f"{name}-reviewed.docx", change_set)
+    with zipfile.ZipFile(result.path) as package:
+        return result, _body_texts(etree.fromstring(package.read("word/document.xml")))
+
+
+def test_change_goes_under_the_heading_paragraph_it_names(tmp_path) -> None:
+    contents_line = _run("Summary")
+    heading = _run("1") + "<w:r><w:tab/></w:r>" + _run("Summary")
+    body = _run("The issuer is Example AG.")
+    # A plain contents line repeats the heading's words; the heading itself holds a typed tab, as python-docx
+    # and so parse_docx read it ("1\tSummary").
+    result, texts = _anchor_export(
+        tmp_path, "tab", [contents_line, heading, body], {"anchor_text": "1\tSummary", "anchor_paragraph": 1}
+    )
+    assert (result.placed, result.unplaced) == (("change:summary",), ())
+    assert texts == ["Summary", "1Summary", "Add the key information.", "The issuer is Example AG."]
+    # Without anchor_paragraph, as in a change set built by hand, the first paragraph reading the text counts.
+    result, texts = _anchor_export(tmp_path, "by-text", [contents_line, body], {"anchor_text": "Summary"})
+    assert (result.placed, texts) == (("change:summary",), ["Summary", "Add the key information.", "The issuer is Example AG."])
+
+
+@pytest.mark.parametrize("page", ["", '<w:r><w:tab/></w:r><w:r><w:t xml:space="preserve">2</w:t></w:r>'])
+def test_contents_line_in_capitals_is_not_taken_for_the_heading(tmp_path, page: str) -> None:
+    # A contents line set directly in the body in a contents style, in capitals, reads as a heading to
+    # parse_docx; the change still goes under the section's heading, never into the contents.
+    source = tmp_path / "contents.docx"
+    _docx_with_paragraphs(
+        source,
+        '<w:pPr><w:pStyle w:val="TOC1"/></w:pPr>' + _run("SUMMARY") + page,
+        '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' + _run("Summary"),
+        _run("The token gives holders a claim on the issuer."),
+    )
+    change_set = build_change_set(build_whitepaper_workspace([source]))
+    summary = next(change for change in change_set["changes"] if change["locator"] == "COMMON.SUMMARY")
+    assert (summary["anchor_text"], summary["anchor_paragraph"]) == ("Summary", 1)
+    for change in list(change_set["changes"]):
+        change_set = decide_change(change_set, change["id"], "accepted")
+    result = export_tracked_docx(source, tmp_path / "contents-reviewed.docx", change_set)
+    assert summary["id"] in result.placed
+    with zipfile.ZipFile(result.path) as package:
+        texts = _body_texts(etree.fromstring(package.read("word/document.xml")))
+    assert texts[0] == "SUMMARY" + ("2" if page else "")
+    assert texts[1:3] == ["Summary", summary["proposed_text"]]
+
+
+@pytest.mark.parametrize(
+    "anchor",
+    [
+        {"anchor_text": "Risk warning", "anchor_paragraph": None},
+        {"anchor_text": "Summary", "anchor_paragraph": 1},
+        {"anchor_text": "Summary", "anchor_paragraph": 9},
+        {"anchor_text": "Summary", "anchor_paragraph": True},
+    ],
+)
+def test_change_whose_heading_is_not_where_it_names_is_appended(tmp_path, anchor: dict) -> None:
+    # A heading the document lacks, or a position that no longer reads the heading (the draft changed), is
+    # not guessed at: the change is appended and reported as unplaced.
+    result, texts = _anchor_export(tmp_path, "moved", [_run("Summary"), _run("The issuer is Example AG.")], anchor)
+    assert (result.placed, result.unplaced) == ((), ("change:summary",))
+    assert texts[-1] == "Add the key information."
+
+
+def test_validate_workflow_pack_accepts_the_built_pack_and_names_each_problem() -> None:
+    workspace = _workspace()
+    pack = build_workflow_pack(workspace, build_review_sidecar(workspace), build_change_set(workspace))
+    assert validate_workflow_pack(pack) == []
+
+    def broken(**run_changes):
+        copy = json.loads(json.dumps(pack))
+        copy["run"].update(run_changes)
+        return copy
+
+    assert validate_workflow_pack("pack") == ["workflow pack is not an object"]
+    assert validate_workflow_pack({"definitions": [], "run": {}}) == [
+        "definitions: expected a non-empty list",
+        "run: schema is not workflow.run.v1",
+        "run: id is missing or empty",
+        "run: definition_version is not an integer",
+        "run: definition_snapshot is not one of the definitions at definition_version",
+        "run: inputs.workspace_digest is not a SHA-256 hex digest",
+        "run: source_refs is not a list of strings",
+        "run: decisions is not a list of review cell decisions",
+        "run: audit is not a list",
+        "run: artifacts is not a non-empty list of strings",
+        "run: blockers is not an object",
+    ]
+    assert validate_workflow_pack({"definitions": [1], "run": "x"}) == [
+        "definitions[0]: expected an object",
+        "run: expected an object",
+    ]
+    definition = json.loads(json.dumps(pack))
+    definition["definitions"][0].update(
+        {"schema": "other", "status": "paused", "steps": ["lint"], "external_action_allowed": True}
+    )
+    problems = validate_workflow_pack(definition)
+    assert "definitions[0]: schema is not workflow.definition.v1" in problems
+    assert "definitions[0]: status is not one of active, draft, retired" in problems
+    assert "definitions[0]: steps do not end in the export gate" in problems
+    assert "definitions[0]: external_action_allowed is not false" in problems
+    assert "run: definition_snapshot is not one of the definitions at definition_version" in problems
+    assert validate_workflow_pack(broken(external_action_allowed=True)) == ["run: external_action_allowed is not false"]
+    assert validate_workflow_pack(broken(status="review_required")) == [
+        "run: status review_required does not follow from the blockers (blocked expected)"
+    ]
+    assert validate_workflow_pack(broken(status="done")) == ["run: status is not one of blocked, review_required"]
+    assert validate_workflow_pack(broken(export_allowed=True)) == [
+        "run: export_allowed is true while lint blockers or pending review cells remain"
+    ]
+    assert validate_workflow_pack(broken(decisions=["approved"])) == [
+        "run: blockers.pending_review_cells does not count the pending decisions"
+    ]
+    assert validate_workflow_pack(broken(decisions=["maybe"])) == [
+        "run: decisions is not a list of review cell decisions",
+        "run: blockers.pending_review_cells does not count the pending decisions",
+    ]
+    assert validate_workflow_pack(broken(blockers={"lint": -1, "pending_review_cells": "3", "stale_sidecar": 1})) == [
+        "run: blockers.lint and blockers.pending_review_cells are not non-negative integers",
+        "run: blockers.stale_sidecar is not a boolean",
+    ]
+    assert validate_workflow_pack(broken(inputs={"workspace_digest": "abc"})) == [
+        "run: inputs.workspace_digest is not a SHA-256 hex digest"
+    ]
+    cleared = broken(blockers={"lint": 0, "pending_review_cells": 0, "stale_sidecar": False}, decisions=[])
+    assert validate_workflow_pack(cleared) == [
+        "run: status blocked does not follow from the blockers (review_required expected)"
+    ]
+    cleared["run"]["status"] = "review_required"
+    assert validate_workflow_pack(cleared) == []
 
 
 def test_docx_replaces_matching_paragraph_inside_table_cell(tmp_path) -> None:
@@ -132,6 +398,14 @@ def test_workflow_pack_blocks_unreviewed_cells() -> None:
     pack = build_workflow_pack(workspace, sidecar, build_change_set(workspace))
     assert pack["run"]["status"] == "blocked"
     assert pack["run"]["external_action_allowed"] is False
+
+
+def _fallbacks(paragraphs) -> list[str]:
+    """The proposed text of each appended paragraph: an unplaced change is an insertion without a deletion."""
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    for paragraph in paragraphs:
+        assert paragraph.xpath("count(.//w:del | .//w:delText)", namespaces=ns) == 0
+    return ["".join(paragraph.xpath("w:ins//w:t/text()", namespaces=ns)) for paragraph in paragraphs]
 
 
 def _accepted_change_set(source: Path, original: str, proposed: str) -> dict:
@@ -293,7 +567,7 @@ def test_docx_redline_leaves_field_results_and_codes_alone(tmp_path) -> None:
     for field_paragraph in paragraphs[:2]:
         assert field_paragraph.xpath("count(.//w:del | .//w:ins)", namespaces=ns) == 0
     assert _paragraph_views(paragraphs[2]) == ("Status confirmed.", "Status TBD.")
-    assert paragraphs[-1].xpath("string(w:del//w:delText)", namespaces=ns) == "Name TBD is pending"
+    assert _fallbacks(paragraphs[-1:]) == ["Name confirmed"]
 
 
 def test_docx_redline_skips_table_of_contents_and_hidden_fallback_copy(tmp_path) -> None:
@@ -396,7 +670,7 @@ def test_docx_redline_skips_managed_content_controls_and_equations(tmp_path) -> 
         "Example Issuer AG offers from 31.12.2026.",
         "Issuer name TBD offers from 01.01.2026.",
     )
-    assert paragraphs[-1].xpath("string(w:del//w:delText)", namespaces=ns) == "rate  is TBD"
+    assert _fallbacks(paragraphs[-1:]) == ["rate is set"]
 
 
 def test_docx_redline_stays_within_links_and_content_controls_and_deletes_soft_hyphens(tmp_path) -> None:
@@ -424,8 +698,7 @@ def test_docx_redline_stays_within_links_and_content_controls_and_deletes_soft_h
     assert paragraphs[2].xpath("count(.//w:del | .//w:ins)", namespaces=ns) == 0
     assert _paragraph_views(paragraphs[3])[0] == "Der E-Geld-Token gilt."
     assert paragraphs[3].xpath("count(.//w:softHyphen[not(ancestor::w:del)])", namespaces=ns) == 0
-    fallbacks = ["".join(p.xpath("w:del//w:delText/text()", namespaces=ns)) for p in paragraphs[4:]]
-    assert fallbacks == ["published at example.invalid", "Example Issuer AG is"]
+    assert _fallbacks(paragraphs[4:]) == ["posted at example.invalid", "Example Issuer SE is"]
 
 
 def test_docx_redline_runs_through_a_whole_link_and_smart_tags(tmp_path) -> None:
@@ -497,8 +770,7 @@ def test_docx_redline_replaces_external_link_after_it_and_keeps_custom_xml_exten
     assert paragraphs[0].xpath("count(w:ins//w:rStyle | w:ins//w:color | w:ins//w:u | w:ins//w:b)", namespaces=ns) == 0
     for untouched in paragraphs[1:4]:
         assert untouched.xpath("count(.//w:del | .//w:ins)", namespaces=ns) == 0
-    fallbacks = ["".join(p.xpath("w:del//w:delText/text()", namespaces=ns)) for p in paragraphs[4:]]
-    assert fallbacks == ["old.invalid", "EUR 5 per token", "www.old.invalid"]
+    assert _fallbacks(paragraphs[4:]) == ["new.invalid", "EUR 7 per token", "www.new.invalid"]
 
 
 def test_docx_later_change_does_not_match_an_earlier_insertion(tmp_path) -> None:
@@ -509,8 +781,7 @@ def test_docx_later_change_does_not_match_an_earlier_insertion(tmp_path) -> None
     ns = {"w": _W}
     paragraphs = xml.xpath(".//w:body/w:p", namespaces=ns)
     assert _paragraph_views(paragraphs[0]) == ("The issuer is Example AG, seat TBC.", "The issuer is TBD.")
-    fallbacks = ["".join(p.xpath("w:del//w:delText/text()", namespaces=ns)) for p in paragraphs[1:]]
-    assert fallbacks == ["TBC", "Missing clause", "TBA"]
+    assert _fallbacks(paragraphs[1:]) == ["Berlin", "Seat TBA", "Leipzig"]
 
 
 def test_docx_redline_spans_markers_and_stays_inside_tagged_controls_and_custom_xml(tmp_path) -> None:
@@ -556,7 +827,7 @@ def test_docx_redline_spans_markers_and_stays_inside_tagged_controls_and_custom_
     assert paragraphs[1].xpath("string(w:sdt/w:sdtContent/w:ins)", namespaces=ns) == "Sample Issuer"
     assert _paragraph_views(paragraphs[2]) == ("The fee is EUR 7 per token.", "The fee is EUR 5 per token.")
     assert paragraphs[3].xpath("count(.//w:del | .//w:ins)", namespaces=ns) == 0
-    assert "".join(paragraphs[4].xpath("w:del//w:delText/text()", namespaces=ns)) == "Utility token"
+    assert _fallbacks(paragraphs[4:5]) == ["Payment token"]
 
 
 def test_docx_redline_deletes_a_link_at_either_end_of_the_match(tmp_path) -> None:
@@ -596,8 +867,7 @@ def test_docx_redline_deletes_a_link_at_either_end_of_the_match(tmp_path) -> Non
         assert replaced.xpath("count(w:ins//w:rStyle)", namespaces=ns) == 0
     for untouched in paragraphs[2:4]:
         assert untouched.xpath("count(.//w:del | .//w:ins)", namespaces=ns) == 0
-    fallbacks = ["".join(p.xpath("w:del//w:delText/text()", namespaces=ns)) for p in paragraphs[4:]]
-    assert fallbacks == ["old.invalid and www.old", "info@old.invalid"]
+    assert _fallbacks(paragraphs[4:]) == ["new.invalid and www.new", "info@new.invalid"]
 
 
 def test_docx_redline_reaches_the_heading_before_a_static_table_of_contents(tmp_path) -> None:

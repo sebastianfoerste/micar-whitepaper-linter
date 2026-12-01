@@ -8,7 +8,8 @@ When the report has warnings, the audit log lists them under Extraction Notes, a
 facts and before the rule table, and so do the review bundle's review table and sign-off page before
 their results; without warnings none of them has that section. In all three files the draft title,
 the audit log's source path and the warnings print as written, so a line break or Markdown in them
-cannot add a heading, an alert or HTML."""
+cannot add a heading, an alert or HTML. On a PDF that pypdf could not read in full, a Pass that rests on
+finding nothing turns to Review with an issue in fixed words that names the pages."""
 
 import json
 import re
@@ -18,10 +19,10 @@ from pathlib import Path
 import pytest
 
 from micar_linter.cli import main
-from micar_linter.linter import Report, lint_whitepaper
+from micar_linter.linter import Report, lint_whitepaper, not_run_note
 from micar_linter.numbered_fields import MERGED_LABELS_NOTE
 from micar_linter.report import _TITLE_BAR, render_audit_log, render_text
-from micar_linter.review_bundle import render_signoff_page
+from micar_linter.review_bundle import render_signoff_page, write_review_bundle
 from micar_linter.review_table import build_review_table, render_review_table_markdown
 from micar_linter.rules import RULESETS
 from micar_linter.rules.base import Finding, Severity
@@ -49,6 +50,14 @@ LOG_BLOCKER = (
     "or filing workflow until the gaps are cured and a lawyer has signed off."
 )
 LOG_CLEAN = "> All automated checks passed. Substantive lawyer review is still required."
+UNREAD_PAGES = {
+    "en": "pypdf could not read all the text of page 2 of this PDF, as an extraction note says. That text may hold "
+    "what this check looks for, so the check does not pass on the text that was read. Check that page in the PDF "
+    "itself.",
+    "de": "pypdf konnte nicht den ganzen Text von Seite 2 dieser PDF-Datei lesen, wie ein Hinweis zur Extraktion "
+    "angibt. Dieser Text kann enthalten, wonach diese Prüfung sucht; die Prüfung besteht daher nicht auf dem "
+    "gelesenen Text. Diese Seite in der PDF-Datei selbst prüfen.",
+}
 LOG_OPEN_ONE_MAJOR = (
     "> **1 finding is still open (1 MAJOR) and no BLOCKER finding is open.** The draft still needs the open "
     "finding resolved or reviewed, and substantive lawyer review is still required."
@@ -355,8 +364,10 @@ def test_review_table_and_signoff_page_list_the_same_notes_before_their_results(
 
 
 def test_review_bundle_without_warnings_has_no_extraction_notes_section(tmp_path):
+    # A JSON draft always carries the note on the field-level checks that did not run, so drop the warnings.
     bundle = tmp_path / "bundle"
-    assert main([str(INCOMPLETE), "--review-bundle-dir", str(bundle)]) == 0
+    report = replace(lint_whitepaper(load_whitepaper(INCOMPLETE)), warnings=())
+    write_review_bundle(report, source_path=INCOMPLETE, directory=bundle)
 
     for name in ("compliance-checklist.md", "review-table.md", "reviewer-signoff.md"):
         assert "Extraction Notes" not in (bundle / name).read_text(encoding="utf-8"), name
@@ -381,14 +392,16 @@ def test_extraction_notes_show_a_section_key_from_the_draft_as_written(tmp_path)
         r"\<b\>\*y\*\</b\> \[z\](w) \`v\` \_u\_ \~t\~ \& \\' in draft sections. "
         "Ensure it matches required section keys."
     )
+    # The note on the field-level checks that did not run comes first; it is fixed text.
+    notes = [f"- {not_run_note(lint_whitepaper(load_whitepaper(INCOMPLETE)).not_run, False)}", escaped]
     log = log_path.read_text(encoding="utf-8")
-    assert _extraction_notes(log) == [escaped]
+    assert _extraction_notes(log) == notes
     assert _log_alert(log) == "> [!WARNING]\n" + LOG_BLOCKER
     _assert_sign_off_section_closes(log)
     table = (bundle / "review-table.md").read_text(encoding="utf-8")
-    assert _extraction_notes(table, REVIEW_TABLE_RESULTS) == [escaped]
+    assert _extraction_notes(table, REVIEW_TABLE_RESULTS) == notes
     signoff = (bundle / "reviewer-signoff.md").read_text(encoding="utf-8")
-    assert _extraction_notes(signoff, SIGNOFF_RESULTS) == [escaped]
+    assert _extraction_notes(signoff, SIGNOFF_RESULTS) == notes
     assert signoff.splitlines().count(SIGN_OFF_HEADING) == 1
 
 
@@ -417,6 +430,7 @@ def test_review_files_show_the_draft_title_as_written(tmp_path):
     assert _log_alert(log) == "> [!WARNING]\n" + LOG_BLOCKER
     assert _headings(log) == [
         "# MiCAR Whitepaper Compliance Review Log",
+        NOTES_HEADING,
         "## Rule Compliance Checklist",
         "## Summary of Findings",
         SIGN_OFF_HEADING,
@@ -424,11 +438,12 @@ def test_review_files_show_the_draft_title_as_written(tmp_path):
     _assert_sign_off_section_closes(log)
     table = (bundle / "review-table.md").read_text(encoding="utf-8")
     assert f"- Title: {escaped}" in table.splitlines()
-    assert _headings(table) == ["# MiCAR White Paper Review Table", "## Review Gate"]
+    assert _headings(table) == ["# MiCAR White Paper Review Table", NOTES_HEADING, "## Review Gate"]
     signoff = (bundle / "reviewer-signoff.md").read_text(encoding="utf-8")
     assert f"- Document title: {escaped}" in signoff.splitlines()
     assert _headings(signoff) == [
         "# MiCAR White Paper Reviewer Sign-off",
+        NOTES_HEADING,
         SIGNOFF_RESULTS,
         "## Blockers",
         SIGN_OFF_HEADING,
@@ -457,3 +472,18 @@ def test_ordinary_title_and_source_path_print_unchanged():
     assert "- **Source File**: examples/art-stablecoin.json" in log
     assert f"- Title: {title}" in render_review_table_markdown(build_review_table(report)).splitlines()
     assert f"- Document title: {title}" in render_signoff_page(report).splitlines()
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_a_pass_on_a_pdf_read_in_part_turns_to_review_in_fixed_words(language):
+    # The loader sets unread_pdf_pages only for a PDF (linter.unread_pages_finding); here it is set by hand.
+    whitepaper = load_whitepaper(ROOT / "examples/art-stablecoin.json")
+    read_in_full = replace(whitepaper, metadata={**whitepaper.metadata, "language": language})
+    before = {f.rule.rule_id: f for f in lint_whitepaper(read_in_full).findings}
+    assert before["COMMON.LEI_CHECK_DIGITS"].status == "pass"
+    read_in_part = replace(read_in_full, metadata={**read_in_full.metadata, "unread_pdf_pages": (2,)})
+    report = lint_whitepaper(read_in_part)
+    check_digits = next(f for f in report.findings if f.rule.rule_id == "COMMON.LEI_CHECK_DIGITS")
+    assert check_digits.status == "review"
+    assert check_digits.issues == (UNREAD_PAGES[language],)
+    assert f"           -  {UNREAD_PAGES[language]}" in render_text(report)
