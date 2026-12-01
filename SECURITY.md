@@ -20,9 +20,9 @@ The tool can process draft white paper text, issuer details, token economics, so
 
 | Line | Supported |
 | --- | --- |
-| 1.2.x (latest release on PyPI, the `v1` tag of the GitHub Action) | Yes: fixes go into the next release |
+| 1.4.x (latest release on PyPI and of the GitHub Action, whose `v1` tag moves to each release) | Yes: fixes go into the next release |
 | `main` (unreleased) | Yes: fixes land here first |
-| 1.1.x and earlier (package 0.2.x and earlier) | No: upgrade to the latest release |
+| 1.3.x and earlier, and package 0.2.x and earlier | No: upgrade to the latest release |
 
 The playground on GitHub Pages runs the wheel built from `main`.
 

@@ -4,7 +4,7 @@
 
 ### Changed
 - Packaging: `pyproject.toml` states the licence as the SPDX expression `MIT` with `license-files = ["LICENSE"]` (PEP 639, hatchling 1.27 or later) in place of the licence file table and the `License :: OSI Approved :: MIT License` classifier, and adds the `Documentation` and `Changelog` project URLs. The metadata takes effect at the next release.
-- `docs/overview.md` states the legal state the checks assume (application dates of MiCAR, Implementing Regulation (EU) 2024/2984 and Delegated Regulation (EU) 2025/421, the transitional rules of Art. 143 MiCAR, the interim ESMA register, the pending MiCAR review and market integration and supervision package), each with its source and the date it was checked, and lists the table of contents and the DTI among the items not checked. `SECURITY.md` names the supported versions and a private reporting route.
+- `docs/overview.md` states the legal state the checks assume (application dates of MiCAR, Implementing Regulation (EU) 2024/2984 and Delegated Regulation (EU) 2025/421, the transitional rules of Art. 143 MiCAR, the interim ESMA register, the pending MiCAR review and market integration and supervision package), each with its source and the date it was checked, lists the table of contents among the items not checked and states where the DTI is checked. `SECURITY.md` names the supported versions and a private reporting route.
 
 ## 1.4.0 - 2026-11-30
 
