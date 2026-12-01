@@ -2282,8 +2282,9 @@ def _pypdf_form_skip(message: object) -> str | None:
     """The template in _PYPDF_FORM_SKIPS of a warning that pypdf passes to logger_warning, or None for any other.
 
     pypdf 6.12 and later pass the template and its values apart. Older versions, which the dependency range
-    still admits, pass the warning formatted, and pypdf 4 writes the first one as " impossible to decode
-    XFormObject ...". So case and leading spaces do not count, and the limit may stand in place of %(limit)d.
+    admitted up to release 1.4.0, pass the warning formatted, and pypdf 4 writes the first one as
+    " impossible to decode XFormObject ...". So case and leading spaces do not count, and the limit may stand
+    in place of %(limit)d.
     """
     text = str(message).lstrip().casefold()
     for template in _PYPDF_FORM_SKIPS:
