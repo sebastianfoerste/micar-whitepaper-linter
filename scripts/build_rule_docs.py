@@ -221,16 +221,17 @@ OJ_CHECKED = {
         "fields A.9 to A.11 carry the point without a condition, as the Publications Office served them that day. "
         "No amendment and no English or German corrigendum changes Annex III Part A point 6 or the template."
     ),
-    # Read on 2026-10-31 (docs/research/2026-10-31-oj-verification.md records the excerpts and addresses).
+    # Read on 2026-10-31 (docs/research/2026-10-31-oj-verification.md records the excerpts and addresses) and
+    # again on 2026-12-03. The ESMA files the check reads are recorded in its status logic (_status_logic).
     "COMMON.IXBRL_TAGGING": (
         "Checked on 2026-10-31 against the Official Journal text of Implementing Regulation (EU) 2024/2984 in "
         "English and German, as the Publications Office served it that day. No amendment and no corrigendum is on "
         "record for it. Art. 2 has the wording the rule relies on (XHTML, Inline XBRL 1.1, the elements of the "
-        "taxonomy); the taxonomy namespace the check expects comes from ESMA's taxonomy files under Art. 3, not "
-        "from the Regulation. The reading is recorded in docs/research/2026-10-31-oj-verification.md. "
-        "Checked on 2026-11-27 against ESMA's MiCA White Papers Taxonomy 2025 v1.0.0 "
-        "(publicationDate 2025-03-31, mica_taxonomy_2025.zip) and ESMA's MiCA White Paper "
-        "Reporting Manual v1.0 (ESMA65-55014868-14829, July 2025)."
+        "taxonomy); the taxonomy namespace, concepts and table entry points the check expects come from ESMA's "
+        "taxonomy files, which Art. 3 lets ESMA publish, not from the Regulation. The reading is recorded in "
+        "docs/research/2026-10-31-oj-verification.md. Art. 2 and Art. 3 were read again on 2026-12-03 in English "
+        "and German with the same result, and the Publications Office notice served that day lists no amendment "
+        "and no corrigendum."
     ),
     "ANNEX_I.C": _oj_checked_2026_10_31("Annex I Part C"),
     "ANNEX_II.G.DEPOSIT_FLOOR_REVIEW": _oj_checked_2026_10_31(
@@ -1618,6 +1619,11 @@ def _template_limitations(rule: Rule) -> list[str]:
             'that no party section gives is reported by <a href="COMMON.LEI_CONSISTENCY.html">'
             "COMMON.LEI_CONSISTENCY</a>, which reads every section of the draft.",
             "S.8 of exactly 500 000 kWh does not exceed the threshold of Art. 4(2).",
+            "S.17 (Energy mix) is checked as one percentage: Table 4 gives it the format Percentage "
+            "{DECIMAL-11/10}, and the ESMA taxonomy has one percentage concept for it "
+            "(<code>EnergyMixPercentage</code>). Its description asks for the relative contributions of each "
+            "primary energy source, \u201cexpressed as percentages\u201d, so a draft that lists the share of each "
+            "source gets an issue under this rule, and a reviewer decides whether the listed mix answers the field.",
         ]
     if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
         items += [
@@ -2279,17 +2285,41 @@ def _status_logic(rule: Rule) -> str:
             "<li><strong>Review</strong>: the draft is any other XHTML file. The check validates XML well-formedness, "
             "the Inline XBRL 1.1 namespace, closed ESMA MiCA Taxonomy 2025 concept membership and table entry points "
             "(226 Table 2, 204 Table 3, 136 Table 4 concepts; rejects <code>mica_all.xsd</code> and abstract "
-            "concepts), and offline ESMA Reporting Manual v1.0 rules (entity identifiers/schemes, ISO 17442 LEI "
-            "check digits, whole-day periods, no <code>xbrli:segment</code> and typed-only <code>xbrli:scenario</code>, "
-            "<code>decimals</code> without <code>precision</code>, inconsistent numeric/non-numeric duplicates across "
-            "<code>ix:continuation</code>, <code>@escape</code> matching <code>textBlockItemType</code>, "
-            "<code>xml:lang</code> inheritance, <code>ix:hidden</code> non-nil rules and <code>-ix-hidden</code> "
-            "links, no <code>&lt;base&gt;</code>/<code>xml:base</code>, no scripts or executable handlers, inline "
-            "<code>&lt;svg&gt;</code>, embedded <code>data:</code> image MIME/magic bytes, no <code>@target</code>, "
-            "no external CSS, and no inline <code>display:none</code> on visible facts). It always appends that "
-            "Formula 1.0 tag completeness was not checked. Facts in an ESMA MiCA namespace with another release "
-            "date are named as an unknown version.</li><li><strong>Pass</strong>: never. This is a fail-closed "
-            "format gate.</li></ul>"
+            "concepts), and offline ESMA Reporting Manual v1.0 rules (entity identifiers and schemes, ISO 17442 LEI "
+            "check digits, whole-day periods, no <code>xbrli:segment</code>, typed-only <code>xbrli:scenario</code> "
+            "and no explicit dimensions, <code>decimals</code> without <code>precision</code>, inconsistent numeric "
+            "and non-numeric duplicates across <code>ix:continuation</code>, <code>@escape</code> matching "
+            "<code>textBlockItemType</code>, assigned or inherited <code>xml:lang</code> on text facts, "
+            "<code>ix:hidden</code> non-nil rules and <code>-ix-hidden</code> links, no <code>&lt;base&gt;</code> "
+            "or <code>xml:base</code>, no scripts or executable handlers, inline <code>&lt;svg&gt;</code>, embedded "
+            "<code>data:</code> image MIME types and magic bytes, no <code>@target</code>, no external CSS, and no "
+            "inline <code>display:none</code> on visible facts). It always appends that Formula 1.0 tag completeness "
+            "was not checked. Facts in an ESMA MiCA namespace with another release date are named as an unknown "
+            "version. A numeric fact whose <code>@scale</code> or <code>@decimals</code> is beyond 1000 in absolute "
+            "value, or whose value is too large to compute, is named and left out of the duplicate comparison, and "
+            "so is a non-numeric fact whose <code>continuedAt</code> chain reaches an <code>ix:continuation</code> "
+            "that an earlier fact's chain already continues. The "
+            "table checks run under a regime that was stated or that the draft declares in its type field. Where "
+            "the regime was read from the wording alone, they run under the table whose entry point the "
+            "<code>link:schemaRef</code> names, and an issue names a disagreement between the two.</li>"
+            "<li><strong>Pass</strong>: never. This is a fail-closed format gate.</li></ul>"
+            "<p>Sources of the ESMA checks, read on 2026-12-03 in English: the MiCA Taxonomy 2025 package "
+            "(<code>mica_taxonomy_2025.zip</code>, v1.0.0, publicationDate 2025-03-31) at "
+            '<a href="https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025.zip">'
+            "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025.zip</a>, SHA-256 "
+            "<code>19921398b16cb2521f808965e5d058be8f68591c8f9d77d24eb9df2c14aae033</code>, whose concepts, types "
+            "and table membership the check's vocabulary equals; the MiCA White Paper Reporting Manual v1.0 "
+            "(ESMA65-55014868-14829, July 2025) at "
+            '<a href="https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_reporting_manual_v1.0.pdf">'
+            "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_reporting_manual_v1.0.pdf</a>, "
+            "whose Guidance numbers and violation codes the issues cite; and the MiCA XBRL Taxonomy documentation "
+            "v1.0 (ESMA65-955014868-14829, July 2025) at "
+            '<a href="https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025_documentation_v1.0.pdf">'
+            "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025_documentation_v1.0.pdf</a>, "
+            "whose section 3.5.1 dates each taxonomy release in its namespace. ESMA's document page "
+            '<a href="https://www.esma.europa.eu/document/mica-taxonomy-2025">'
+            "https://www.esma.europa.eu/document/mica-taxonomy-2025</a> linked the three files that day. The check "
+            "was first built on 2026-11-27 against the package and the manual of these names and versions.</p>"
         )
     if rule.rule_id == "COMMON.LEI_CHECK_DIGITS":
         return (
@@ -2571,8 +2601,13 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
         (
             "Reads draft metadata and percentages only. It does not test accuracy or decide whether a floor is met."
             if rule.rule_id == "ANNEX_II.G.DEPOSIT_FLOOR_REVIEW"
-            else "Checks file format, ESMA MiCA Taxonomy 2025 vocabulary/table entry points and offline ESMA "
-            "Reporting Manual v1.0 rules, not Formula 1.0 tag completeness."
+            else "Checks file format, ESMA MiCA Taxonomy 2025 vocabulary and table entry points and offline ESMA "
+            "Reporting Manual v1.0 rules, not Formula 1.0 tag completeness. Of the facts inside "
+            "<code>ix:hidden</code>, only text blocks (<code>textBlockItemType</code>) are reported as eligible for "
+            "transformation. Guidance 2.3.1 of the Reporting Manual admits a fact to <code>ix:hidden</code> only "
+            "where the Transformation Rules Registry has no rule for it, and the registry has not been read for "
+            "this check, so a hidden date, boolean or other fact that a transformation rule covers is not "
+            "reported."
             if rule.rule_id == "COMMON.IXBRL_TAGGING"
             else "Works offline on the characters of each code. It does not confirm that an LEI is registered, "
             "current or held by the entity the draft names."

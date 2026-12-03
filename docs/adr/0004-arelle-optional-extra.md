@@ -21,6 +21,7 @@ Option 2, subject to the owner's decisions:
 ## Consequences
 
 Heavier install for users who opt in; filing-rule (reporting manual) checks are still absent because Arelle has none for MiCA.
+Since [ADR 0012](0012-native-ixbrl-reporting-manual-and-consistency.md), the linter runs offline Reporting Manual checks of its own inside `COMMON.IXBRL_TAGGING`; the absence named here concerns Arelle only.
 
 ## Non-negotiables check
 
