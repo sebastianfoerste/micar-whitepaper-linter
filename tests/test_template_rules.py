@@ -150,6 +150,7 @@ TABLE_2_TYPED = [
 ]
 TABLE_3_TYPED = [
     ("A.1", "Meadow Reserve GmbH (fictional)"),
+    ("A.6", "2021-04-01"),
     ("A.7", LEI),
     ("A.17", "NOEX"),
     ("B.7", "ARTW"),
@@ -161,6 +162,7 @@ TABLE_3_TYPED = [
 ]
 TABLE_4_TYPED = [
     ("A.1", "Meadow Pay GmbH (fictional)"),
+    ("A.6", "2021-04-01"),
     ("A.7", LEI),
     ("A.11", "5 days"),
     ("B.4", "EMTW"),

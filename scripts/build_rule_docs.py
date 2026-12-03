@@ -823,9 +823,14 @@ TEMPLATE_VERIFICATION = {
         "(3) and Tables 1 to 4 of its Annex. No amendment or corrigendum was searched for."
     ),
     "ITS.CROSS_FIELD_CONSISTENCY": (
-        "Checked on 2026-11-27 against Art. 8(5), Art. 9(1), Art. 12(2), Art. 28 and Art. 51(11) and (13) MiCAR "
-        "(OJ L 150, 9.6.2023), Annex Tables 2 to 4 of Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, "
-        "3.12.2024), and Art. 6(2) of Delegated Regulation (EU) 2025/422 (OJ L, 2025/422, 31.3.2025)."
+        "Read on 2026-12-03 in the English and German Official Journal text as the Publications Office Cellar "
+        "served it: Art. 3(1), point (34), Art. 8(5), Art. 9(1), Art. 12(2), Art. 28 and Art. 51(11) and (13) "
+        "MiCAR (OJ L 150, 9.6.2023), and the numbers and names of the fields this rule compares in Tables 2 to 4 "
+        "of the Annex to Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, 3.12.2024), with the "
+        "description and format of the subscription goals. The English consolidated text of MiCAR of 9 January "
+        "2024 words these provisions the same. The Publications Office notices served that day list no amendment "
+        "and no corrigendum for Implementing Regulation (EU) 2024/2984; for MiCAR they list six corrigenda and "
+        "one amending act, and the corrigenda were not read for this rule."
     ),
     "RTS.CLASSIFICATION_DATA": (
         "Checked against the OJ on 2026-11-04: Art. 1 to 4 and items 1 to 29 of the Annex against the English and "
@@ -842,7 +847,7 @@ TEMPLATE_ANSWERS = {
     "ITS.CODE_LISTS": "codes of the template's closed lists",
     "RTS.SUSTAINABILITY_INDICATORS": "the indicators and their formats",
     "RTS.CLASSIFICATION_DATA": "the register data and the identifier conditions",
-    "ITS.CROSS_FIELD_CONSISTENCY": "coherent dates, goals, flags, Member States and S.2 LEI",
+    "ITS.CROSS_FIELD_CONSISTENCY": "coherent dates, goals, flags and Member States",
 }
 _KIND_NAMES = {
     "date": "a date YYYY-MM-DD",
@@ -1146,7 +1151,7 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                 "missing",
                 regime,
                 (("A.1", "Name", "Synthetic Offeror GmbH, a fictional company"),),
-                "The draft holds none of the date, goal, flag, Member State or S.2 LEI pairs checked together.",
+                "The draft holds none of the date, goal, flag or Member State groups checked together.",
             ),
             _numbered_example(
                 "Publication lead time below 20 working days and overlapping host state",
@@ -1164,25 +1169,49 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                 "working days), and Host Member States repeat Home Member State DE.",
             ),
             _numbered_example(
-                "Consistent timelines and cross-field values",
-                "pass",
+                "Lead time within the review margin",
+                "review",
                 regime,
                 (
                     ("01", "Date of notification", "2026-03-02"),
                     ("F.5", "The type of submission", "NEWT"),
                     ("F.10", "Publication date", "2026-03-30"),
                     ("F.9", "Starting date of offer to the public or admission to trading", "2026-04-01"),
+                ),
+                "20 weekdays lie between 2026-03-02 and 2026-03-30, counting the publication day. Counts of 20 to "
+                "24 go to review: public holidays are not deducted, and whether the publication day counts is "
+                "left open.",
+            ),
+            _numbered_example(
+                "Goals in a crypto-asset and in euro",
+                "missing",
+                regime,
+                (
+                    ("E.4", "Minimum subscription goals", "1000 ETH"),
+                    ("E.3", "Fundraising target", "500000 EUR"),
+                ),
+                "The template takes goals in an official currency or in another crypto-asset. Goals in different "
+                "units are not compared, and the draft holds no other group to compare.",
+            ),
+            _numbered_example(
+                "Consistent timelines and cross-field values",
+                "pass",
+                regime,
+                (
+                    ("01", "Date of notification", "2026-03-02"),
+                    ("F.5", "The type of submission", "NEWT"),
+                    ("F.10", "Publication date", "2026-04-15"),
+                    ("F.9", "Starting date of offer to the public or admission to trading", "2026-04-20"),
                     ("F.18", "Home Member State", "DE"),
                     ("F.19", "Host Member States", "FR, AT"),
                     ("B.1", "Issuer different from offeror or person seeking admission to trading", "false"),
                     ("E.4", "Minimum subscription goals", "1000000 EUR"),
                     ("E.3", "Fundraising target", "2500000 EUR"),
                     ("E.5", "Maximum subscription goals", "5000000 EUR"),
-                    ("S.2", "Relevant legal entity identifier", SYNTHETIC_LEI),
-                    ("A.6", "Legal entity identifier", SYNTHETIC_LEI),
                 ),
-                "Notification to publication spans 20 weekdays before the starting date, goals and flags agree, "
-                "Host Member States exclude DE, and S.2 matches A.6.",
+                "32 weekdays lie between notification and publication, above the review margin, and publication "
+                "precedes the starting date. The goals are in order, Part B is empty while B.1 is false, and Host "
+                "Member States exclude DE. The finding names the five compared field groups.",
             ),
         ]
     return [
@@ -1440,24 +1469,38 @@ def _template_status_logic(rule: Rule) -> str:
         )
     if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
         return (
-            '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, no comparable '
-            "pair of fields is answered across the checks below.</li>"
-            "<li><strong>Review</strong>: one or more cross-field or statutory timeline invariants fail: "
-            "fewer than 20 weekdays from notification to publication (Art. 8(5) MiCAR for Title II, Art. 51(11) "
-            "for EMTs; 7 weekdays for Title II <code>MODI</code> under Art. 12(2); skipped on <code>CORR</code>/"
-            "<code>EROR</code>) or publication earlier than notification; publication on or after the offer or "
-            "admission starting date for Title II (Art. 9(1)) or EMTs (Art. 51(13)), or after the starting date "
-            "for ARTs (Art. 28), skipped on <code>MODI</code>/<code>CORR</code>/<code>EROR</code>; party "
-            "registration date after notification date; subscription start after end, or time-limited flag "
-            "contradicting subscription dates/N/A; fundraising goals out of order (min &lt;= target &lt;= max) "
-            "where explicit currencies do not conflict; utility-token flags contradicting (<code>D.6</code> vs "
-            "<code>G.6</code>, or <code>05</code> true while <code>D.6</code>/<code>G.6</code> false; "
-            "<code>05=false</code> with true flags stays in <code>ITS.PREDEFINED_TEXT</code>); <code>B.1=false</code> "
-            "with filled Part B fields (<code>B.2</code>/<code>B.7</code>); Host Member States repeating Home "
-            "Member State (all-EU/EEA formulations skipped); or <code>S.2</code> LEI matching no party LEI "
-            "(Art. 6(2) of Delegated Regulation (EU) 2025/422).</li>"
-            f"{no_fields}<li><strong>Pass</strong>: at least one comparable pair is present and every checked "
-            "invariant holds.</li></ul>"
+            '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of the field '
+            "groups below can be compared: a date group needs both dates written YYYY-MM-DD, the goals need two "
+            "goals in the same unit, and the flag groups need the flags and the fields named.</li>"
+            "<li><strong>Review</strong>: the finding names each check that fails. (1) Lead time: counting "
+            "weekdays (Monday to Friday) from the day after notification up to and including the publication "
+            "day, fewer than 20 under Art. 8(5) MiCAR for Title II and Art. 51(11) for e-money tokens, or fewer "
+            "than 7 for a Title II <code>MODI</code> under Art. 12(2); counts of 20 to 24 (7 to 9 for "
+            "<code>MODI</code>) go to review too, with a note that this margin is the linter's own allowance for "
+            "public holidays and for the open question whether the publication day counts. The lead time is "
+            "skipped for <code>CORR</code> and <code>EROR</code>; a publication date earlier than the date of "
+            "notification goes to review in every regime. (2) Publication on or after the starting date of the "
+            "offer to the public or admission to trading for Title II (Art. 9(1)) and e-money tokens "
+            "(Art. 51(13)), or after it for ARTs (Art. 28), skipped for <code>MODI</code>, <code>CORR</code> and "
+            "<code>EROR</code>. (3) A registration date after the date of notification. (4) A subscription period "
+            "that starts after it ends, or a time-limited offer flag that is false while a subscription date is "
+            "given. (5) Subscription goals out of order (minimum &lt;= target &lt;= maximum), compared only in "
+            "the same unit. (6) Utility-token flags <code>D.6</code> and <code>G.6</code> that disagree, or field "
+            "<code>05</code> true while <code>D.6</code> or <code>G.6</code> is false; <code>05</code> false with "
+            "a true flag stays in <code>ITS.PREDEFINED_TEXT</code>. (7) <code>B.1</code> false while Part B holds "
+            "entries in <code>B.2</code> or <code>B.7</code>, which the finding names as an incoherence for the "
+            "reviewer to judge. (8) Host Member States that repeat the home Member State: Art. 3(1), point (34), "
+            "MiCAR defines the host Member State as one \u201cwhere different from the home Member State\u201d; "
+            "wording for all EU or EEA Member States is skipped.</li>"
+            f"{no_fields}<li><strong>Pass</strong>: at least one group was compared and every check holds.</li>"
+            "</ul><p>Every finding that compared a group ends with a note naming the compared field groups and "
+            "their fields, so a pass shows what it rests on. For Art. 9(1) the English text asks for publication "
+            "\u201cin any event before the starting date of, the offer to the public of those crypto-assets or the "
+            "admission to trading of those crypto-assets\u201d. The German text reads "
+            '<span lang="de">\u201ein jedem Fall vor dem Startdatum des öffentlichen Angebots dieser Kryptowerte '
+            "bzw. zum Startdatum der Zulassung\u201c</span>, with a different wording for admission to trading. "
+            "The check follows the English text in both languages, so a publication on the starting date of "
+            "admission to trading goes to review; the German message quotes the German wording.</p>"
         )
     return (
         '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of fields S.1 to S.9 '
@@ -1571,16 +1614,31 @@ def _template_limitations(rule: Rule) -> list[str]:
             "Checks mandatory Table 2 (S.1 to S.9), supplementary Table 3 (S.10 to S.16 above 500 000 kWh, and "
             "S.15/S.16 when Table 3 indicators are disclosed voluntarily) and optional Table 4 (S.17 to S.36 "
             "formats and S.33 to S.36 sources when disclosed). Does not check the substantive content of an "
-            "indicator or the calculation guidance of Art. 6 of Delegated Regulation (EU) 2025/422; LEI matching "
-            "between S.2 and the party fields is checked by <code>ITS.CROSS_FIELD_CONSISTENCY</code>.",
+            "indicator or the calculation guidance of Art. 6 of Delegated Regulation (EU) 2025/422. An LEI in S.2 "
+            'that no party section gives is reported by <a href="COMMON.LEI_CONSISTENCY.html">'
+            "COMMON.LEI_CONSISTENCY</a>, which reads every section of the draft.",
             "S.8 of exactly 500 000 kWh does not exceed the threshold of Art. 4(2).",
         ]
     if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
         items += [
-            "Lead-time checks count weekdays (Monday to Friday) and do not deduct Member State public holidays.",
-            "Conflicting explicit currencies across minimum, target and maximum subscription goals are skipped rather "
-            "than converted at an assumed exchange rate.",
-            "Whether an LEI is current in GLEIF is not queried.",
+            "Lead times count weekdays (Monday to Friday) from the day after notification up to and including the "
+            "publication day, and deduct no public holiday of a Member State. Whether the publication day counts "
+            "toward the working days is left open. The review margin of 20 to 24 weekdays (7 to 9 for "
+            "<code>MODI</code>) is the linter's own allowance for both, and no provision sets it.",
+            "The time checks read only dates written YYYY-MM-DD, the form the template asks for. A date in another "
+            "form, such as 2 March 2026, is skipped here without an issue; "
+            '<a href="ITS.NOTIFICATION_DATE_FORMAT.html">ITS.NOTIFICATION_DATE_FORMAT</a> and '
+            '<a href="ITS.FIELD_FORMATS.html">ITS.FIELD_FORMATS</a> report its form.',
+            "Subscription goals are compared only when both carry the same unit or both carry none. An ISO 4217 "
+            "code in capitals or a currency sign counts as a currency, and any other word, such as a "
+            "crypto-asset's ticker, as a unit of its own. Goals in different units are not compared, and no "
+            "exchange rate is assumed.",
+            "A time-limited offer flag that is true while a subscription date is empty or marked not applicable "
+            'is left to the point rules <a href="ANNEX_I.E.P9.html">ANNEX_I.E.P9</a> and '
+            '<a href="ANNEX_II.C.P7.html">ANNEX_II.C.P7</a>, which report the field. An LEI in S.2 is left to '
+            '<a href="COMMON.LEI_CONSISTENCY.html">COMMON.LEI_CONSISTENCY</a>.',
+            "The checks of registration dates, utility-token flags and B.1 against Part B compare answers for "
+            "coherence and cite no provision.",
         ]
     return items
 

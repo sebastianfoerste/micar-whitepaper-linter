@@ -69,6 +69,13 @@ def _all_citations() -> set[str]:
             "Art. 2 und 3 i.V.m. Anhang VO (EU) 2025/421",
             "Art. 2 and 3 in conjunction with Annex to Regulation (EU) 2025/421",
         ),
+        # A numbered point of an article paragraph keeps its brackets (ITS.CROSS_FIELD_CONSISTENCY).
+        (
+            "Art. 3 Abs. 1 Nr. 34, Art. 8 Abs. 5, Art. 9 Abs. 1, Art. 12 Abs. 2, Art. 28, Art. 51 Abs. 11 und 13 MiCAR "
+            "i.V.m. Anhang Tabellen 2 bis 4 VO (EU) 2024/2984",
+            "Art. 3(1), point (34), Art. 8(5), Art. 9(1), Art. 12(2), Art. 28, Art. 51(11) and (13) MiCAR in "
+            "conjunction with Annex, Tables 2 to 4 Regulation (EU) 2024/2984",
+        ),
     ],
 )
 def test_known_conversions(german: str, english: str) -> None:
@@ -105,6 +112,11 @@ def _rule_citation(rule_id: str) -> str:
         ("ANNEX_I.NOT_APPROVED_STATEMENT", "Art. 6(3) MiCAR"),
         ("ANNEX_III.NOT_APPROVED_STATEMENT", "Art. 51(3) MiCAR"),
         ("ANNEX_II.G.VALUATION_AUDIT", "Annex II, Part D, point 10 MiCAR"),
+        (
+            "ITS.CROSS_FIELD_CONSISTENCY",
+            "Art. 3(1), point (34), Art. 8(5), Art. 9(1), Art. 12(2), Art. 28, Art. 51(11) and (13) MiCAR in "
+            "conjunction with Annex, Tables 2 to 4 Regulation (EU) 2024/2984",
+        ),
         (
             "ANNEX_II.I",
             "Annex II, Part D, points 9, 14, 15 and 16, Part G, point 3 in conjunction with Art. 39, "

@@ -73,52 +73,118 @@ def test_missing_when_no_comparable_pair():
     assert "Keine vergleichbaren" in issues_de[0]
 
 
-def test_notification_to_publication_lead_times_and_submission_codes():
-    # OTHER initial (NEWT): 19 weekdays -> flagged under Art. 8(5); 20 weekdays -> pass
-    status, issues = cross_field_issues({"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-03-27"}, OTHER, False)
-    assert status == "review" and "Art. 8(5)" in issues[0]
-    status, issues = cross_field_issues({"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-03-30"}, OTHER, False)
-    assert status == "pass" and issues == ()
+def _issues_and_note(result: tuple[str, tuple[str, ...]]) -> tuple[str, tuple[str, ...], str]:
+    """A finding's status, its issues and the closing note that names the compared field groups."""
+    status, entries = result
+    assert entries[-1].startswith(("Compared field groups: ", "Verglichene Feldgruppen: ")), entries
+    return status, entries[:-1], entries[-1]
 
-    # OTHER MODI: 6 weekdays -> Art. 12(2) violation; 7 weekdays -> pass
-    status, issues = cross_field_issues({"01": "2026-03-02", "F.5": "MODI", "F.10": "2026-03-10"}, OTHER, True)
+
+def test_notification_to_publication_lead_times_and_submission_codes():
+    # OTHER initial (NEWT): 19 weekdays -> below Art. 8(5); 20 to 24 -> review margin; 25 -> pass
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-03-27"}, OTHER, False)
+    )
+    assert status == "review" and issues[0].startswith("Only 19 weekdays (Monday to Friday)")
+    assert "Art. 8(5)" in issues[0]
+    for pub, count in (("2026-03-30", 20), ("2026-04-03", 24)):
+        status, issues, _ = _issues_and_note(
+            cross_field_issues({"01": "2026-03-02", "F.5": "NEWT", "F.10": pub}, OTHER, False)
+        )
+        assert status == "review" and len(issues) == 1, issues
+        assert issues[0].startswith(f"{count} weekdays (Monday to Friday) lie between")
+        assert "20 to 24 weekdays to review as its own allowance for public holidays" in issues[0]
+        assert "whether the publication day counts" in issues[0]
+    status, issues, note = _issues_and_note(
+        cross_field_issues({"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-04-06"}, OTHER, False)
+    )
+    assert status == "pass" and issues == ()
+    assert note == "Compared field groups: notification and publication dates (01, F.10)."
+
+    # OTHER MODI: 6 weekdays -> Art. 12(2) violation; 7 to 9 -> review margin; 10 -> pass
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"01": "2026-03-02", "F.5": "MODI", "F.10": "2026-03-10"}, OTHER, True)
+    )
     assert status == "review" and "Art. 12 Abs. 2" in issues[0]
-    assert cross_field_issues({"01": "2026-03-02", "F.5": "MODI", "F.10": "2026-03-11"}, OTHER, True)[0] == "pass"
+    assert "nur 6 Wochentage (Montag bis Freitag)" in issues[0] and "Werktag" not in issues[0]
+    for pub in ("2026-03-11", "2026-03-13"):
+        status, issues, _ = _issues_and_note(
+            cross_field_issues({"01": "2026-03-02", "F.5": "MODI", "F.10": pub}, OTHER, False)
+        )
+        assert status == "review" and "7 to 9 weekdays to review" in issues[0], issues
+    assert cross_field_issues({"01": "2026-03-02", "F.5": "MODI", "F.10": "2026-03-16"}, OTHER, True)[0] == "pass"
 
     # CORR / EROR skips lead time check
     for code in ("CORR", "EROR", "ERROR"):
         assert cross_field_issues({"01": "2026-03-10", "F.5": code, "F.10": "2026-03-02"}, OTHER, False)[0] == "missing"
 
-    # EMT NEWT: 20 weekdays under Art. 51(11)
-    status, issues = cross_field_issues({"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-03-16"}, EMT, False)
+    # EMT NEWT: 20 weekdays under Art. 51(11), with the same margin
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-03-16"}, EMT, False)
+    )
     assert status == "review" and "Art. 51(11)" in issues[0]
-    assert cross_field_issues({"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-03-30"}, EMT, False)[0] == "pass"
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-03-30"}, EMT, True)
+    )
+    assert status == "review" and "20 bis 24 Wochentage legt der Linter zur Prüfung vor" in issues[0]
+    assert "eigene Reserve für Feiertage" in issues[0] and "Werktag" not in issues[0]
+    assert cross_field_issues({"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-04-06"}, EMT, False)[0] == "pass"
 
     # ART publication earlier than notification -> review; same day -> pass
-    status, issues = cross_field_issues({"I.01": "2026-03-10", "B.8": "NEWT", "B.12": "2026-03-02"}, ART, False)
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"I.01": "2026-03-10", "B.8": "NEWT", "B.12": "2026-03-02"}, ART, False)
+    )
     assert status == "review" and "earlier than" in issues[0]
     assert cross_field_issues({"I.01": "2026-03-10", "B.8": "NEWT", "B.12": "2026-03-10"}, ART, False)[0] == "pass"
 
 
-def test_publication_vs_offer_start_dates():
-    # OTHER Art. 9(1): pub >= start fails; pub < start passes
-    status, issues = cross_field_issues(
-        {"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-03-30", "F.9": "2026-03-30"}, OTHER, False
+def test_lead_time_across_public_holidays_goes_to_review():
+    # 2026-03-16 to 2026-04-13 counts 20 weekdays across Good Friday and Easter Monday 2026; holidays are not
+    # deducted, so the count stays within the review margin and never passes.
+    assert weekdays_between(date(2026, 3, 16), date(2026, 4, 13)) == 20
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"01": "2026-03-16", "F.5": "NEWT", "F.10": "2026-04-13"}, OTHER, False)
     )
-    assert status == "review" and "Art. 9(1)" in issues[0]
+    assert status == "review" and "allowance for public holidays" in issues[0]
+
+
+def test_dates_in_another_form_are_skipped():
+    # The template asks for YYYY-MM-DD; ITS.NOTIFICATION_DATE_FORMAT and ITS.FIELD_FORMATS report another form.
+    assert cross_field_issues({"01": "2 March 2026", "F.5": "NEWT", "F.10": "2026-03-03"}, OTHER, False)[0] == "missing"
+
+
+def test_publication_vs_offer_start_dates():
+    # OTHER Art. 9(1): pub >= start fails; pub < start passes (lead time above the margin)
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-04-15", "F.9": "2026-04-15"}, OTHER, False)
+    )
+    assert status == "review" and len(issues) == 1 and "Art. 9(1)" in issues[0]
     assert cross_field_issues(
-        {"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-03-30", "F.9": "2026-03-31"}, OTHER, False
+        {"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-04-15", "F.9": "2026-04-16"}, OTHER, False
     )[0] == "pass"
 
-    # EMT Art. 51(13): pub >= start fails
-    status, issues = cross_field_issues(
-        {"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-03-30", "B.8": "2026-03-30"}, EMT, True
+    # The German message quotes the German wording of Art. 9(1) and says the check follows the English text.
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"F.5": "NEWT", "F.10": "2026-04-15", "F.9": "2026-04-15"}, OTHER, True)
     )
-    assert status == "review" and "Art. 51 Abs. 13" in issues[0]
+    assert status == "review"
+    assert (
+        "„in jedem Fall vor dem Startdatum des öffentlichen Angebots dieser Kryptowerte bzw. zum Startdatum der "
+        "Zulassung“" in issues[0]
+    )
+    assert "Die Prüfung folgt der englischen Fassung" in issues[0]
+
+    # EMT Art. 51(13): pub >= start fails
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-04-15", "B.8": "2026-04-15"}, EMT, True)
+    )
+    assert status == "review" and len(issues) == 1 and "Art. 51 Abs. 13" in issues[0]
 
     # ART Art. 28: pub == start passes; pub > start fails
     assert cross_field_issues({"B.8": "NEWT", "B.12": "2026-04-01", "B.11": "2026-04-01"}, ART, False)[0] == "pass"
-    status, issues = cross_field_issues({"B.8": "NEWT", "B.12": "2026-04-02", "B.11": "2026-04-01"}, ART, False)
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"B.8": "NEWT", "B.12": "2026-04-02", "B.11": "2026-04-01"}, ART, False)
+    )
     assert status == "review" and "Art. 28" in issues[0]
 
     # Skips MODI / CORR / EROR
@@ -126,20 +192,48 @@ def test_publication_vs_offer_start_dates():
 
 
 def test_registration_date_and_subscription_window():
-    status, issues = cross_field_issues({"01": "2026-03-02", "A.5": "2026-03-03", "B.6": "2020-01-01"}, OTHER, False)
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"01": "2026-03-02", "A.5": "2026-03-03", "B.6": "2020-01-01"}, OTHER, False)
+    )
     assert status == "review" and len(issues) == 1 and "A.5" in issues[0]
 
-    status, issues = cross_field_issues({"E.20": "false", "E.21": "2026-05-01", "E.22": "2026-04-01"}, OTHER, False)
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"E.20": "false", "E.21": "2026-05-01", "E.22": "2026-04-01"}, OTHER, False)
+    )
     assert status == "review" and len(issues) == 2
-
-    status, issues = cross_field_issues({"C.15": "true", "C.16": "N/A", "C.17": "N/A"}, ART, True)
-    assert status == "review" and "nicht anwendbar" in issues[0]
 
     assert cross_field_issues({"E.20": "true", "E.21": "2026-04-01", "E.22": "2026-05-01"}, OTHER, False)[0] == "pass"
 
 
+def test_true_time_limited_flag_without_dates_is_left_to_the_point_rules():
+    # ANNEX_I.E.P9 and ANNEX_II.C.P7 report an empty or N/A subscription date under a true flag; this rule
+    # compares the group without a second issue, also where the date fields are absent.
+    for answers, regime in (
+        ({"C.15": "true", "C.16": "N/A", "C.17": "N/A"}, ART),
+        ({"E.20": "true", "E.21": "N/A", "E.22": "N/A"}, OTHER),
+        ({"E.20": "true", "E.21": "2026-05-01", "E.22": "N/A"}, OTHER),
+        ({"E.20": "true"}, OTHER),
+    ):
+        status, issues, note = _issues_and_note(cross_field_issues(answers, regime, False))
+        assert status == "pass" and issues == (), answers
+        assert note.startswith("Compared field groups: time-limited offer and subscription period")
+
+
+def test_true_time_limited_flag_with_na_date_is_reported_once(tmp_path: Path):
+    finding, report, _ = _lint_numbered(
+        tmp_path,
+        {"A.1": "Acme", "C.1": "Operator", "D.1": "Project", "E.20": "true", "E.21": "N/A", "E.22": "N/A"},
+        OTHER,
+    )
+    assert finding.status == "pass"
+    point = next(f for f in report.findings if f.rule.rule_id == "ANNEX_I.E.P9")
+    assert point.status == "review" and any("E.21" in issue for issue in point.issues)
+
+
 def test_fundraising_goals_and_currency_conflict():
-    status, issues = cross_field_issues({"E.4": "300 EUR", "E.3": "200 EUR", "E.5": "100 EUR"}, OTHER, False)
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"E.4": "300 EUR", "E.3": "200 EUR", "E.5": "100 EUR"}, OTHER, False)
+    )
     assert status == "review" and len(issues) == 2
 
     status, issues = cross_field_issues({"C.3": "500 USD", "C.2": "200 EUR"}, ART, False)
@@ -148,30 +242,106 @@ def test_fundraising_goals_and_currency_conflict():
     assert cross_field_issues({"E.4": "100 EUR", "E.3": "200 EUR", "E.5": "300 EUR"}, OTHER, True)[0] == "pass"
 
 
-def test_utility_flags_b1_states_and_s2_lei():
+def test_subscription_goals_in_crypto_assets_are_their_own_unit():
+    # Table 2 E.3 to E.5 and Table 3 C.2 to C.4 take amounts "in an official currency or any other
+    # crypto-assets" (Implementing Regulation (EU) 2024/2984). A ticker is a unit of its own.
+    for answers, regime in (
+        ({"E.4": "1000 ETH", "E.3": "500 EUR"}, OTHER),
+        ({"E.4": "2000000 USDC", "E.3": "1500000 EUR"}, OTHER),
+        ({"E.5": "50 BTC", "E.3": "1000000 EUR"}, OTHER),
+        ({"C.3": "1000 ETH", "C.2": "500 EUR"}, ART),
+        ({"C.2": "1000000 EUR", "C.4": "40 BTC"}, ART),
+        ({"E.4": "1000", "E.3": "500 EUR"}, OTHER),
+    ):
+        assert cross_field_issues(answers, regime, False)[0] == "missing", answers
+
+    # Goals in the same crypto-asset are compared.
+    status, issues, note = _issues_and_note(cross_field_issues({"E.4": "1000 ETH", "E.3": "500 ETH"}, OTHER, False))
+    assert status == "review" and "exceeds the target goal" in issues[0]
+    assert note == "Compared field groups: subscription goals (E.4, E.3)."
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"C.3": "10 BTC", "C.2": "5 BTC", "C.4": "20 BTC"}, ART, False)
+    )
+    assert status == "review" and len(issues) == 1 and "C.3" in issues[0]
+    assert cross_field_issues({"C.3": "5 BTC", "C.2": "10 BTC", "C.4": "20 BTC"}, ART, False)[0] == "pass"
+
+    # Only the pair in one unit is compared: E.4 against E.5 in ETH, E.3 in EUR is left out.
+    status, issues, note = _issues_and_note(
+        cross_field_issues({"E.4": "100 ETH", "E.3": "50 EUR", "E.5": "300 ETH"}, OTHER, False)
+    )
+    assert status == "pass" and issues == ()
+    assert note == "Compared field groups: subscription goals (E.4, E.5)."
+
+
+def test_utility_flags_b1_and_states():
     # 05=false + D.6=true stays in ITS.PREDEFINED_TEXT without duplication here.
-    status, issues = cross_field_issues({"05": "false", "D.6": "true", "G.6": "true"}, OTHER, False)
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"05": "false", "D.6": "true", "G.6": "true"}, OTHER, False)
+    )
     assert status == "pass" and issues == ()
 
     # D.6 != G.6 and 05=true while G.6=false are caught here.
-    status, issues = cross_field_issues({"05": f"true {UTILITY_EN}", "D.6": "true", "G.6": "false"}, OTHER, False)
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"05": f"true {UTILITY_EN}", "D.6": "true", "G.6": "false"}, OTHER, False)
+    )
     assert status == "review" and len(issues) == 2
+    assert issues[1] == "Field 05 is true (utility token), while G.6 is false."
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"05": f"true {UTILITY_EN}", "D.6": "false", "G.6": "false"}, OTHER, True)
+    )
+    assert issues == ("Feld 05 ist true (Utility-Token), während D.6 und G.6 false sind.",)
 
-    # B.1=false with Part B entries fails; N/A in Part B passes.
-    status, issues = cross_field_issues({"B.1": "false", "B.2": "Other Co.", "B.7": SYNTH_LEI}, OTHER, True)
+    # B.1=false with Part B entries is named as an incoherence for the reviewer; N/A in Part B passes.
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"B.1": "false", "B.2": "Other Co.", "B.7": SYNTH_LEI}, OTHER, True)
+    )
     assert status == "review" and "B.2" in issues[0] and "B.7" in issues[0]
+    assert "widersprüchlich" in issues[0] and "von Hand zu prüfen" in issues[0]
+    status, issues, _ = _issues_and_note(cross_field_issues({"B.1": "false", "B.2": "Other Co."}, OTHER, False))
+    assert "read as incoherent" in issues[0] and "needs checking by hand" in issues[0]
     assert cross_field_issues({"B.1": "false", "B.2": "N/A", "B.7": "N/A"}, OTHER, False)[0] == "pass"
 
     # Home vs Host Member States overlap; EL == GR normalized; All EU Member States skipped.
-    status, issues = cross_field_issues({"F.18": "EL", "F.19": "Greece, France"}, OTHER, False)
+    status, issues, _ = _issues_and_note(cross_field_issues({"F.18": "EL", "F.19": "Greece, France"}, OTHER, False))
     assert status == "review" and "GR" in issues[0]
     assert cross_field_issues({"F.18": "Germany", "F.19": "All EU Member States"}, OTHER, False)[0] == "pass"
     assert cross_field_issues({"B.16": "DE", "B.17": "FR, AT"}, EMT, True)[0] == "pass"
 
-    # S.2 LEI vs party LEIs
-    status, issues = cross_field_issues({"A.6": SYNTH_LEI, "S.2": OTHER_LEI}, OTHER, False)
-    assert status == "review" and "Art. 6(2)" in issues[0]
-    assert cross_field_issues({"A.7": SYNTH_LEI, "S.2": SYNTH_LEI}, ART, False)[0] == "pass"
+
+def test_a_pass_names_the_compared_field_groups():
+    # A single comparable group can give a pass; the note says which group the pass rests on.
+    status, issues, note = _issues_and_note(cross_field_issues({"B.1": "false"}, OTHER, False))
+    assert status == "pass" and issues == ()
+    assert note == "Compared field groups: issuer flag and Part B (B.1, B.2, B.7)."
+    status, issues, note = _issues_and_note(
+        cross_field_issues(
+            {"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-04-15", "F.9": "2026-04-20", "A.5": "2021-04-01",
+             "F.18": "DE", "F.19": "FR"},
+            OTHER,
+            True,
+        )
+    )
+    assert status == "pass"
+    assert note == (
+        "Verglichene Feldgruppen: Datum der Mitteilung und Datum der Veröffentlichung (01, F.10); Datum der "
+        "Veröffentlichung und Beginn des Angebots oder der Zulassung (F.10, F.9); Registrierungsdatum und Datum "
+        "der Mitteilung (A.5, 01); Herkunftsmitgliedstaat und Aufnahmemitgliedstaaten (F.18, F.19)."
+    )
+
+
+def test_s2_lei_is_left_to_lei_consistency(tmp_path: Path):
+    # ITS.CROSS_FIELD_CONSISTENCY no longer reads S.2: COMMON.LEI_CONSISTENCY reports an LEI in S.2 that no party
+    # section gives, so the defect is reported once.
+    assert cross_field_issues({"A.6": SYNTH_LEI, "S.2": OTHER_LEI}, OTHER, False)[0] == "missing"
+    finding, report, _ = _lint_numbered(
+        tmp_path,
+        {"A.1": "Acme", "A.6": SYNTH_LEI, "B.1": "false", "F.18": "DE", "F.19": "FR", "S.2": OTHER_LEI},
+        OTHER,
+    )
+    assert finding.status == "pass"
+    assert not any("S.2" in issue or "2025/422" in issue for issue in finding.issues)
+    lei = next(f for f in report.findings if f.rule.rule_id == "COMMON.LEI_CONSISTENCY")
+    assert lei.status == "review" and any(OTHER_LEI in issue for issue in lei.issues)
 
 
 def test_ci_outputs_never_echo_draft_text_for_consistency(tmp_path: Path):

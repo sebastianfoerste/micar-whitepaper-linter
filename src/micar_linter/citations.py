@@ -50,6 +50,8 @@ def to_english(citation: str) -> str:
     )
     # Buchst. d -> , point (d)
     text = re.sub(r" Buchst\. ([a-z])", r", point (\1)", text)
+    # A numbered point of an article paragraph keeps its brackets: Art. 3(1) Nr. 34 -> Art. 3(1), point (34)
+    text = re.sub(r"(Art\. \d+[a-z]?\(\d+[a-z]?\)) Nr\. (\d+)\b", r"\1, point (\2)", text)
     # Nr. 9, 15 und 16 -> , points 9, 15 and 16
     text = re.sub(r" Nr\. (\d+(?:(?:, | und )\d+)*)", _points, text)
     # Nr. 10 Buchst. c -> point 10(c)
