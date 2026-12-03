@@ -1,4 +1,4 @@
-# 0009. Native offline iXBRL / ESMA Reporting Manual checks, Table 4 sustainability indicators, and cross-field consistency
+# 0012. Native offline iXBRL / ESMA Reporting Manual checks, Table 4 sustainability indicators, and cross-field consistency
 
 Status: Accepted (2026-11-27)
 
