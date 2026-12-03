@@ -14,3 +14,5 @@
 | [0010](0010-strict-signoff-file.md) | A sign-off file for the never-pass gates of `--strict` | Accepted (2026-11-25) |
 
 Each record has Status, Context, Options, Decision, Consequences and a non-negotiables check. "Accepted" records describe code in this repository; "Proposed" records describe nothing built yet, except ADR 0005, whose point rules are built for every Annex point that a template field carries.
+
+The evidence tag after a statement about another tool says how the statement was checked. Observed: read in the tool's source code, documentation or package metadata. Claimed: taken only from marketing, a search-result snippet or another party's statement. Each record names the sources of its tagged statements.

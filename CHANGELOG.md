@@ -4,6 +4,7 @@
 
 ### Changed
 - The minimum pypdf version rises from 4.0 to 6.21.4, in the runtime dependencies and in the `pdf`, `all` and `dev` extras. Installing the package now also upgrades a pypdf older than 6.21.4 in the same environment. pypdf 6.21.4 is the first release outside the vulnerable version ranges of the 40 published security advisories behind this repository's Dependabot alerts on pypdf, and every earlier pypdf release lies in at least three of those ranges. The full test suite passes with pypdf 6.21.4 and 7.2.0. The playground wheel is rebuilt.
+- The research notes of the October 2026 adaptation run (`2026-10-competitive-landscape.md`, `design-teardown.md`, `feature-matrix.csv` and `adaptation-plan.md` in `docs/research/`) and the run's playground screenshots (`research/screenshots/`) are deleted from the source tree, so the documentation site no longer serves the notes. The review of the rule terms (`docs/research/2026-10-rule-terms-review.md`) stays. `.claude/launch.json`, a local preview configuration, is no longer tracked; `.gitignore` covers it.
 - `uv.lock`, which this repository's CI installs, moves pypdf from 6.21.4 to 7.2.0, the newest pypdf release on 2026-11-30. On that date `pip`, a fresh `uvx` and the GitHub Action install 7.2.0 too, so CI tests the pypdf that a fresh install gets.
 
 ## 1.4.0 - 2026-11-30

@@ -1,6 +1,6 @@
 # Competitive update and feature candidates (November 2026)
 
-> **Run.** Research ran on 2026-11-25 and updates the [October landscape](2026-10-competitive-landscape.md). Unlike the October run, this session reached ESMA, EBA, the FCA, the CSSF, the FMA, GitHub and most vendor sites, so most October facts tagged **Claimed** could be read at source. EUR-Lex itself answered HTTP 202 with an empty body; the MiCAR text was read in the Official Journal XHTML that the Publications Office Cellar serves for CELEX 32023R1114.
+> **Run.** Research ran on 2026-11-25 and updates the [October landscape](https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/95c6d68610dad075e6c8377430f9d7cbddba8a07/docs/research/2026-10-competitive-landscape.md). Unlike the October run, this session reached ESMA, EBA, the FCA, the CSSF, the FMA, GitHub and most vendor sites, so most October facts tagged **Claimed** could be read at source. EUR-Lex itself answered HTTP 202 with an empty body; the MiCAR text was read in the Official Journal XHTML that the Publications Office Cellar serves for CELEX 32023R1114.
 >
 > **Upload log.** No file was uploaded to any checker. No sign-ups, trials, forms or vendor contact.
 >
@@ -46,7 +46,7 @@ Of the products above, only WhitePaperXBRL documents its rules (October landscap
 
 ## 4. Feature candidates
 
-Ranked by impact, evidence and effort as in the [adaptation plan](adaptation-plan.md), then adjusted where reuse of existing code changes the effort. Effort: S, M, L. Every candidate keeps the non-negotiables: no model and no network call in the checking path, outputs without draft text, fail closed, a pass never described as compliance.
+Ranked by impact, evidence and effort as in the [adaptation plan](https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/95c6d68610dad075e6c8377430f9d7cbddba8a07/docs/research/adaptation-plan.md), then adjusted where reuse of existing code changes the effort. Effort: S, M, L. Every candidate keeps the non-negotiables: no model and no network call in the checking path, outputs without draft text, fail closed, a pass never described as compliance.
 
 | Rank | Candidate | Basis | Evidence | Effort | Notes |
 |---|---|---|---|---|---|
