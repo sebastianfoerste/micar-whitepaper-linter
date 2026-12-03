@@ -106,6 +106,16 @@ def _oj_checked(provisions: str, also: str = "") -> str:
     )
 
 
+def _oj_checked_2026_10_31(provisions: str) -> str:
+    """The note of the rules read on 2026-10-31 (docs/research/2026-10-31-oj-verification.md)."""
+    return (
+        "Checked on 2026-10-31 against the Official Journal text in English and German (OJ L 150, 9.6.2023) and "
+        "the consolidated version of 9 January 2024, as the Publications Office served them that day. No "
+        f"amendment and no English or German corrigendum changes {provisions}. The reading is recorded in "
+        "docs/research/2026-10-31-oj-verification.md."
+    )
+
+
 TEMPLATES = ", and against the templates of Implementing Regulation (EU) 2024/2984"
 SUSTAINABILITY = (
     ", and against Delegated Regulation (EU) 2025/422 and the templates of Implementing Regulation (EU) 2024/2984"
@@ -211,6 +221,20 @@ OJ_CHECKED = {
         "fields A.9 to A.11 carry the point without a condition, as the Publications Office served them that day. "
         "No amendment and no English or German corrigendum changes Annex III Part A point 6 or the template."
     ),
+    # Read on 2026-10-31 (docs/research/2026-10-31-oj-verification.md records the excerpts and addresses).
+    "COMMON.IXBRL_TAGGING": (
+        "Checked on 2026-10-31 against the Official Journal text of Implementing Regulation (EU) 2024/2984 in "
+        "English and German, as the Publications Office served it that day. No amendment and no corrigendum is on "
+        "record for it. Art. 2 has the wording the rule relies on (XHTML, Inline XBRL 1.1, the elements of the "
+        "taxonomy); the taxonomy namespace the check expects comes from ESMA's taxonomy files under Art. 3, not "
+        "from the Regulation. The reading is recorded in docs/research/2026-10-31-oj-verification.md."
+    ),
+    "ANNEX_I.C": _oj_checked_2026_10_31("Annex I Part C"),
+    "ANNEX_II.G.DEPOSIT_FLOOR_REVIEW": _oj_checked_2026_10_31(
+        "Art. 35(4), Art. 36(4)(d), Art. 45(3) or Art. 45(7)(b); both percentages are floors for the regulatory "
+        "technical standards that EBA drafts"
+    ),
+    "ANNEX_II.G.CUSTODY": _oj_checked_2026_10_31("Art. 36(2) or Art. 37"),
 }
 # Rules that pass when the section holds a value of the right kind, a date, a language or contact details, at
 # any length (linter.py).
