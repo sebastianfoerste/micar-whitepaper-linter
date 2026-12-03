@@ -9,19 +9,36 @@ from pathlib import Path
 import pytest
 
 from micar_linter.ixbrl import COMPLETENESS_NOTE, validate_ixbrl
+from micar_linter.lei import check_digits_for
 from micar_linter.linter import Linter
 from micar_linter.rules import RULESETS
 from micar_linter.whitepaper import load_whitepaper
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+SYNTH_LEI = "9999SYNTH0000ZZQ01" + check_digits_for("9999SYNTH0000ZZQ01")
 
-VALID_IXBRL = """<?xml version="1.0" encoding="UTF-8"?>
+VALID_IXBRL = f"""<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
-      xmlns:mica="https://www.esma.europa.eu/taxonomy/2025-03-31/mica/">
+      xmlns:xbrli="http://www.xbrl.org/2003/instance"
+      xmlns:link="http://www.xbrl.org/2003/linkbase"
+      xmlns:xlink="http://www.w3.org/1999/xlink"
+      xmlns:mica="https://www.esma.europa.eu/taxonomy/2025-03-31/mica/"
+      xml:lang="en">
   <body>
-    <p><ix:nonNumeric name="mica:DateOfNotificationForOtherTokenWhitePaper">2026-03-02</ix:nonNumeric></p>
-    <p><ix:nonNumeric name="mica:StatementAboutPotentialRisks">Risk statement.</ix:nonNumeric></p>
+    <ix:header>
+      <ix:references xml:lang="en">
+        <link:schemaRef xlink:type="simple" xlink:href="https://www.esma.europa.eu/taxonomy/mica/2025-03-31/mica_entry_table_2.xsd"/>
+      </ix:references>
+      <ix:resources>
+        <xbrli:context id="c">
+          <xbrli:entity><xbrli:identifier scheme="http://standards.iso.org/iso/17442">{SYNTH_LEI}</xbrli:identifier></xbrli:entity>
+          <xbrli:period><xbrli:instant>2026-03-02</xbrli:instant></xbrli:period>
+        </xbrli:context>
+      </ix:resources>
+    </ix:header>
+    <p><ix:nonNumeric name="mica:DateOfNotificationForOtherTokenWhitePaper" contextRef="c" escape="false">2026-03-02</ix:nonNumeric></p>
+    <p><ix:nonNumeric name="mica:DescriptionOfOfferrelatedRisksForOtherTokenExplanatory" contextRef="c" escape="true">Risk statement.</ix:nonNumeric></p>
   </body>
 </html>
 """
@@ -30,11 +47,23 @@ NO_NAMESPACE = """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><body><p>No iXBRL here.</p></body></html>
 """
 
-MISSING_TAGS = """<?xml version="1.0" encoding="UTF-8"?>
+MISSING_TAGS = f"""<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
-      xmlns:mica="http://example.org/mica">
-  <body><p><ix:nonNumeric name="mica:IssuerLegalName">Only one tag</ix:nonNumeric></p></body>
+      xmlns:xbrli="http://www.xbrl.org/2003/instance"
+      xmlns:mica="http://example.org/mica"
+      xml:lang="en">
+  <body>
+    <ix:header>
+      <ix:resources>
+        <xbrli:context id="c">
+          <xbrli:entity><xbrli:identifier scheme="http://standards.iso.org/iso/17442">{SYNTH_LEI}</xbrli:identifier></xbrli:entity>
+          <xbrli:period><xbrli:instant>2026-03-02</xbrli:instant></xbrli:period>
+        </xbrli:context>
+      </ix:resources>
+    </ix:header>
+    <p><ix:nonNumeric name="mica:IssuerLegalName" contextRef="c" escape="false">Only one tag</ix:nonNumeric></p>
+  </body>
 </html>
 """
 
@@ -42,30 +71,49 @@ MALFORMED = """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><body><p>unclosed
 """
 
-# A filing declares the entry-point namespace of its table beside the core namespace. In ESMA's package
-# (mica_taxonomy_2025.zip, published 5 August 2025, read on 2026-10-31) mica_cor.xsd
-# (targetNamespace https://www.esma.europa.eu/taxonomy/2025-03-31/mica/) declares every fact concept,
-# 719 xbrli:item elements, while mica_entry_table_2.xsd, _3 and _4 (.../mica/table2, table3, table4) and
-# mica_all.xsd (.../mica/all) declare no element and import the core. Facts are therefore counted in the
-# core namespace only, whatever other MiCA namespaces the file declares.
-TABLE_ENTRY_POINT_DECLARED = """<?xml version="1.0" encoding="UTF-8"?>
+TABLE_ENTRY_POINT_DECLARED = f"""<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
+      xmlns:xbrli="http://www.xbrl.org/2003/instance"
+      xmlns:link="http://www.xbrl.org/2003/linkbase"
+      xmlns:xlink="http://www.w3.org/1999/xlink"
       xmlns:mica="https://www.esma.europa.eu/taxonomy/2025-03-31/mica/"
-      xmlns:mica_table2="https://www.esma.europa.eu/taxonomy/2025-03-31/mica/table2">
+      xmlns:mica_table2="https://www.esma.europa.eu/taxonomy/2025-03-31/mica/table2"
+      xml:lang="en">
   <body>
-    <p><ix:nonNumeric name="mica:DateOfNotificationForOtherTokenWhitePaper">2026-03-02</ix:nonNumeric></p>
+    <ix:header>
+      <ix:references xml:lang="en">
+        <link:schemaRef xlink:type="simple" xlink:href="https://www.esma.europa.eu/taxonomy/mica/2025-03-31/mica_entry_table_2.xsd"/>
+      </ix:references>
+      <ix:resources>
+        <xbrli:context id="c">
+          <xbrli:entity><xbrli:identifier scheme="http://standards.iso.org/iso/17442">{SYNTH_LEI}</xbrli:identifier></xbrli:entity>
+          <xbrli:period><xbrli:instant>2026-03-02</xbrli:instant></xbrli:period>
+        </xbrli:context>
+      </ix:resources>
+    </ix:header>
+    <p><ix:nonNumeric name="mica:DateOfNotificationForOtherTokenWhitePaper" contextRef="c" escape="false">2026-03-02</ix:nonNumeric></p>
   </body>
 </html>
 """
 
-FACTS_IN_TABLE_ENTRY_POINT = """<?xml version="1.0" encoding="UTF-8"?>
+FACTS_IN_TABLE_ENTRY_POINT = f"""<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
+      xmlns:xbrli="http://www.xbrl.org/2003/instance"
       xmlns:mica="https://www.esma.europa.eu/taxonomy/2025-03-31/mica/"
-      xmlns:mica_table2="https://www.esma.europa.eu/taxonomy/2025-03-31/mica/table2">
+      xmlns:mica_table2="https://www.esma.europa.eu/taxonomy/2025-03-31/mica/table2"
+      xml:lang="en">
   <body>
-    <p><ix:nonNumeric name="mica_table2:DateOfNotificationForOtherTokenWhitePaper">2026-03-02</ix:nonNumeric></p>
+    <ix:header>
+      <ix:resources>
+        <xbrli:context id="c">
+          <xbrli:entity><xbrli:identifier scheme="http://standards.iso.org/iso/17442">{SYNTH_LEI}</xbrli:identifier></xbrli:entity>
+          <xbrli:period><xbrli:instant>2026-03-02</xbrli:instant></xbrli:period>
+        </xbrli:context>
+      </ix:resources>
+    </ix:header>
+    <p><ix:nonNumeric name="mica_table2:DateOfNotificationForOtherTokenWhitePaper" contextRef="c" escape="false">2026-03-02</ix:nonNumeric></p>
   </body>
 </html>
 """

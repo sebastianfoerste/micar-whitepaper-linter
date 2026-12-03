@@ -603,6 +603,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     ixbrl_issues = []
     ixbrl_validated = False
     script_packed = False
+    is_xhtml = False
     extraction_notes: tuple[str, ...] = ()
     unread_pages: tuple[int, ...] = ()
     placeholder_fields: dict[str, tuple[str, ...]] = {}
@@ -639,7 +640,6 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
             sections = load_from_markdown(path)
             document_text = path.read_text(encoding="utf-8")
         else:
-            from micar_linter.ixbrl import validate_ixbrl
             from micar_linter.numbered_fields import (
                 extract_numbered_fields,
                 field_answers,
@@ -649,6 +649,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
             )
             from micar_linter.xhtml_parser import document_texts, is_script_packed, load_from_xhtml
 
+            is_xhtml = True
             script_packed = is_script_packed(path)
             source = _unpack_viewer_page(path) if script_packed else path
             document_text, shown_text = document_texts(source)
@@ -681,9 +682,6 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
                 found = sections.keys() - {"not_approved_statement"}
                 viewer_notes = (VIEWER_PAGE_NOTE, VIEWER_EMPTY_NOTE) if not found else (VIEWER_PAGE_NOTE,)
                 extraction_notes = (*viewer_notes, *extraction_notes)
-            else:
-                ixbrl_issues = validate_ixbrl(path)
-                ixbrl_validated = True
     except SystemExit:
         raise
     except Exception as exc:
@@ -709,6 +707,15 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     else:
         wp_type = _inferred_type(suffix, sections, extracted, headings)
     extraction_notes = (*extraction_notes, *declared_type_notes(declared, whitepaper_type, inferred))
+
+    if is_xhtml and not script_packed:
+        try:
+            from micar_linter.ixbrl import validate_ixbrl
+
+            ixbrl_issues = validate_ixbrl(path, whitepaper_type=wp_type)
+            ixbrl_validated = True
+        except Exception as exc:
+            raise SystemExit(f"Error reading document {path}: {exc}") from exc
 
     # The sections of the other regimes are dropped. Art. 19 MiCAR prescribes no first-page statement, so
     # no ART rule reads one. COMMON.LEI_CHECK_DIGITS still reads the text of each dropped section, after
