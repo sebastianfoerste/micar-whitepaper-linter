@@ -12,7 +12,7 @@ This markdown table is a local review artifact. It does not approve filing, publ
 
 The linter recorded these notes while reading the draft. They can qualify any automated result, including a Pass, so read them before relying on the results.
 
-- Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 5 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.
+- Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 6 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.
 
 | Rule ID | Citation | Status | Blocker | Reviewer decision | Anchor verified |
 | --- | --- | --- | --- | --- | --- |

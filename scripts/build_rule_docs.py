@@ -821,7 +821,10 @@ TEMPLATE_VERIFICATION = {
     "RTS.SUSTAINABILITY_INDICATORS": (
         "Checked on 2026-11-27 against the English and German Official Journal text of Delegated Regulation (EU) "
         "2025/422 (OJ L, 2025/422, 31.3.2025) as the Publications Office Cellar served it: Art. 4(1), (2) and "
-        "(3) and Tables 1 to 4 of its Annex. No amendment or corrigendum was searched for."
+        "(3) and Tables 1 to 4 of its Annex. On 2026-12-03 Art. 4 was read again in English and German; the English "
+        "and German names and the formats of S.1 to S.36, and the field on sources and methodologies that each "
+        "indicator needs, were compared with the same text without a mismatch; and the Publications Office notice "
+        "served that day lists no amendment and no corrigendum."
     ),
     "ITS.CROSS_FIELD_CONSISTENCY": (
         "Read on 2026-12-03 in the English and German Official Journal text as the Publications Office Cellar "
