@@ -69,7 +69,10 @@ def _all_citations() -> set[str]:
             "Art. 2 und 3 i.V.m. Anhang VO (EU) 2025/421",
             "Art. 2 and 3 in conjunction with Annex to Regulation (EU) 2025/421",
         ),
-        # A numbered point of an article paragraph keeps its brackets (ITS.CROSS_FIELD_CONSISTENCY).
+        # A list of points and a point with a letter keep their earlier English form.
+        ("Art. 3 Abs. 1 Nr. 9, 15 und 16 MiCAR", "Art. 3(1), points 9, 15 and 16 MiCAR"),
+        ("Art. 3 Abs. 1 Nr. 10 Buchst. c MiCAR", "Art. 3(1), point 10(c) MiCAR"),
+        # A single numbered point of an article paragraph keeps its brackets (ITS.CROSS_FIELD_CONSISTENCY).
         (
             "Art. 3 Abs. 1 Nr. 34, Art. 8 Abs. 5, Art. 9 Abs. 1, Art. 12 Abs. 2, Art. 28, Art. 51 Abs. 11 und 13 MiCAR "
             "i.V.m. Anhang Tabellen 2 bis 4 VO (EU) 2024/2984",

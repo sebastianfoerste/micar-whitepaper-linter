@@ -159,6 +159,11 @@ def test_publication_vs_offer_start_dates():
         cross_field_issues({"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-04-15", "F.9": "2026-04-15"}, OTHER, False)
     )
     assert status == "review" and len(issues) == 1 and "Art. 9(1)" in issues[0]
+    # The English message says which language version the check follows, as the German message does.
+    assert issues[0].endswith(
+        "The check follows the English text; the German text reads differently for admission to trading "
+        "(see the rule page)."
+    )
     assert cross_field_issues(
         {"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-04-15", "F.9": "2026-04-16"}, OTHER, False
     )[0] == "pass"
@@ -207,16 +212,25 @@ def test_registration_date_and_subscription_window():
 
 def test_true_time_limited_flag_without_dates_is_left_to_the_point_rules():
     # ANNEX_I.E.P9 and ANNEX_II.C.P7 report an empty or N/A subscription date under a true flag; this rule
-    # compares the group without a second issue, also where the date fields are absent.
-    for answers, regime in (
-        ({"C.15": "true", "C.16": "N/A", "C.17": "N/A"}, ART),
-        ({"E.20": "true", "E.21": "N/A", "E.22": "N/A"}, OTHER),
-        ({"E.20": "true", "E.21": "2026-05-01", "E.22": "N/A"}, OTHER),
-        ({"E.20": "true"}, OTHER),
+    # compares the group without a second issue and names only the date fields that hold an answer.
+    for answers, regime, fields in (
+        ({"C.15": "true", "C.16": "N/A", "C.17": "N/A"}, ART, "C.15, C.16, C.17"),
+        ({"E.20": "true", "E.21": "N/A", "E.22": "N/A"}, OTHER, "E.20, E.21, E.22"),
+        ({"E.20": "true", "E.21": "2026-05-01", "E.22": "N/A"}, OTHER, "E.20, E.21, E.22"),
+        ({"E.20": "true", "E.21": "2026-05-01"}, OTHER, "E.20, E.21"),
+        ({"E.20": "true", "E.21": "TBD", "E.22": "N/A"}, OTHER, "E.20, E.22"),
     ):
         status, issues, note = _issues_and_note(cross_field_issues(answers, regime, False))
         assert status == "pass" and issues == (), answers
-        assert note.startswith("Compared field groups: time-limited offer and subscription period")
+        assert note == f"Compared field groups: time-limited offer and subscription period ({fields}).", answers
+
+    # A flag whose date fields are absent, empty or hold a placeholder compares nothing, so no pass rests on it.
+    for answers in ({"E.20": "true"}, {"E.20": "true", "E.21": "TBD"}, {"E.20": "false", "E.21": "", "E.22": ""}):
+        assert cross_field_issues(answers, OTHER, False)[0] == "missing", answers
+    status, issues, note = _issues_and_note(
+        cross_field_issues({"E.20": "true", "F.18": "DE", "F.19": "FR"}, OTHER, False)
+    )
+    assert status == "pass" and note == "Compared field groups: home and host Member States (F.18, F.19)."
 
 
 def test_true_time_limited_flag_with_na_date_is_reported_once(tmp_path: Path):
@@ -271,6 +285,57 @@ def test_subscription_goals_in_crypto_assets_are_their_own_unit():
     )
     assert status == "pass" and issues == ()
     assert note == "Compared field groups: subscription goals (E.4, E.5)."
+
+
+def test_subscription_goals_with_qualifiers_are_compared():
+    # The unit is read only next to the number, so a qualifier ("up to", "at least", "approximately", "bis zu",
+    # "mindestens", "ca.") or a parenthetical in words does not stop the comparison, as it did when every word
+    # of the answer counted as a unit.
+    for answers, regime, is_de, expected in (
+        ({"E.4": "10,000,000 EUR", "E.5": "up to 5,000,000 EUR"}, OTHER, False, "exceeds the maximum goal"),
+        ({"E.4": "at least 10,000,000 EUR", "E.3": "8,000,000 EUR"}, OTHER, False, "exceeds the target goal"),
+        ({"E.4": "1,000,000 EUR", "E.3": "approximately 500,000 EUR"}, OTHER, False, "exceeds the target goal"),
+        ({"E.4": "Minimum: 1,000,000 EUR", "E.3": "Target: 500,000 EUR"}, OTHER, False, "exceeds the target"),
+        ({"E.4": "1,000,000 EUR", "E.3": "500,000 EUR (five hundred thousand)"}, OTHER, False, "exceeds the"),
+        ({"E.4": "A minimum of 2,000,000 EUR", "E.3": "EUR 1,500,000"}, OTHER, False, "exceeds the target"),
+        ({"C.3": "at least 1000 ETH", "C.2": "up to 500 ETH"}, ART, False, "exceeds the target goal"),
+        ({"E.4": "mindestens 10.000.000 EUR", "E.5": "bis zu 5.000.000 EUR"}, OTHER, True, "übersteigt das Höchstziel"),
+        ({"E.4": "1.000.000 EUR", "E.3": "ca. 500.000 EUR"}, OTHER, True, "übersteigt das Ziel"),
+        ({"C.3": "mindestens 1000 ETH", "C.2": "etwa 500 ETH"}, ART, True, "übersteigt das Ziel"),
+    ):
+        status, issues, _ = _issues_and_note(cross_field_issues(answers, regime, is_de))
+        assert status == "review" and len(issues) == 1 and expected in issues[0], answers
+
+    # Qualifiers do not make different units comparable; a ticker before the number is a unit; a scaling word
+    # makes the goal unreadable.
+    for answers in (
+        {"E.4": "up to 1000 ETH", "E.3": "approximately 500 EUR"},
+        {"E.4": "mindestens 1000 ETH", "E.3": "bis zu 500 EUR"},
+        {"E.4": "USDC 2,000,000", "E.3": "1,500,000 EUR"},
+        {"E.4": "10 million EUR", "E.3": "500 million USDC"},
+    ):
+        assert cross_field_issues(answers, OTHER, False)[0] == "missing", answers
+
+
+def test_qualified_goals_report_through_the_linter(tmp_path: Path):
+    # A qualified goal above the maximum gets a review although another group is compared too.
+    finding, report, _ = _lint_numbered(
+        tmp_path,
+        {
+            "A.1": "Acme",
+            "C.1": "Operator",
+            "D.1": "Project",
+            "E.4": "10,000,000 EUR",
+            "E.5": "up to 5,000,000 EUR",
+            "F.18": "DE",
+            "F.19": "FR",
+        },
+        OTHER,
+    )
+    assert finding.status == "review"
+    assert any("exceeds the maximum goal" in issue for issue in finding.issues)
+    formats = next(f for f in report.findings if f.rule.rule_id == "ITS.FIELD_FORMATS")
+    assert formats.status == "pass"
 
 
 def test_utility_flags_b1_and_states():

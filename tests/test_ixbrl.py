@@ -504,6 +504,35 @@ def test_deeply_nested_fact_content_is_read_without_recursion(tmp_path: Path):
     assert _gate_status(path) == "review"
 
 
+def test_text_after_a_comment_inside_a_fact_belongs_to_the_fact(tmp_path: Path):
+    # A comment or processing instruction adds no text, but the text after it does, so "A<!-- c -->B" and
+    # "AB" are consistent duplicates, as the XHTML text reading (xhtml_parser._text_flow) also reads them.
+    fact = 'name="mica:NameOfOtherToken" contextRef="c" escape="false"'
+    path = _write(
+        tmp_path,
+        "comment.xhtml",
+        _esma_ixbrl(
+            body=(
+                f"<p><ix:nonNumeric {fact}>Token AB</ix:nonNumeric></p>"
+                f"<p><ix:nonNumeric {fact}>Token A<!-- c -->B</ix:nonNumeric></p>"
+                f"<p><ix:nonNumeric {fact}>Token A<?pi x?>B</ix:nonNumeric></p>"
+            )
+        ),
+    )
+    assert validate_ixbrl(path, WhitepaperType.OTHER) == [COMPLETENESS_NOTE]
+    different = _write(
+        tmp_path,
+        "comment-diff.xhtml",
+        _esma_ixbrl(
+            body=(
+                f"<p><ix:nonNumeric {fact}>Token AB</ix:nonNumeric></p>"
+                f"<p><ix:nonNumeric {fact}>Token A<!-- c -->C</ix:nonNumeric></p>"
+            )
+        ),
+    )
+    assert any("inconsistentDuplicateNonnumericFactInInlineXbrlDocument" in i for i in validate_ixbrl(different, WhitepaperType.OTHER))
+
+
 def test_unparsable_image_address_does_not_end_the_run(tmp_path: Path):
     body = (
         '<p><img src="http://[::1/logo.bmp" alt="x"/></p>'
@@ -550,6 +579,13 @@ def _crafted_bodies() -> dict[str, tuple[str, str]]:
         ),
         "nested facts": (
             f"<ix:nonNumeric {fact}>" * 1500 + "<span>x</span>" * 20_000 + "</ix:nonNumeric>" * 1500,
+            "",
+        ),
+        # Text at every level: each nested fact holds its own copy of the inner text, so the cost grows with the
+        # depth times the length of that text (300 levels around 100 KB copy about 30 MB). The bound keeps
+        # that product in check without claiming time in proportion to the file.
+        "nested facts with text at each level": (
+            f"<ix:nonNumeric {fact}>a" * 300 + "word " * 20_000 + "</ix:nonNumeric>" * 300,
             "",
         ),
         "shared continuation chain": (
@@ -642,14 +678,18 @@ def test_a_worded_regime_yields_to_the_entry_point_the_file_names(tmp_path: Path
     path = _table_4_file(tmp_path)
     issues = validate_ixbrl(path, None, worded_type=WhitepaperType.OTHER)
     assert issues[0] == (
-        "The schemaRef names the entry point of Table 4 (e-money tokens), while the wording of the draft reads as "
-        "Table 2 (other crypto-assets) and the content checks ran under that regime. The taxonomy checks here "
+        "The schemaRef names the entry point of Table 4 (e-money tokens), while the regime taken from the wording "
+        "of the draft (Table 2 when the wording names no asset-referenced or e-money token) is Table 2 (other "
+        "crypto-assets) and the content checks ran under that regime. The taxonomy checks here "
         "follow the entry point. Check which regime applies, and state it or declare it in the type field of "
         "the template."
     )
     assert not any("Expected schemaRef" in i or "outside Table" in i for i in issues)
     assert issues[-1] == COMPLETENESS_NOTE
     assert validate_ixbrl(path, None, worded_type=WhitepaperType.EMT) == [COMPLETENESS_NOTE]
+    # A regime that a marker of the wording names is reported in the same sentence.
+    art = validate_ixbrl(path, None, worded_type=WhitepaperType.ART)
+    assert "of the draft (Table 2 when the wording names no asset-referenced or e-money token) is Table 3 " in art[0]
 
 
 def test_a_stated_regime_still_drives_the_table_checks(tmp_path: Path):
@@ -673,7 +713,7 @@ def test_loader_passes_a_worded_regime_as_such(tmp_path: Path):
     whitepaper = load_whitepaper(path)
     assert whitepaper.type is WhitepaperType.OTHER
     issues = whitepaper.metadata["ixbrl_issues"]
-    assert any("wording of the draft reads as Table 2" in i for i in issues)
+    assert any("wording of the draft (Table 2 when" in i and "is Table 2 (other" in i for i in issues)
     assert not any("outside Table 2" in i for i in issues)
 
     stated = load_whitepaper(path, whitepaper_type=WhitepaperType.OTHER).metadata["ixbrl_issues"]

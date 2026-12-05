@@ -13,9 +13,11 @@ in English, https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy
 (SHA-256 f812adae55255c34875dc8a8ce8ead76ecfe6e0280d415f602971619de678f8b), read on 2026-12-03.
 ESMA's document page https://www.esma.europa.eu/document/mica-taxonomy-2025 linked it that day.
 
-Every walk over the document is iterative and visits each element a bounded number of times, so a
-deep or crafted file costs time in proportion to its size. A value the checks cannot compute is
-reported as an issue instead of ending the run.
+Every walk over the document is iterative and visits each element a bounded number of times, at any
+depth. The text of each fact is built once, but a fact nested in another holds its own copy of the inner
+text (_FactTexts), so facts nested around a long text cost time and memory in proportion to the nesting
+depth times the length of that text. A value the checks cannot compute is reported as an issue instead of
+ending the run.
 """
 
 from __future__ import annotations
@@ -221,11 +223,11 @@ class _FactTexts:
             if item.text:
                 parts.append(item.text)
             pending: list[etree._Element | str] = []
-            # A comment or processing instruction is skipped together with its tail.
+            # A comment or processing instruction contributes no text of its own, but the text after it (its
+            # tail) belongs to the fact, so "A<!-- c -->B" reads as "AB", as xhtml_parser._text_flow reads it.
             for child in item:
-                if not isinstance(child.tag, str):
-                    continue
-                pending.append(child)
+                if isinstance(child.tag, str):
+                    pending.append(child)
                 if child.tail:
                     pending.append(child.tail)
             stack.extend(reversed(pending))
@@ -381,8 +383,9 @@ def _check_schema_refs(
         and inferred_regime is not worded_type
     ):
         issues.append(
-            f"The schemaRef names the entry point of {_REGIME_LABELS[inferred_regime]}, while the wording of "
-            f"the draft reads as {_REGIME_LABELS[worded_type]} and the content checks ran under that regime. "
+            f"The schemaRef names the entry point of {_REGIME_LABELS[inferred_regime]}, while the regime "
+            "taken from the wording of the draft (Table 2 when the wording names no asset-referenced or "
+            f"e-money token) is {_REGIME_LABELS[worded_type]} and the content checks ran under that regime. "
             "The taxonomy checks here follow the entry point. Check which regime applies, and state it or "
             "declare it in the type field of the template."
         )

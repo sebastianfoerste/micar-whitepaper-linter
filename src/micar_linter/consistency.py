@@ -11,15 +11,23 @@ Cellar served it:
 - Regulation (EU) 2023/1114 (MiCAR, OJ L 150, 9.6.2023): Art. 3(1), point (34), Art. 8(5), Art. 9(1),
   Art. 12(2), Art. 28 and Art. 51(11) and (13). English text
   https://publications.europa.eu/resource/cellar/01d55833-0660-11ee-b12e-01aa75ed71a1.0006.03/DOC_1, German
-  text .0004.03/DOC_1 of the same work. The English consolidated text of 9 January 2024
-  (https://publications.europa.eu/resource/cellar/92d9c8a8-b47a-11ee-b164-01aa75ed71a1.0006.02/DOC_2) words
-  these provisions the same. The Publications Office notice served that day lists six corrigenda and one
-  amending act (Regulation (EU) 2023/2869); the corrigenda were not read for this module.
+  text .0004.03/DOC_1 of the same work. Each of these paragraphs reads the same, word for word, in the English
+  consolidated text of 9 January 2024
+  (https://publications.europa.eu/resource/cellar/92d9c8a8-b47a-11ee-b164-01aa75ed71a1.0006.02/DOC_2), as a
+  paragraph-level comparison of 2026-12-03 found. The Publications Office notice served that day lists six
+  corrigenda (32023R1114R(01) to R(06)) and one amending act (Regulation (EU) 2023/2869). The record of
+  2026-10-31 (docs/research/2026-10-31-oj-verification.md) names the two corrigenda that exist in English or
+  German and what they correct: R(03) of 2 May 2024 (English and German: Art. 45(4), Art. 81(15), point (a),
+  Art. 92(2) and Art. 111(1)) and R(04) of 30 October 2024 (German: Art. 20(3) and the term
+  "Krypto-Dienstleistung"). Neither names a provision cited here. The German Art. 9(1), 8(5), 12(2) and 51(11)
+  read on 2026-12-03 hold no form of that term; the German Art. 3(1), point (34), holds
+  "Kryptowerte-Dienstleistungen" and is not quoted here. The corrigenda themselves were not reread on
+  2026-12-03.
 - Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, 3.12.2024): the numbers and the English and German
-  names of the fields read here in Tables 2 to 4 of its Annex, and the subscription goals E.3 to E.5 of
-  Table 2 and C.2 to C.4 of Table 3, which take an amount "in an official currency or any other
-  crypto-assets" (E.4 and E.5 of Table 2) in the format "Amount in monetary value {DECIMAL-18/3}" or
-  "Numerical {INTEGER-n}". English text
+  names of the fields read here in Tables 2 to 4 of its Annex, and the fundraising targets E.3 and C.2 and the
+  subscription goals E.4, E.5, C.3 and C.4, whose descriptions take an amount "in an official currency or any
+  other crypto-assets" (C.2: "or in any other crypto-asset") in the format "Amount in monetary value
+  {DECIMAL-18/3}" or "Numerical {INTEGER-n}". English text
   http://publications.europa.eu/resource/cellar/6e4786f3-b117-11ef-acb1-01aa75ed71a1.0006.03/DOC_1, German
   text .0004.03/DOC_1 of the same work. The Publications Office notice served that day lists no amendment and
   no corrigendum.
@@ -118,8 +126,27 @@ _GROUPS = {
 _NUMBER_TOKEN = re.compile(
     r"(?<![\w.,])[+-]?\d(?:[\d.,]|[ \u00a0\u202f'](?=\d{3}(?!\d)))*(?<![.,])"
 )
-_UNIT_WORDS = re.compile(r"[^\W\d_]+")
 _CURRENCY_SYMBOLS = {"€": "EUR", "$": "USD", "£": "GBP", "¥": "JPY"}
+# The token directly before and directly after a goal's number, with only spaces between: a currency sign or
+# a word (a trailing full stop, as in "ca.", belongs to the word).
+_TOKEN_BEFORE = re.compile(r"(?:(?P<sign>[€$£¥])|(?P<word>[^\W\d_]+)\.?)\s*$")
+_TOKEN_AFTER = re.compile(r"^\s*(?:(?P<sign>[€$£¥])|(?P<word>[^\W\d_]+))")
+# Words that qualify a goal and name no unit, in English and German ("up to", "at least", "bis zu", "ca."),
+# casefolded; a phrase counts by its last word, the one next to the number.
+_QUALIFIERS = frozenset(
+    {
+        "up", "to", "at", "least", "most", "approximately", "approx", "about", "around", "circa", "ca",
+        "minimum", "maximum", "min", "max", "target", "bis", "zu", "mindestens", "höchstens", "maximal",
+        "minimal", "etwa", "rund", "ungefähr", "zirka",
+    }
+)
+# Words that scale the number ("10 million EUR"); a goal written with one is not read.
+_MAGNITUDES = frozenset(
+    {
+        "k", "m", "bn", "mn", "thousand", "million", "millions", "billion", "billions", "tsd", "tausend",
+        "mio", "millionen", "mrd", "milliarde", "milliarden",
+    }
+)
 _ITEM_SEPARATOR = re.compile(r"\s*(?:[,;/&\n]|\band\b|\bund\b|\bor\b|\boder\b)\s*", re.I)
 _ALL_STATES = re.compile(
     r"^(?:all\b.*\bmember\s+states?\b|all\s+(?:eu|eea)\b.*|alle\b.*\bmitgliedstaaten\b|(?:eu|ewr|eea)-?weit)",
@@ -195,22 +222,41 @@ def _parse_amount(
 ) -> tuple[Decimal, str | None] | None:
     """The amount of a subscription goal and its unit, or None when the field holds no single amount.
 
-    The template takes a goal in an official currency or in another crypto-asset. An ISO 4217 code in
-    capitals or a currency sign is a currency; any other word (a ticker such as ETH or USDC, "tokens", "Euro")
-    is a unit of its own. An answer with two or more different units gives no amount.
+    The template takes a goal in an official currency or in another crypto-asset. The unit is read only from
+    the token directly before or directly after the number. A currency sign is that currency. After the
+    number, an ISO 4217 code in capitals is a currency and any other word (a ticker such as ETH or USDC,
+    "tokens", "Euro") is a unit of its own; before the number, only a word in capitals counts (EUR, USDC), so
+    lead-in words such as "Goal of" are no unit. Qualifiers such as "up to", "at least", "approximately",
+    "bis zu", "mindestens" or "ca." name no unit, and words further away (a parenthetical such as "(five
+    hundred thousand)") are not read. An answer with two different units next to its number, a scaling word
+    such as "million", or more than one number gives no amount.
     """
     cleaned = _clean_answer(answers, number, regime)
     if not _is_answered(cleaned):
         return None
-    numbers = _NUMBER_TOKEN.findall(cleaned)
-    if len(numbers) != 1:
+    tokens = list(_NUMBER_TOKEN.finditer(cleaned))
+    if len(tokens) != 1:
         return None
-    value, _ = read_number(numbers[0])
+    token = tokens[0]
+    value, _ = read_number(token.group())
     if value is None:
         return None
-    rest = _NUMBER_TOKEN.sub(" ", cleaned)
-    units = {word if word in ISO_4217 else word.casefold() for word in _UNIT_WORDS.findall(rest)}
-    units.update(iso for sym, iso in _CURRENCY_SYMBOLS.items() if sym in rest)
+    units: set[str] = set()
+    before = _TOKEN_BEFORE.search(cleaned[: token.start()])
+    after = _TOKEN_AFTER.match(cleaned[token.end() :])
+    for found, is_before in ((before, True), (after, False)):
+        if found is None:
+            continue
+        if found["sign"]:
+            units.add(_CURRENCY_SYMBOLS[found["sign"]])
+            continue
+        word = found["word"]
+        folded = word.casefold()
+        if folded in _MAGNITUDES:
+            return None
+        if folded in _QUALIFIERS or (is_before and not word.isupper()):
+            continue
+        units.add(word if word in ISO_4217 else folded)
     if len(units) > 1:
         return None
     return value, next(iter(units), None)
@@ -381,7 +427,8 @@ def _check_timelines(
                 if is_de
                 else f"The publication date ({pub_lbl}) falls on or after the starting date of the offer to "
                 f"the public or admission to trading ({start_lbl}); Art. 9(1) MiCAR requires publication "
-                "before that starting date."
+                "before that starting date. The check follows the English text; the German text reads "
+                "differently for admission to trading (see the rule page)."
             )
         elif regime is WhitepaperType.EMT and pub_date >= start_date:
             issues.append(
@@ -447,9 +494,15 @@ def _check_subscription_and_goals(
             start_clean = _clean_answer(answers, start_f, regime)
             end_clean = _clean_answer(answers, end_f, regime)
             start_ans, end_ans = _is_answered(start_clean), _is_answered(end_clean)
-            start_na, end_na = is_not_applicable(start_clean), is_not_applicable(end_clean)
-            if start_ans or end_ans or start_na or end_na:
-                compared.add("time_limited", flag_f, start_f, end_f)
+            # A date field counts when it holds a date or is written as not applicable ("N/A"); an empty,
+            # absent or placeholder field is no answer, so a lone flag compares nothing.
+            given = [
+                field
+                for field, clean, answered in ((start_f, start_clean, start_ans), (end_f, end_clean, end_ans))
+                if answered or (clean and not is_placeholder(clean) and is_not_applicable(clean))
+            ]
+            if given:
+                compared.add("time_limited", flag_f, *given)
             # A true flag with a date empty or marked not applicable is left to the point rules
             # (ANNEX_I.E.P9, ANNEX_II.C.P7), which report the field; only a false flag with dates is new here.
             if time_limited is False and (start_ans or end_ans):

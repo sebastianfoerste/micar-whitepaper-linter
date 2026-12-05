@@ -227,8 +227,8 @@ OJ_CHECKED = {
         "Checked on 2026-10-31 against the Official Journal text of Implementing Regulation (EU) 2024/2984 in "
         "English and German, as the Publications Office served it that day. No amendment and no corrigendum is on "
         "record for it. Art. 2 has the wording the rule relies on (XHTML, Inline XBRL 1.1, the elements of the "
-        "taxonomy); the taxonomy namespace, concepts and table entry points the check expects come from ESMA's "
-        "taxonomy files, which Art. 3 lets ESMA publish, not from the Regulation. The reading is recorded in "
+        "taxonomy). Art. 3 lets ESMA publish the taxonomy files, and those files give the taxonomy namespace, "
+        "concepts and table entry points the check expects. The reading is recorded in "
         "docs/research/2026-10-31-oj-verification.md. Art. 2 and Art. 3 were read again on 2026-12-03 in English "
         "and German with the same result, and the Publications Office notice served that day lists no amendment "
         "and no corrigendum."
@@ -827,14 +827,21 @@ TEMPLATE_VERIFICATION = {
         "served that day lists no amendment and no corrigendum."
     ),
     "ITS.CROSS_FIELD_CONSISTENCY": (
-        "Read on 2026-12-03 in the English and German Official Journal text as the Publications Office Cellar "
-        "served it: Art. 3(1), point (34), Art. 8(5), Art. 9(1), Art. 12(2), Art. 28 and Art. 51(11) and (13) "
-        "MiCAR (OJ L 150, 9.6.2023), and the numbers and names of the fields this rule compares in Tables 2 to 4 "
-        "of the Annex to Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, 3.12.2024), with the "
-        "description and format of the subscription goals. The English consolidated text of MiCAR of 9 January "
-        "2024 words these provisions the same. The Publications Office notices served that day list no amendment "
-        "and no corrigendum for Implementing Regulation (EU) 2024/2984; for MiCAR they list six corrigenda and "
-        "one amending act, and the corrigenda were not read for this rule."
+        "Checked on 2026-11-27 against Art. 8(5), Art. 9(1), Art. 12(2), Art. 28 and Art. 51(11) and (13) MiCAR "
+        "(OJ L 150, 9.6.2023) and Annex Tables 2 to 4 of Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, "
+        "3.12.2024); that check also read Art. 6(2) of Delegated Regulation (EU) 2025/422 (OJ L, 2025/422, "
+        "31.3.2025) for a comparison of the LEI in S.2, which was removed on 2026-12-03. Read again on 2026-12-03 "
+        "in the English and German Official Journal text as the Publications Office Cellar served it: Art. 3(1), "
+        "point (34), Art. 8(5), Art. 9(1), Art. 12(2), Art. 28 and Art. 51(11) and (13) MiCAR, and the numbers "
+        "and names of the fields this rule compares in Tables 2 to 4 of the Annex to Implementing Regulation (EU) "
+        "2024/2984, with the description and format of the fundraising targets and subscription goals. Each of "
+        "these MiCAR paragraphs reads the same, word for word, in the English consolidated text of 9 January "
+        "2024. The Publications Office notices served that day list no amendment and no corrigendum for "
+        "Implementing Regulation (EU) 2024/2984. For MiCAR they list one amending act, Regulation (EU) "
+        "2023/2869, and six corrigenda; the record of 2026-10-31 (docs/research/2026-10-31-oj-verification.md) "
+        "names the two that exist in English or German, R(03) (Art. 45(4), Art. 81(15), point (a), Art. 92(2) "
+        "and Art. 111(1)) and the German R(04) (Art. 20(3) and the term \u201cKrypto-Dienstleistung\u201d), and "
+        "neither names a provision this rule cites. The corrigenda were not reread on 2026-12-03."
     ),
     "RTS.CLASSIFICATION_DATA": (
         "Checked against the OJ on 2026-11-04: Art. 1 to 4 and items 1 to 29 of the Annex against the English and "
@@ -1198,6 +1205,17 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                 "units are not compared, and the draft holds no other group to compare.",
             ),
             _numbered_example(
+                "Qualified goals out of order",
+                "review",
+                regime,
+                (
+                    ("E.4", "Minimum subscription goals", "at least 1000000 EUR"),
+                    ("E.5", "Maximum subscription goals", "up to 500000 EUR"),
+                ),
+                "The unit is read next to the number, so \u201cat least\u201d and \u201cup to\u201d leave both "
+                "goals in EUR, and the minimum exceeds the maximum.",
+            ),
+            _numbered_example(
                 "Consistent timelines and cross-field values",
                 "pass",
                 regime,
@@ -1475,7 +1493,8 @@ def _template_status_logic(rule: Rule) -> str:
         return (
             '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of the field '
             "groups below can be compared: a date group needs both dates written YYYY-MM-DD, the goals need two "
-            "goals in the same unit, and the flag groups need the flags and the fields named.</li>"
+            "goals in the same unit, the time-limited offer flag needs a subscription date that holds a date or "
+            "is written as not applicable, and the other flag groups need the flags and the fields named.</li>"
             "<li><strong>Review</strong>: the finding names each check that fails. (1) Lead time: counting "
             "weekdays (Monday to Friday) from the day after notification up to and including the publication "
             "day, fewer than 20 under Art. 8(5) MiCAR for Title II and Art. 51(11) for e-money tokens, or fewer "
@@ -1504,7 +1523,12 @@ def _template_status_logic(rule: Rule) -> str:
             '<span lang="de">\u201ein jedem Fall vor dem Startdatum des öffentlichen Angebots dieser Kryptowerte '
             "bzw. zum Startdatum der Zulassung\u201c</span>, with a different wording for admission to trading. "
             "The check follows the English text in both languages, so a publication on the starting date of "
-            "admission to trading goes to review; the German message quotes the German wording.</p>"
+            "admission to trading goes to review; the German message quotes the German wording, and the English "
+            "message says that the German text reads differently. The German quote is the Official Journal text "
+            "of 9 June 2023. The German corrigendum R(04) of 30 October 2024, which the record of 2026-10-31 lists "
+            'for Art. 20(3) and the term <span lang="de">\u201eKrypto-Dienstleistung\u201c</span>, was not reread '
+            "on 2026-12-03; the "
+            "quoted German wording holds no form of that term.</p>"
         )
     return (
         '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of fields S.1 to S.9 '
@@ -1638,14 +1662,28 @@ def _template_limitations(rule: Rule) -> list[str]:
             "form, such as 2 March 2026, is skipped here without an issue; "
             '<a href="ITS.NOTIFICATION_DATE_FORMAT.html">ITS.NOTIFICATION_DATE_FORMAT</a> and '
             '<a href="ITS.FIELD_FORMATS.html">ITS.FIELD_FORMATS</a> report its form.',
-            "Subscription goals are compared only when both carry the same unit or both carry none. An ISO 4217 "
-            "code in capitals or a currency sign counts as a currency, and any other word, such as a "
-            "crypto-asset's ticker, as a unit of its own. Goals in different units are not compared, and no "
-            "exchange rate is assumed.",
+            "Subscription goals are compared only when both carry the same unit or both carry none. The unit is "
+            "read only from the token directly before or after the number: a currency sign is that currency; "
+            "after the number an ISO 4217 code in capitals is a currency and any other word, such as a "
+            "crypto-asset's ticker or \u201ctokens\u201d, is a unit of its own; before the number only a code "
+            "in capitals counts, so \u201cEuro 500.000\u201d carries no unit. Qualifiers next to the number "
+            "(\u201cup to\u201d, \u201cat least\u201d, \u201capproximately\u201d, \u201cminimum\u201d, "
+            '<span lang="de">\u201ebis zu\u201c, \u201emindestens\u201c, \u201eca.\u201c</span> and a few '
+            "more) and words further away, such as a parenthetical, are not read. A goal with two different units "
+            "next to its number, a scaling word such as \u201cmillion\u201d, or more than one number is not "
+            "compared. Goals in different units are not compared, and no exchange rate is assumed.",
             "A time-limited offer flag that is true while a subscription date is empty or marked not applicable "
             'is left to the point rules <a href="ANNEX_I.E.P9.html">ANNEX_I.E.P9</a> and '
-            '<a href="ANNEX_II.C.P7.html">ANNEX_II.C.P7</a>, which report the field. An LEI in S.2 is left to '
-            '<a href="COMMON.LEI_CONSISTENCY.html">COMMON.LEI_CONSISTENCY</a>.',
+            '<a href="ANNEX_II.C.P7.html">ANNEX_II.C.P7</a>, which report the field. The flag counts as a '
+            "compared group only with a subscription date that holds a date or is written as not applicable, and "
+            "the note names only those date fields; a flag whose dates are absent, empty or placeholders compares "
+            'nothing. An LEI in S.2 is left to <a href="COMMON.LEI_CONSISTENCY.html">COMMON.LEI_CONSISTENCY</a>.',
+            "For e-money tokens, Art. 51(13) MiCAR reads: \u201cBefore offering the e-money token to the public in "
+            "the Union or seeking an admission to trading of the e-money token, the issuer of such e-money token "
+            "shall publish a crypto-asset white paper on its website.\u201d The template "
+            "has no field for the date on which admission to trading is sought, so the check compares the "
+            "publication date with the starting date only, and a pass does not show publication before the "
+            "application.",
             "The checks of registration dates, utility-token flags and B.1 against Part B compare answers for "
             "coherence and cite no provision.",
         ]
