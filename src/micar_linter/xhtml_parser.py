@@ -309,13 +309,49 @@ def _unshown(element: etree._Element) -> bool:
     return isinstance(element.tag, str) and element.tag.rsplit("}", 1)[-1].lower() in _UNSHOWN_TAGS
 
 
+# The namespace of Inline XBRL 1.1 (ixbrl.IX_NAMESPACE), the only one whose contexts validate_ixbrl reads.
+_IXBRL_NAMESPACE = "http://www.xbrl.org/2013/inlineXBRL"
+
+
+def _ixbrl_resources(element: etree._Element) -> bool:
+    """Whether the element is the ix:resources element of Inline XBRL 1.1, which holds the contexts and units
+    of the document.
+
+    The HTML parser keeps a prefixed name as written, in lower case, and keeps the namespace declarations as
+    attributes. So the prefix is looked up as XML looks it up, in the declarations on the element and its
+    ancestors, nearest first: any prefix bound to the Inline XBRL 1.1 namespace counts, and a prefix bound to
+    another namespace (Inline XBRL 1.0 among them) or to none does not."""
+    if not isinstance(element.tag, str):
+        return False
+    prefix, colon, local = element.tag.rsplit("}", 1)[-1].lower().rpartition(":")
+    if local != "resources":
+        return False
+    declaration = f"xmlns:{prefix}" if colon else "xmlns"
+    for node in (element, *element.iterancestors()):
+        namespace = node.get(declaration)
+        if namespace is not None:
+            return namespace == _IXBRL_NAMESPACE
+    return False
+
+
+def _left_out(element: etree._Element) -> bool:
+    """What document_text leaves out with all its content: the head, scripts, styles and templates, and the
+    ix:resources element of Inline XBRL 1.1."""
+    return _unshown(element) or _ixbrl_resources(element)
+
+
 def document_text(source: Path | bytes) -> str:
-    """Every text of an XHTML or HTML document that the HTML parser keeps, outside its head, scripts, styles
-    and templates, a line per block element and <br>, with each run of whitespace as one space.
+    """Every text of an XHTML or HTML document that the HTML parser keeps, outside its head, scripts, styles,
+    templates and Inline XBRL 1.1 ix:resources, a line per block element and <br>, with each run of whitespace
+    as one space.
 
     Unlike the section loader, this reads every element: table cells, definition lists, spans, sections
-    and hidden iXBRL facts included, and text that CSS hides. The parser drops CDATA sections and leaves an
-    entity that the document declares in its own DTD unexpanded, so neither is read. Text nodes join as
+    and hidden iXBRL facts included, and text that CSS hides. The contexts and units in ix:resources hold no
+    text of the white paper: COMMON.IXBRL_TAGGING checks their entity identifiers (Reporting Manual
+    Guidance 2.1.1) wherever it reads the contexts, and their period dates and unit measures, read as text,
+    ran together into codes that COMMON.LEI_CHECK_DIGITS took for malformed LEIs. A line break stands in their
+    place, so the text on either side of them never runs together. The parser drops CDATA sections and leaves
+    an entity that the document declares in its own DTD unexpanded, so neither is read. Text nodes join as
     text_fragments joins them: inside a word they run on, and a field number ("A.1") stays apart from the
     label after it.
     """
@@ -331,7 +367,11 @@ def document_texts(source: Path | bytes) -> tuple[str, str]:
     root = parse_html(source).getroot()
     if root is None:
         return "", ""
-    text = _flow_lines(_text_flow(root, _unshown))
+    # _text_flow yields each element it leaves out in place of its content; ix:resources becomes a line break.
+    text = _flow_lines(
+        None if isinstance(piece, etree._Element) and _ixbrl_resources(piece) else piece
+        for piece in _text_flow(root, _left_out)
+    )
     try:
         shown = _flow_lines(_shown_flow(root, False))
     except Exception:
@@ -514,9 +554,13 @@ def _shown_flow(
     elements stay. The style attribute is read as _declarations reads it; revert and revert-layer count as
     no value, initial as visible and, like unset and inherit, as a display other than none. Style sheets
     (<style>, linked CSS and their classes), every other property (opacity, colour, font size, position,
-    clipping, transforms) and scripts are not read."""
+    clipping, transforms) and scripts are not read. The ix:resources element of Inline XBRL 1.1 is left out
+    with all its content and stands as a line break, as in document_text."""
     tag = _local_name(element)
     if not tag or tag in _UNSHOWN_TAGS or tag in _UNRENDERED_CONTENT_TAGS:
+        return
+    if _ixbrl_resources(element):
+        yield None
         return
     if svg and tag in _SVG_UNRENDERED_TAGS:
         return
