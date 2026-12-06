@@ -17,7 +17,7 @@ For each Part of Annex I, II or III and for the common requirements, the linter 
 | --- | --- |
 | Table 2 (crypto-assets other than ART/EMT) | Run against public ESMA-register documents |
 | Table 3 / Table 4 (ART / EMT) | Follows the Official Journal text; **not yet run against a real ART or EMT white paper** |
-| Template field checks (`ITS.*`, `RTS.*`) | Follow the Official Journal text; **not yet run against a real notified white paper**; numbered-field drafts only, apart from the date of notification |
+| Template field checks (`ITS.*`, `RTS.*`) | Follow the Official Journal text; **run locally on ten notified Table 2 white papers from ESMA's interim register (November and December 2026), not yet on a real ART or EMT white paper**; numbered-field drafts only, apart from the date of notification |
 | iXBRL check | Well-formedness, Inline XBRL 1.1, closed ESMA MiCA Taxonomy 2025 vocabulary/entry points and offline Reporting Manual v1.0 checks; Formula 1.0 assertions not evaluated, so never reports Pass; not run for a saved iXBRL viewer page (Missing) |
 | Reserve-floor check | Extracts candidates; never returns `PASS` |
 | Table of contents | Not checked: the table of contents that Art. 6(8), Art. 19(7) and Art. 51(7) MiCAR require |

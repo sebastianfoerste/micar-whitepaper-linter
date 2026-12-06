@@ -64,7 +64,7 @@ Ranked by impact, evidence and effort as in the [adaptation plan](https://github
 | 12 | **Word drafts in the browser, then a Word add-in** | Workflow | Inferred; START and DataTracks sell collaborative drafting (Observed) | M, then L | Browser DOCX import is specified as H5 in the adaptation plan. A Word add-in would run the same Pyodide engine inside Word, without upload |
 | 13 | **UK QCDD rule set** | FCA PS26/9 | Observed (FCA page) | L | A second jurisdiction before 25 October 2027. Needs a reading of the FCA rule text and its own namespace |
 
-**Evidence before surface.** The template and point rules have not yet been run against a real notified white paper (`CHANGELOG.md`, 1.3.0). iXBRL white papers have been required since 23 December 2025, so ESMA's register now links real ones. A new study arm that runs the field-level rules on them, committing only hashes, metadata and aggregate counts as the Title II study does, would test the 179 field-only rules (`FIELD_ONLY_RULE_IDS` in `linter.py`) before more rules are added. It needs the owner's manifest decisions (AGENTS.md, section 6).
+**Evidence before surface.** The template and point rules have not yet been run against a real notified white paper (`CHANGELOG.md`, 1.3.0). iXBRL white papers have been required since 23 December 2025, so ESMA's register now links real ones. A new study arm that runs the field-level rules on them, committing only hashes, metadata and aggregate counts as the Title II study does, would test the 179 field-only rules (`FIELD_ONLY_RULE_IDS` in `linter.py`) before more rules are added. It needs the owner's manifest decisions (AGENTS.md, section 6). Section 7 records the local run of 25 November 2026 and its re-run of 5 December, with nothing committed but counts.
 
 ## 5. Not recommended
 
@@ -73,12 +73,19 @@ Ranked by impact, evidence and effort as in the [adaptation plan](https://github
 - **Drafting or pre-filling white papers.** Eunice, TokenEx.Legal and START occupy this segment, and generated disclosure text conflicts with the no-model checking path.
 - **Register or GLEIF lookups in the checking path.** They break the offline promise (ADR 0007). Register work fits `micar-register-observatory` better.
 
-## 6. Owner decisions of 2026-11-25
+## 6. Owner decisions
+
+On 2026-11-25:
 
 - **Validation first:** a local run of the field-only rules on about ten public iXBRL white papers from ESMA's register, with nothing committed and totals reported back.
 - **First feature:** marketing communications checks (rank 1), with an ADR for the second document kind.
 - **Strict mode:** an opt-in sign-off file outside the draft, bound to the file's hash, so `--strict` can pass on acknowledged never-pass gates (rank 9); outputs show "acknowledged", never "pass". It needs an ADR, because it revises the adaptation plan's rule that a waiver keeps the exit code.
 - **This note:** committed with a draft pull request.
+
+On 2026-11-28, after the validation run (section 7):
+
+- **Rendering fixes:** split the data-type word off the answers, accept a code followed by its description and drop running page headers, with synthetic tests, leaving the rule logic as it is. Built on 2026-12-05 (section 7).
+- **Part A and the offer-only fields of Part E in admission-only white papers drawn up by the operator of a trading platform:** "N/A" stays a review prompt until the owner has read the Annex points for this case. No rule changes.
 
 ## 7. Validation run on real iXBRL white papers (2026-11-25)
 
@@ -88,7 +95,24 @@ A local run, nothing committed: twelve Title II entries of ESMA's interim regist
 - **Template rules flag most often:** `ITS.FIELD_FORMATS` on 9 of 10 files, `ITS.CODE_LISTS` and `RTS.SUSTAINABILITY_INDICATORS` on 7, `ITS.PREDEFINED_TEXT` on 6, `ITS.NOTIFICATION_DATE_FORMAT` and `RTS.CLASSIFICATION_DATA` on 5. Most of these flags are false positives with four causes: a rendering that prints each field's data type before the answer ("date", "text", "textBlock", "enumeration", "boolean"; 3 files); labels or "code (description)" text where the template has a code, and display text such as "Yes" for a boolean, while iXBRL keeps the code or the value in the tag, which the checks do not read; a display date written DD.MM.YYYY (1 file); and text merged into an answer (running page headers, the next heading, and in 1 file a balance-sheet row read as field C.1). A few flags look like real defects: a wrong type code, a ticker in a DTI field and a missing functionally fungible group DTI.
 - **Point rules** give 0 or 1 prompts on four files and 10 to 19 on six. Most of those come from "N/A" answers in Part A of white papers drawn up by the operator of the trading platform, and in the offer-only fields of Part E (refunds, oversubscription, transfer schedule) of white papers that seek admission to trading only. Whether those points apply to such white papers is a legal reading to settle once and encode as a condition.
 - **Language.** One file in Czech: the label-based language check found no language field.
-- **Fix proposals** (not built, owner decision): split a leading data-type word off each answer where most fields carry one; accept a code followed by its description; drop running headers and footers repeated on many pages; read the Inline XBRL fact behind each field (its value, enumeration member or transformed date) for the format and code checks, falling back to the visible text (rank 11); settle the Part A and Part E reading for operator-drafted admission white papers.
+- **Fix proposals:** split a leading data-type word off each answer where most fields carry one; accept a code followed by its description; drop running headers and footers repeated on many pages; read the Inline XBRL fact behind each field (its value, enumeration member or transformed date) for the format and code checks, falling back to the visible text (rank 11); settle the Part A and Part E reading for operator-drafted admission white papers. The first three were built on 2026-12-05 (below); the Part A and Part E prompts stay (section 6).
+
+**Re-run after the fixes (2026-12-05).** The same ten files, linted in process with `--type other` at b20b366 (before) and with the fixes (after). Nothing was committed.
+
+| Field-level result | Before | After |
+|---|---|---|
+| Findings pass / review / missing (800 in all) | 663 / 102 / 35 | 642 / 123 / 35 |
+| `ITS.FIELD_FORMATS` issues (files) | 117 (9) | 29 (9) |
+| `ITS.CODE_LISTS` issues (files) | 25 (7) | 17 (5) |
+| `ITS.NOTIFICATION_DATE_FORMAT` issues (files) | 5 (5) | 2 (2) |
+| `ITS.CROSS_FIELD_CONSISTENCY` issues (files) | 5 (4) | 8 (5) |
+| `RTS.CLASSIFICATION_DATA` issues (files) | 10 (5) | 12 (6) |
+| `RTS.SUSTAINABILITY_INDICATORS` issues (files) | 69 (9) | 78 (9) |
+| Point-rule prompts on the three files in the show case layout | 0 | 24 |
+
+- **Why review findings rose.** In the three files in the layout of ESMA's Excel show case export, the type word had counted as the answer, so fields answered "N/A" or left empty passed. Each added issue was checked against the field's text: the field now reads as empty, "N/A" or a date that parses. Those files now show the Part A and Part E pattern of the other files.
+- **Still flagged without a defect behind it:** labels where the template has a code (E.1, E.13, E.32, F.4, F.5 in the 3 show case files, whose hidden facts hold the taxonomy's enumeration member); amounts that the export sets out in rows for currency, units and DTI, read as one answer (E.3, E.4, E.5, E.10; the same 3 files); and in one file each, display dates written DD.MM.YYYY with "Yes" for a flag, a comma as decimal separator, the next heading joined to field 01, a balance-sheet row read as field C.1, and Czech labels that the code-list check does not recognise. Reading the tagged fact (rank 11) would remove most of them.
+- **Candidate defects for a lawyer's reading:** a wrong type code, a ticker in the DTI field and a venue name before the MIC (one file each); no functionally fungible group DTI in F.14 where F.13 is filled (4 files); the home Member State among the host Member States (2 files, one of them found only after the fixes); 8 weekdays between notification and publication where Art. 8(5) MiCAR asks for at least 20 working days, and contradictory utility-token classifications in D.6 and G.6 (one file each, both found only after the fixes). A starting date of offer or admission before the publication date (4 files) needs a reading where the token was already admitted to trading. Answers with explanatory text where the template types a number or a date (E.10 or E.12 on 4 files, E.28 on 3) may be real deviations from the template's data type.
 
 ## Sources
 

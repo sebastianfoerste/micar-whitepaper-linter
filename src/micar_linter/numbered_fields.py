@@ -71,6 +71,47 @@ _LETTERED_NUMBER = re.compile(r"(?<![\w.])[A-Z]{1,2}\.\d{1,2}(?![\w.])")
 # nav and footer hold site chrome when a white paper is published as a web page.
 _SKIPPED_TAGS = {"head", "script", "style", "noscript", "ix:header", "nav", "footer"}
 
+# The data types that ESMA's Excel show case for iXBRL white papers prints in a column of their own between a
+# field's label and its answer, as notified white papers read on 2026-11-25 show them ("enumeration", "boolean
+# true" for a field that only takes true). A cell that holds nothing but one of them is no answer. The same
+# export ends a row answered "N/A" with a cell holding a lone full stop.
+_DATA_TYPE_CELLS = frozenset(
+    {
+        "text",
+        "textBlock",
+        "enumeration",
+        "enumerationSet",
+        "boolean",
+        "boolean true",
+        "boolean false",
+        "date",
+        "id",
+        "monetary",
+        "decimal",
+        "integer",
+    }
+)
+_ROW_END_MARK = "."
+# A layout prints that column when at least this many fields, and this share of the fields with content, carry
+# such a cell.
+_TYPE_COLUMN_MIN = 5
+_TYPE_COLUMN_SHARE = 0.5
+
+# Running headers and footers that a layout for print repeats on every page (the date, the title, the page
+# number), which the extractor would otherwise append to the field before each page break. A block counts as
+# one where its class names a header or footer and its text, numbers aside, is the text of at least three and
+# of most blocks of that class (field labels in such a class differ from field to field), or where it holds a
+# page number beside text that recurs and the page number changes from one repetition to the next; never
+# where it holds a tagged fact, a field number or a part title, or sits in a table, whose rows are the
+# template's fields and their sub-rows ("Member #1 | id | 1" in ESMA's show case export).
+_PAGE_NUMBER = re.compile(r"^(?:(?:page|seite)\s+)?\d{1,4}(?:\s*(?:/|of|von)\s*\d{1,4})?$", re.I)
+_RUNNING_CLASS = re.compile(r"header|footer", re.I)
+_REPEATS = 3
+_RUNNING_MAX_BLOCKS = 6
+_FACT_TAGS = {"nonnumeric", "nonfraction"}
+_TABLE_TAGS = {"table", "thead", "tbody", "tfoot", "tr", "td", "th"}
+_DIGITS = re.compile(r"\d+")
+
 # Part letter -> section keys, from Tables 2, 3 and 4 of the Annex to Implementing
 # Regulation (EU) 2024/2984 (OJ text read on 2026-10-09). Fields S.1 to S.36 are the
 # sustainability indicators of Delegated Regulation (EU) 2025/422.
@@ -248,11 +289,113 @@ def _part_opening(element: etree._Element) -> _PartOpening | None:
     return _PartOpening(match["letter"] or match["aa"])
 
 
+def _local_name(element: etree._Element) -> str:
+    """The tag without namespace or prefix, in lower case ("ix:nonNumeric" and "{...}nonNumeric" give
+    "nonnumeric")."""
+    return _tag(element).rsplit("}", 1)[-1].rsplit(":", 1)[-1]
+
+
+def _holds_fact(element: etree._Element) -> bool:
+    """True if the element is, holds or sits inside an Inline XBRL fact."""
+    return any(_local_name(node) in _FACT_TAGS for node in element.iter()) or any(
+        _local_name(node) in _FACT_TAGS for node in element.iterancestors()
+    )
+
+
+def _innermost_blocks(element: etree._Element) -> Iterator[etree._Element]:
+    """The text blocks under the element (itself included) that hold no other text block, in document
+    order."""
+    for node in element.iter():
+        if _tag(node) not in _TEXT_BLOCKS:
+            continue
+        if not any(_tag(inner) in _TEXT_BLOCKS for inner in node.iterdescendants()):
+            yield node
+
+
+def _structural_text(text: str) -> bool:
+    """Text that belongs to the template's structure: a field number or a part title or opening."""
+    return bool(_LETTERED_NUMBER.search(text) or _FIELD_ID.match(text) or _is_part_heading(text))
+
+
+def _in_table(element: etree._Element) -> bool:
+    return _tag(element) in _TABLE_TAGS or any(_tag(node) in _TABLE_TAGS for node in element.iterancestors())
+
+
+def _shape(text: str) -> str:
+    """The text with every number replaced, so that "2026-03-02 3" and "2026-03-02 4" read alike."""
+    return " ".join(_DIGITS.sub("#", text).split())
+
+
+def _running_blocks(root: etree._Element) -> set[etree._Element]:
+    """The running headers and footers of a layout for print (_PAGE_NUMBER, _RUNNING_CLASS)."""
+    running: set[etree._Element] = set()
+    elements = [node for node in root.iter() if isinstance(node.tag, str)]
+    # Blocks whose class names a header or footer and whose text, numbers aside, most blocks of that class
+    # share, as page-header and page-footer do on every page.
+    class_counts: Counter[str] = Counter()
+    for node in elements:
+        for token in set((node.get("class") or "").split()):
+            if _RUNNING_CLASS.search(token):
+                class_counts[token] += 1
+    candidates: list[tuple[etree._Element, set[str], str]] = []
+    for node in elements:
+        classes = (node.get("class") or "").split()
+        tokens = {t for t in classes if _RUNNING_CLASS.search(t) and class_counts[t] >= _REPEATS}
+        if not tokens or _holds_fact(node) or _in_table(node):
+            continue
+        text = element_text(node)
+        if text and not _structural_text(text):
+            candidates.append((node, tokens, _shape(text)))
+    shapes: dict[str, Counter[str]] = {}
+    for _, tokens, shape in candidates:
+        for token in tokens:
+            shapes.setdefault(token, Counter())[shape] += 1
+
+    def repeats(token: str, shape: str) -> bool:
+        count = shapes[token][shape]
+        return count >= _REPEATS and 2 * count >= shapes[token].total()
+
+    running.update(node for node, tokens, shape in candidates if any(repeats(t, shape) for t in tokens))
+    # Small containers that hold a page number beside text that recurs, where the page number changes from one
+    # repetition to the next.
+    blocks = list(_innermost_blocks(root))
+    texts = {block: element_text(block) for block in blocks}
+    counts = Counter(text for text in texts.values() if text)
+    checked: set[etree._Element] = set()
+    groups: dict[tuple[str, ...], list[tuple[etree._Element, tuple[str, ...]]]] = {}
+    for block in blocks:
+        container = block.getparent()
+        if container is None or container in checked or container in running:
+            continue
+        checked.add(container)
+        if _in_table(container):
+            continue
+        inner = list(islice(_innermost_blocks(container), _RUNNING_MAX_BLOCKS + 1))
+        if len(inner) > _RUNNING_MAX_BLOCKS or _holds_fact(container):
+            continue
+        shown = [text for text in (texts.get(node, "") for node in inner) if text]
+        numbers = tuple(text for text in shown if _PAGE_NUMBER.match(text))
+        repeated = tuple(text for text in shown if counts[text] >= _REPEATS and not _PAGE_NUMBER.match(text))
+        if (
+            numbers
+            and repeated
+            and len(numbers) + len(repeated) == len(shown)
+            and not any(_structural_text(text) for text in repeated)
+        ):
+            groups.setdefault(repeated, []).append((container, numbers))
+    for members in groups.values():
+        if len(members) >= _REPEATS and len({numbers for _, numbers in members}) > 1:
+            running.update(container for container, _ in members)
+    return running
+
+
 def _text_nodes(
-    element: etree._Element, table_rows: dict[etree._Element, NumberedField]
+    element: etree._Element,
+    table_rows: dict[etree._Element, NumberedField],
+    running: set[etree._Element] | frozenset[etree._Element] = frozenset(),
 ) -> Iterator[str | NumberedField | _PartOpening]:
     """Yield text fragments in document order, with each table field row as one item and each block that
-    opens a part as a _PartOpening.
+    opens a part as a _PartOpening, leaving out the running headers and footers in ``running``.
 
     Fragments break where text_fragments breaks them, so a word that a PDF conversion split with an
     empty spacer span comes out whole.
@@ -260,7 +403,7 @@ def _text_nodes(
     openings: dict[etree._Element, _PartOpening] = {}
 
     def stop(child: etree._Element) -> bool:
-        if child in table_rows or _tag(child) in _SKIPPED_TAGS:
+        if child in table_rows or _tag(child) in _SKIPPED_TAGS or child in running:
             return True
         if opening := _part_opening(child):
             openings[child] = opening
@@ -298,7 +441,7 @@ def extract_numbered_fields(source: Path | bytes) -> list[NumberedField]:
     labels: dict[str, str] = {}
     contents: dict[str, list[str]] = {}
     current: str | None = None
-    for node in _text_nodes(root, table_rows):
+    for node in _text_nodes(root, table_rows, _running_blocks(root)):
         if isinstance(node, _PartOpening):
             # The opening of another part ends the field before it, so an introduction between the title
             # and the part's first field does not answer that field. The title of the field's own part, a
@@ -326,10 +469,29 @@ def extract_numbered_fields(source: Path | bytes) -> list[NumberedField]:
         elif current and not _is_part_heading(node):
             contents[current].append(node)
 
+    if _prints_data_types(contents):
+        contents = {field_id: _without_type_cells(parts) for field_id, parts in contents.items()}
     return [
         NumberedField(field_id, labels.get(field_id, ""), " ".join(parts))
         for field_id, parts in contents.items()
     ]
+
+
+def _without_type_cells(parts: list[str]) -> list[str]:
+    """A field's text without its data type cells and row-end marks. Each value of a field that takes several
+    (enumerationSet, such as the host Member States) has a type cell of its own; its values stay apart as a
+    list."""
+    kept = [part for part in parts if part not in _DATA_TYPE_CELLS and part != _ROW_END_MARK]
+    if sum(part == "enumerationSet" for part in parts) > 1:
+        return ["; ".join(kept)] if kept else []
+    return kept
+
+
+def _prints_data_types(contents: dict[str, list[str]]) -> bool:
+    """Whether the layout prints each field's data type in a cell of its own (_DATA_TYPE_CELLS)."""
+    with_content = [parts for parts in contents.values() if any(part.strip() for part in parts)]
+    typed = sum(1 for parts in with_content if any(part in _DATA_TYPE_CELLS for part in parts))
+    return typed >= _TYPE_COLUMN_MIN and typed >= _TYPE_COLUMN_SHARE * len(with_content)
 
 
 # Before a label: spaces, a colon, a dash or a bullet. Between a label and its answer the same, but a dash
