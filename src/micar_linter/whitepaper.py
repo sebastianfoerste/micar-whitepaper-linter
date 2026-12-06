@@ -712,7 +712,12 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
         try:
             from micar_linter.ixbrl import validate_ixbrl
 
-            ixbrl_issues = validate_ixbrl(path, whitepaper_type=wp_type)
+            # A stated or declared regime drives the taxonomy table checks. A regime read from the wording
+            # alone yields to the entry point the file's schemaRef names, and the gate names a disagreement.
+            if whitepaper_type is None and declared.type is None:
+                ixbrl_issues = validate_ixbrl(path, None, worded_type=wp_type)
+            else:
+                ixbrl_issues = validate_ixbrl(path, whitepaper_type=wp_type)
             ixbrl_validated = True
         except Exception as exc:
             raise SystemExit(f"Error reading document {path}: {exc}") from exc

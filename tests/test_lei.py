@@ -2727,6 +2727,218 @@ def test_each_xhtml_reading_keeps_blocks_apart(markup: str):
     assert shown.endswith(f"{SHOWN}\n{HIDDEN}")
 
 
+# The contexts and units of an Inline XBRL 1.1 file (ix:resources) are left out of both readings of the file
+# (ADR 0007): their period dates and unit measures ran together into codes that COMMON.LEI_CHECK_DIGITS took
+# for malformed LEIs, a defect that release 1.4.0 ships, and COMMON.IXBRL_TAGGING checks the entity identifier
+# under Reporting Manual Guidance 2.1.1.
+_IX_DURATION = "<xbrli:startDate>2025-01-01</xbrli:startDate>\n<xbrli:endDate>2025-12-31</xbrli:endDate>"
+_IX_DURATION_ONE_LINE = "<xbrli:startDate>2025-01-01</xbrli:startDate><xbrli:endDate>2025-12-31</xbrli:endDate>"
+_IX_INSTANT = "<xbrli:instant>2026-03-02</xbrli:instant>"
+_IX_UNIT = '<xbrli:unit id="EUR"><xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>'
+_IX_IDENTIFIER_ISSUE = (
+    "ISO 17442 identifier fails LEI format or check digits in 1 context(s) (Reporting Manual Guidance 2.1.1: "
+    "invalidIdentifierFormat / invalidIdentifier)."
+)
+
+
+def _ixbrl_draft(
+    path: Path,
+    *,
+    period: str = _IX_DURATION,
+    unit: str = _IX_UNIT,
+    identifier: str = ISSUER_LEI,
+    issuer: str = ISSUER_TEXT,
+    hide_header: bool = False,
+    prefix: str = "ix",
+    namespace: str = "http://www.xbrl.org/2013/inlineXBRL",
+    hidden_facts: str = "",
+) -> Path:
+    """An Inline XBRL draft whose ix:header comes first, followed by a tagged notification date and the issuer
+    section. The header is shown, or sits in a block that display:none hides, as Inline XBRL files place it."""
+    opener, closer = ('<div style="display:none">', "</div>") if hide_header else ("", "")
+    hidden = f"<{prefix}:hidden>{hidden_facts}</{prefix}:hidden>" if hidden_facts else ""
+    path.write_text(
+        f"""<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:{prefix}="{namespace}"
+      xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase"
+      xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:iso4217="http://www.xbrl.org/2003/iso4217"
+      xmlns:mica="https://www.esma.europa.eu/taxonomy/2025-03-31/mica/" xml:lang="en">
+  <body>
+    {opener}<{prefix}:header>
+      {hidden}
+      <{prefix}:references>
+        <link:schemaRef xlink:type="simple" xlink:href="https://www.esma.europa.eu/taxonomy/mica/2025-03-31/mica_entry_table_2.xsd"/>
+      </{prefix}:references>
+      <{prefix}:resources>
+        <xbrli:context id="c">
+          <xbrli:entity><xbrli:identifier scheme="http://standards.iso.org/iso/17442">{identifier}</xbrli:identifier></xbrli:entity>
+          <xbrli:period>{period}</xbrli:period>
+        </xbrli:context>
+        {unit}
+      </{prefix}:resources>
+    </{prefix}:header>{closer}
+    <p><{prefix}:nonNumeric name="mica:DateOfNotificationForOtherTokenWhitePaper" contextRef="c" escape="false">2026-03-02</{prefix}:nonNumeric></p>
+    <h2>Information about the Issuer</h2>
+    <p>{issuer}</p>
+  </body>
+</html>
+""",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _ixbrl_findings(path: Path) -> dict:
+    report = lint_whitepaper(load_whitepaper(path, WhitepaperType.OTHER))
+    return {finding.rule.rule_id: finding for finding in report.findings}
+
+
+@pytest.mark.parametrize(
+    ("period", "unit", "hide_header"),
+    [
+        (_IX_DURATION, _IX_UNIT, False),
+        (_IX_DURATION, _IX_UNIT, True),
+        (_IX_DURATION_ONE_LINE, _IX_UNIT, True),
+        (_IX_DURATION, "", True),
+        (_IX_INSTANT, "", False),
+        (_IX_INSTANT, "", True),
+    ],
+    ids=[
+        "duration, header shown",
+        "duration, header in display:none",
+        "duration on one line, header in display:none",
+        "duration without a unit, header in display:none",
+        "instant before a date fact, header shown",
+        "instant before a date fact, header in display:none",
+    ],
+)
+def test_ixbrl_contexts_and_units_are_not_read_as_lei_codes(tmp_path: Path, period: str, unit: str, hide_header: bool):
+    # Read as text, a duration gave "2025-01-01 2025-12-31 iso4217" (or "2025-01-012025-12-31" on one line), and an
+    # instant at the end of the header ran into the date fact on the next line ("2026-03-02 2026-03-02"); each was
+    # named as a malformed LEI, whether a browser shows the header or not.
+    from micar_linter.xhtml_parser import document_texts
+
+    path = _ixbrl_draft(tmp_path / "tagged.xhtml", period=period, unit=unit, hide_header=hide_header)
+    text, shown = document_texts(path)
+    for reading in (text, shown):
+        assert "2025-01-01" not in reading
+        assert "iso4217" not in reading
+        assert "2026-03-02\n2026-03-02" not in reading
+    findings = _ixbrl_findings(path)
+    check_digits = findings["COMMON.LEI_CHECK_DIGITS"]
+    assert (check_digits.status, check_digits.issues) == ("pass", ())
+    assert findings["COMMON.LEI_CONSISTENCY"].status == "pass"
+    assert findings["COMMON.IXBRL_TAGGING"].status == "review"
+
+
+@pytest.mark.parametrize("identifier", [BROKEN_LEI, ISSUER_LEI[:-1]], ids=["invalid check digits", "19 characters"])
+@pytest.mark.parametrize("hide_header", [False, True], ids=["header shown", "header in display:none"])
+def test_a_bad_identifier_lei_is_reported_once_by_the_ixbrl_gate(tmp_path: Path, identifier: str, hide_header: bool):
+    # COMMON.IXBRL_TAGGING names the entity identifier of a context under Guidance 2.1.1; COMMON.LEI_CHECK_DIGITS
+    # no longer names it a second time.
+    findings = _ixbrl_findings(
+        _ixbrl_draft(tmp_path / "tagged.xhtml", identifier=identifier, hide_header=hide_header)
+    )
+    gate = findings["COMMON.IXBRL_TAGGING"]
+    assert gate.status == "review"
+    assert gate.issues.count(_IX_IDENTIFIER_ISSUE) == 1
+    check_digits = findings["COMMON.LEI_CHECK_DIGITS"]
+    assert (check_digits.status, check_digits.issues) == ("pass", ())
+
+
+@pytest.mark.parametrize(
+    ("issuer", "code", "status"),
+    [
+        (ISSUER_TEXT, None, "pass"),
+        (f"Synthetic Issuer AG, a fictional company. Its LEI is {BROKEN_LEI}.", BROKEN_LEI, "review"),
+        (f"Synthetic Issuer AG, a fictional company. Its LEI is {ISSUER_LEI[:-1]}.", ISSUER_LEI[:-1], "review"),
+    ],
+    ids=["valid", "invalid check digits", "19 characters"],
+)
+def test_an_lei_in_the_body_of_an_ixbrl_draft_is_still_read(tmp_path: Path, issuer: str, code: str | None, status: str):
+    findings = _ixbrl_findings(_ixbrl_draft(tmp_path / "tagged.xhtml", issuer=issuer, hide_header=True))
+    check_digits = findings["COMMON.LEI_CHECK_DIGITS"]
+    assert check_digits.status == status
+    if code is None:
+        assert check_digits.issues == ()
+    else:
+        assert any(f"'{code}' in section 'issuer'" in issue for issue in check_digits.issues)
+        assert not any("2025-01-01" in issue for issue in check_digits.issues)
+
+
+def test_a_hidden_ixbrl_fact_is_still_read(tmp_path: Path):
+    # ix:hidden holds facts of the white paper, so only ix:resources is left out of the header.
+    fact = f'<ix:nonNumeric name="mica:IssuerLegalName" contextRef="c" escape="false">LEI {BROKEN_LEI}</ix:nonNumeric>'
+    findings = _ixbrl_findings(_ixbrl_draft(tmp_path / "tagged.xhtml", hide_header=True, hidden_facts=fact))
+    check_digits = findings["COMMON.LEI_CHECK_DIGITS"]
+    assert check_digits.status == "review"
+    assert any(BROKEN_LEI in issue for issue in check_digits.issues)
+
+
+def test_resources_of_inline_xbrl_1_0_are_still_read(tmp_path: Path):
+    # The gate reads no context of a file that declares only Inline XBRL 1.0, so the identifier is read as before.
+    path = _ixbrl_draft(
+        tmp_path / "legacy.xhtml",
+        identifier=BROKEN_LEI,
+        hide_header=True,
+        namespace="http://www.xbrl.org/2008/inlineXBRL",
+    )
+    findings = _ixbrl_findings(path)
+    assert _IX_IDENTIFIER_ISSUE not in findings["COMMON.IXBRL_TAGGING"].issues
+    check_digits = findings["COMMON.LEI_CHECK_DIGITS"]
+    assert check_digits.status == "review"
+    assert any(BROKEN_LEI in issue for issue in check_digits.issues)
+
+
+def test_a_marketing_value_that_only_an_ixbrl_context_gives_is_not_found(tmp_path: Path):
+    # MARKETING.CONSISTENCY compares the communication with the same reading of the white paper, so a date that the
+    # white paper gives only as a context period no longer counts as found there and goes to Review (ADR 0007).
+    from micar_linter.linter import lint_marketing
+    from micar_linter.whitepaper import load_marketing_communication
+
+    paper = load_whitepaper(_ixbrl_draft(tmp_path / "paper.xhtml", hide_header=True), WhitepaperType.OTHER)
+    communication = tmp_path / "communication.md"
+    communication.write_text(
+        "# Synthetic token\n\nThe offer runs until 2025-12-31. Read the white paper before you buy.\n", encoding="utf-8"
+    )
+    report = lint_marketing(load_marketing_communication(communication, paper))
+    consistency = next(f for f in report.findings if f.rule.rule_id == "MARKETING.CONSISTENCY")
+    assert consistency.status == "review"
+    assert "date 2025-12-31" in consistency.issues[0]
+
+
+@pytest.mark.parametrize(
+    ("declarations", "element", "left_out"),
+    [
+        ('xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"', "ix:resources", True),
+        ('xmlns:inline="http://www.xbrl.org/2013/inlineXBRL"', "inline:resources", True),
+        ('xmlns:IX="http://www.xbrl.org/2013/inlineXBRL"', "IX:Resources", True),
+        ('xmlns:ix="http://www.xbrl.org/2008/inlineXBRL"', "ix:resources", False),
+        ("", "ix:resources", False),
+        ('xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"', "ix:references", False),
+    ],
+    ids=["ix prefix", "other prefix", "upper case", "Inline XBRL 1.0", "no declaration", "ix:references"],
+)
+def test_only_inline_xbrl_1_1_resources_are_left_out_and_stand_as_a_line_break(
+    declarations: str, element: str, left_out: bool
+):
+    # A line break stands in place of ix:resources in both readings, so the text on either side cannot run together
+    # into one code.
+    from micar_linter import ixbrl, xhtml_parser
+
+    assert xhtml_parser._IXBRL_NAMESPACE == ixbrl.IX_NAMESPACE
+    markup = (
+        f'<html xmlns="http://www.w3.org/1999/xhtml" {declarations}><body>'
+        f"<p>LEI {SHOWN[:12]}<{element}>2025-12-31</{element}>{SHOWN[12:]}</p><p hidden>Note</p></body></html>"
+    )
+    text, shown = xhtml_parser.document_texts(markup.encode())
+    expected = f"LEI {SHOWN[:12]}\n{SHOWN[12:]}" if left_out else f"LEI {SHOWN[:12]}2025-12-31{SHOWN[12:]}"
+    assert text == f"{expected}\nNote"
+    assert shown == expected
+    nested = f'<html xmlns="http://www.w3.org/1999/xhtml"><body><div {declarations}><p>A</p><{element}>B</{element}></div></body></html>'
+    assert ("B" not in xhtml_parser.document_text(nested.encode())) is left_out
+
+
 def test_a_code_only_the_shown_text_holds_is_named_as_such():
     # Hidden text completes a code and splits an invalid one in all the text; as a reader sees it, the first is
     # malformed and the second fails its check digits. Each is named once, with where it stands, and a code that all

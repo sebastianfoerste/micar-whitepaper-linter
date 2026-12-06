@@ -7,6 +7,17 @@ points from ESMA's MiCA White Papers Taxonomy 2025, and the offline machine-chec
 rules of ESMA's MiCA Reporting Manual v1.0 (ESMA65-55014868-14829, July 2025).
 Existence and value assertions of the taxonomy's formula linkbase are not evaluated
 here, so a file never passes on this check alone.
+
+Source of the Guidance numbers and violation codes cited below: the Reporting Manual v1.0
+in English, https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_reporting_manual_v1.0.pdf
+(SHA-256 f812adae55255c34875dc8a8ce8ead76ecfe6e0280d415f602971619de678f8b), read on 2026-12-03.
+ESMA's document page https://www.esma.europa.eu/document/mica-taxonomy-2025 linked it that day.
+
+Every walk over the document is iterative and visits each element a bounded number of times, at any
+depth. The text of each fact is built once, but a fact nested in another holds its own copy of the inner
+text (_FactTexts), so facts nested around a long text cost time and memory in proportion to the nesting
+depth times the length of that text. A value the checks cannot compute is reported as an issue instead of
+ending the run.
 """
 
 from __future__ import annotations
@@ -32,17 +43,34 @@ from micar_linter.mica_taxonomy import (
     TABLE_CONCEPTS,
     TECHNICAL_ALL_HREF,
     TEXT_BLOCK_TYPE,
+    TEXT_FACT_TYPES,
 )
 from micar_linter.whitepaper import WhitepaperType
 
 # Inline XBRL 1.1. The 1.0 namespace (2008) does not satisfy Art. 2(1).
 IX_NAMESPACE = "http://www.xbrl.org/2013/inlineXBRL"
 IX_LEGACY_NAMESPACE = "http://www.xbrl.org/2008/inlineXBRL"
-# targetNamespace of mica_cor.xsd in ESMA's "MiCA White Papers Taxonomy 2025".
+# targetNamespace of mica_cor.xsd in ESMA's "MiCA White Papers Taxonomy 2025",
+# the only taxonomy version published when this was checked on 2026-10-09. In the package
+# published on 5 August 2025 (mica_taxonomy_2025.zip, read on 2026-10-31) mica_cor.xsd declares
+# every fact concept (719 xbrli:item elements); the entry-point schemas of Tables 2 to 4
+# (targetNamespaces .../mica/table2, table3, table4) and mica_all.xsd (.../mica/all) declare no
+# element and import the core, so a fact named in an entry-point namespace is no taxonomy fact.
+# Read again on 2026-12-03 in the package whose address and SHA-256 mica_taxonomy.py records: the
+# counts and namespaces are the same, the three entry points import mica_cor.xsd, and mica_all.xsd
+# imports the three entry points.
 ESMA_MICA_NAMESPACE = "https://www.esma.europa.eu/taxonomy/2025-03-31/mica/"
+# The taxonomy versions this module knows. On 2026-11-10 the ESMA MiCA page and the document page of the
+# 2025 taxonomy still linked mica_taxonomy_2025.zip only, so 2025-03-31 was the newest version.
 KNOWN_MICA_NAMESPACES = (ESMA_MICA_NAMESPACE,)
-# Section 3.5.1 of ESMA's taxonomy documentation (ESMA65-55014868-14829, July 2025): taxonomy releases
-# carry a date component in the namespace URI.
+# Section 3.5.1 of ESMA's taxonomy documentation (ESMA65-955014868-14829, July 2025): "Taxonomy releases
+# will be distinguished using a date component on the root folder and in the taxonomy namespace". A fact in
+# a namespace of that shape with another date is tagged with a release this module has not read; it is
+# named as such instead of as an untagged file, and the gate still does not pass. The documentation v1.0
+# was read again on 2026-12-03 in English at
+# https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025_documentation_v1.0.pdf
+# (SHA-256 8a6d9636f248c1402833d84d78ca66751c06ae89c74146c74c8a916201e5ec9f). The Reporting Manual
+# carries the number ESMA65-55014868-14829, and the documentation carries ESMA65-955014868-14829.
 _DATED_MICA_NAMESPACE = re.compile(r"https://www\.esma\.europa\.eu/taxonomy/(\d{4}-\d{2}-\d{2})/mica/?")
 
 XBRLI_NAMESPACE = "http://www.xbrl.org/2003/instance"
@@ -60,7 +88,6 @@ _LEI_SHAPE = re.compile(r"^[A-Z0-9]{18}[0-9]{2}$")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TIME_PART = re.compile(r"[T ]\d{2}:\d{2}")
 _TZ_PART = re.compile(r"(?:Z|[+-]\d{2}:\d{2})$")
-_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 _IX_HIDDEN_PROP = re.compile(r"(?:^|[;{\s])-ix-hidden\s*:\s*([^;\s}\"']+)", re.IGNORECASE)
 _DISPLAY_NONE_PROP = re.compile(
     r"(?:^|;)\s*display\s*:\s*none(?:\s*!important)?\s*(?:;|$)", re.IGNORECASE
@@ -73,6 +100,17 @@ _EXECUTABLE_TAGS = frozenset({"script", "applet", "object", "embed"})
 _SUPPORTED_IMAGE_MIMES = frozenset({"image/png", "image/gif", "image/jpeg", "image/svg+xml"})
 _SUPPORTED_IMAGE_SUFFIXES = frozenset({".png", ".gif", ".jpg", ".jpeg", ".svg"})
 _SVG_TAG = re.compile(r"<(?:[a-z0-9_+-]+:)?svg\b", re.IGNORECASE)
+
+_FACT_TAGS = frozenset({f"{{{IX_NAMESPACE}}}nonNumeric", f"{{{IX_NAMESPACE}}}nonFraction"})
+_HIDDEN_TAG = f"{{{IX_NAMESPACE}}}hidden"
+_NON_FRACTION_TAG = f"{{{IX_NAMESPACE}}}nonFraction"
+_EXCLUDE_TAG = f"{{{IX_NAMESPACE}}}exclude"
+_CONTINUATION_TAG = f"{{{IX_NAMESPACE}}}continuation"
+_XML_LANG = f"{{{XML_NAMESPACE}}}lang"
+# The largest absolute @scale or @decimals value the duplicate comparison computes with. A fact with a
+# larger one is named in an issue and left out of the comparison, so no exponent can overflow the decimal
+# arithmetic and end the run.
+_EXPONENT_LIMIT = 1000
 
 _ALLOWED_SCENARIO_CHILDREN = frozenset({f"{{{XBRLDI_NAMESPACE}}}typedMember"})
 _EXPLICIT_MEMBER_TAG = f"{{{XBRLDI_NAMESPACE}}}explicitMember"
@@ -108,64 +146,121 @@ def _qname_parts(element: etree._Element) -> tuple[str, str]:
     return element.nsmap.get(None, ""), qname
 
 
-def _element_lang(element: etree._Element) -> str:
-    """Inherited or direct non-empty `xml:lang`, or empty string when unset."""
-    attr = f"{{{XML_NAMESPACE}}}lang"
-    current: etree._Element | None = element
-    while current is not None:
-        if attr in current.attrib:
-            return (current.get(attr) or "").strip()
-        current = current.getparent()
-    return ""
+def _walk(tree: etree._ElementTree) -> list[tuple[etree._Element, bool, bool, str]]:
+    """Every element in document order, each with three values carried down from its ancestors.
+
+    The values are whether the element is ix:hidden or inside it, whether it or an ancestor is styled
+    display:none, and its own or inherited xml:lang ("" when none is set). The walk is iterative and
+    reads each element's attributes once, so its cost grows with the number of elements, at any depth.
+    """
+    nodes: list[tuple[etree._Element, bool, bool, str]] = []
+    stack: list[tuple[etree._Element, bool, bool, str]] = [(tree.getroot(), False, False, "")]
+    while stack:
+        element, hidden, styled_none, lang = stack.pop()
+        hidden = hidden or element.tag == _HIDDEN_TAG
+        if not styled_none:
+            style = element.get("style")
+            styled_none = bool(style) and bool(_DISPLAY_NONE_PROP.search(_strip_css_comments(style)))
+        if _XML_LANG in element.attrib:
+            lang = (element.get(_XML_LANG) or "").strip()
+        nodes.append((element, hidden, styled_none, lang))
+        children = element.iterchildren(etree.Element, reversed=True)
+        stack.extend([(child, hidden, styled_none, lang) for child in children])
+    return nodes
 
 
-def _fact_text_parts(
-    element: etree._Element,
-    continuations: dict[str, etree._Element],
-    visited: set[str],
-) -> list[str]:
-    """Raw concatenated text of a fact and its `ix:continuation` chain, skipping `ix:exclude`."""
-    exclude_tag = f"{{{IX_NAMESPACE}}}exclude"
-    parts: list[str] = []
+class _FactTexts:
+    """The raw text of each fact, without its ix:exclude content, each element read once.
 
-    def _collect(node: etree._Element) -> None:
-        if node.tag == exclude_tag:
-            return
-        if node.text:
-            parts.append(node.text)
-        for child in node:
-            if not isinstance(child.tag, str):
+    Facts are read in reverse document order, so a fact nested in another is read first and the outer
+    fact takes its text instead of reading its subtree again. Each ix:continuation is read for the first
+    fact whose chain reaches it. A later fact whose chain reaches the same continuation is marked, and its
+    caller leaves it out of the duplicate comparison, so a crafted file cannot multiply the work.
+    """
+
+    def __init__(self, facts: list[etree._Element], continuations: dict[str, etree._Element]) -> None:
+        self._continuations = continuations
+        self._own: dict[etree._Element, str] = {}
+        self._claimed: set[str] = set()
+        for fact in reversed(facts):
+            self._own[fact] = self._read(fact)
+
+    def own(self, fact: etree._Element) -> str:
+        """The text inside the fact element itself."""
+        return self._own[fact]
+
+    def with_continuations(self, fact: etree._Element) -> tuple[str, bool]:
+        """The text of the fact followed by the text of its ix:continuation chain, and whether the chain
+        reaches a continuation that an earlier fact's chain already took (the text then stops there).
+
+        Only a continuation that exists is claimed, so two facts whose continuedAt names the same missing
+        id stay in the duplicate comparison with their own text."""
+        parts = [self._own[fact]]
+        taken: set[str] = set()
+        cont_id = (fact.get("continuedAt") or "").strip()
+        while cont_id and cont_id not in taken:
+            cont = self._continuations.get(cont_id)
+            if cont is None:
+                break
+            if cont_id in self._claimed:
+                return "".join(parts), True
+            taken.add(cont_id)
+            parts.append(self._read(cont))
+            cont_id = (cont.get("continuedAt") or "").strip()
+        self._claimed |= taken
+        return "".join(parts), False
+
+    def _read(self, root: etree._Element) -> str:
+        parts: list[str] = []
+        stack: list[etree._Element | str] = [root]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, str):
+                parts.append(item)
                 continue
-            _collect(child)
-            if child.tail:
-                parts.append(child.tail)
+            if item.tag == _EXCLUDE_TAG:
+                continue
+            if item is not root and item in self._own:
+                parts.append(self._own[item])
+                continue
+            if item.text:
+                parts.append(item.text)
+            pending: list[etree._Element | str] = []
+            # A comment or processing instruction contributes no text of its own, but the text after it (its
+            # tail) belongs to the fact, so "A<!-- c -->B" reads as "AB", as xhtml_parser._text_flow reads it.
+            for child in item:
+                if isinstance(child.tag, str):
+                    pending.append(child)
+                if child.tail:
+                    pending.append(child.tail)
+            stack.extend(reversed(pending))
+        return "".join(parts)
 
-    _collect(element)
-    cont_id = (element.get("continuedAt") or "").strip()
-    while cont_id and cont_id not in visited:
-        visited.add(cont_id)
-        cont = continuations.get(cont_id)
-        if cont is None:
-            break
-        _collect(cont)
-        cont_id = (cont.get("continuedAt") or "").strip()
-    return parts
+
+class _OutOfRange(ArithmeticError):
+    """A @scale or @decimals value beyond _EXPONENT_LIMIT in absolute value."""
 
 
-def _parse_numeric_value(element: etree._Element) -> Decimal | None:
-    """Numeric value of an `ix:nonFraction` taking `@format`, `@sign` and `@scale` into account."""
+def _parse_numeric_value(element: etree._Element, text: str) -> Decimal | None:
+    """Numeric value of an `ix:nonFraction` taking `@format`, `@sign` and `@scale` into account.
+
+    None when the text or `@scale` is no number. Raises ArithmeticError (`_OutOfRange` among them) when
+    `@scale` is beyond the limit or the value cannot be computed.
+    """
     fmt = (element.get("format") or "").strip().lower()
     fmt_local = fmt.rsplit(":", 1)[-1]
     if "zerodash" in fmt_local:
         value = Decimal(0)
     else:
-        raw = re.sub(r"[\s\u00a0\u202f]", "", "".join(_fact_text_parts(element, {}, set())))
+        raw = re.sub(r"[\s\u00a0\u202f]", "", text)
         if not raw:
             return None
         cleaned = raw.replace(".", "").replace(",", ".") if "comma" in fmt_local else raw.replace(",", "")
         try:
             value = Decimal(cleaned)
         except InvalidOperation:
+            return None
+        if not value.is_finite():
             return None
     if (element.get("sign") or "").strip() == "-":
         value = -value
@@ -175,12 +270,17 @@ def _parse_numeric_value(element: etree._Element) -> Decimal | None:
             scale = int(scale_raw)
         except ValueError:
             return None
+        if abs(scale) > _EXPONENT_LIMIT:
+            raise _OutOfRange(scale_raw)
         value *= Decimal(10) ** scale
     return value
 
 
 def _decimals_interval_half(decimals_raw: str) -> Decimal | None:
-    """Half the rounding interval implied by `@decimals`, or 0 for INF, or None when invalid."""
+    """Half the rounding interval implied by `@decimals`, 0 for INF, or None when invalid.
+
+    Raises `_OutOfRange` when the value is beyond the limit.
+    """
     cleaned = decimals_raw.strip()
     if cleaned.upper() == "INF":
         return Decimal(0)
@@ -188,37 +288,40 @@ def _decimals_interval_half(decimals_raw: str) -> Decimal | None:
         dec = int(cleaned)
     except ValueError:
         return None
+    if abs(dec) > _EXPONENT_LIMIT:
+        raise _OutOfRange(cleaned)
     return Decimal("0.5") * (Decimal(10) ** (-dec))
 
 
 def _strip_css_comments(text: str) -> str:
-    return _CSS_COMMENT.sub("", text)
+    """The text without CSS comments, in one pass.
+
+    A comment runs from "/*" to the next "*/". An unclosed "/*" and the text after it stay in place, so a
+    property written after it still counts.
+    """
+    parts: list[str] = []
+    pos = 0
+    while True:
+        start = text.find("/*", pos)
+        if start < 0:
+            parts.append(text[pos:])
+            break
+        end = text.find("*/", start + 2)
+        if end < 0:
+            parts.append(text[pos:])
+            break
+        parts.append(text[pos:start])
+        pos = end + 2
+    return "".join(parts)
 
 
-def _hidden_fact_refs(tree: etree._ElementTree) -> set[str]:
-    """Fact IDs linked into the human-readable layer via `-ix-hidden` in `@style` or `<style>`."""
+def _ix_hidden_refs(css: str) -> set[str]:
+    """Fact IDs that a `-ix-hidden` property in this CSS text links into the human-readable layer."""
     refs: set[str] = set()
-    hidden_elements = set(tree.xpath("//ix:hidden", namespaces={"ix": IX_NAMESPACE}))
-    style_tag_local = "style"
-    for el in tree.iter():
-        if not isinstance(el.tag, str):
-            continue
-        # Elements inside ix:hidden cannot link a fact into the visible report.
-        if any(anc in hidden_elements for anc in (el, *el.iterancestors())):
-            continue
-        style_attr = el.get("style")
-        if style_attr:
-            cleaned = _strip_css_comments(style_attr)
-            for match in _IX_HIDDEN_PROP.finditer(cleaned):
-                ref = match.group(1).strip("'\"")
-                if ref:
-                    refs.add(ref)
-        if _local_name(el.tag).lower() == style_tag_local and el.text:
-            cleaned = _strip_css_comments(el.text)
-            for match in _IX_HIDDEN_PROP.finditer(cleaned):
-                ref = match.group(1).strip("'\"")
-                if ref:
-                    refs.add(ref)
+    for match in _IX_HIDDEN_PROP.finditer(_strip_css_comments(css)):
+        ref = match.group(1).strip("'\"")
+        if ref:
+            refs.add(ref)
     return refs
 
 
@@ -227,8 +330,13 @@ def _check_schema_refs(
     whitepaper_type: WhitepaperType | None,
     taxonomy_facts: int,
     unknown_versions: set[str],
+    worded_type: WhitepaperType | None = None,
 ) -> tuple[list[str], WhitepaperType | None]:
-    """Validate `ix:header/ix:references/link:schemaRef` and infer the declared table regime."""
+    """Validate `ix:header/ix:references/link:schemaRef` and infer the table regime the file names.
+
+    `whitepaper_type` is a stated or declared regime, and `worded_type` one read only from the wording of
+    the draft (see `validate_ixbrl`).
+    """
     if unknown_versions and taxonomy_facts == 0:
         return [], None
 
@@ -260,13 +368,30 @@ def _check_schema_refs(
     matched_regimes = {ENTRY_POINT_BY_HREF[h] for h in hrefs if h in ENTRY_POINT_BY_HREF}
     inferred_regime = next(iter(matched_regimes)) if len(matched_regimes) == 1 else None
 
-    if whitepaper_type is not None and hrefs:
-        expected = ENTRY_POINT_HREFS[whitepaper_type]
+    # A regime read from the wording yields to the one entry point the file names.
+    expected_regime = whitepaper_type
+    if expected_regime is None and inferred_regime is None:
+        expected_regime = worded_type
+    if expected_regime is not None and hrefs:
+        expected = ENTRY_POINT_HREFS[expected_regime]
         if expected not in hrefs:
             issues.append(
-                f"Expected schemaRef '{expected}' for {_REGIME_LABELS[whitepaper_type]}, "
+                f"Expected schemaRef '{expected}' for {_REGIME_LABELS[expected_regime]}, "
                 f"found {', '.join(hrefs)}."
             )
+    if (
+        whitepaper_type is None
+        and worded_type is not None
+        and inferred_regime is not None
+        and inferred_regime is not worded_type
+    ):
+        issues.append(
+            f"The schemaRef names the entry point of {_REGIME_LABELS[inferred_regime]}, while the regime "
+            "taken from the wording of the draft (Table 2 when the wording names no asset-referenced or "
+            f"e-money token) is {_REGIME_LABELS[worded_type]} and the content checks ran under that regime. "
+            "The taxonomy checks here follow the entry point. Check which regime applies, and state it or "
+            "declare it in the type field of the template."
+        )
 
     return issues, inferred_regime
 
@@ -275,7 +400,7 @@ def _check_contexts(
     tree: etree._ElementTree,
     all_facts: list[etree._Element],
 ) -> list[str]:
-    """Check Reporting Manual Sections 2.1.1-2.1.4 on `xbrli:context` elements and `@contextRef`."""
+    """Check Reporting Manual Guidance 1.3.1 and 2.1.1 to 2.1.4 on `xbrli:context` and `@contextRef`."""
     ns = {"xbrli": XBRLI_NAMESPACE}
     contexts = tree.xpath("//xbrli:context", namespaces=ns)
     context_ids = {c.get("id") for c in contexts if c.get("id")}
@@ -393,19 +518,24 @@ def _check_contexts(
             "Context uses xbrli:segment container; MiCA contexts must place typed dimensions in "
             "xbrli:scenario only (Reporting Manual Guidance 2.1.3: segmentUsed)."
         )
-    if explicit_dim_used or non_dim_scenario:
+    if explicit_dim_used:
         issues.append(
-            "Context xbrli:scenario contains non-dimensional content or explicit dimensions not "
-            "defined in the ESMA MiCA taxonomy (Reporting Manual Guidance 2.1.3: "
-            "scenarioContainsNonDimensionalContent)."
+            "Context xbrli:scenario uses an explicit dimension (xbrldi:explicitMember); the ESMA MiCA "
+            "taxonomy applies no explicit dimensions (Reporting Manual Guidance 1.3.1)."
+        )
+    if non_dim_scenario:
+        issues.append(
+            "Context xbrli:scenario contains content that the XBRL Dimensions specification does not define "
+            "(Reporting Manual Guidance 2.1.3: scenarioContainsNonDimensionalContent)."
         )
     return issues
 
 
 def _check_facts(
-    tree: etree._ElementTree,
     mica_facts: list[tuple[etree._Element, str]],
     active_regime: WhitepaperType | None,
+    langs: dict[etree._Element, str],
+    texts: _FactTexts,
 ) -> list[str]:
     """Check concept membership, element types, decimals, @escape, xml:lang and duplicates."""
     issues: list[str] = []
@@ -417,22 +547,18 @@ def _check_facts(
     missing_decimals = 0
     bad_escape: set[str] = set()
     missing_lang = 0
-
-    continuations = {
-        el.get("id"): el
-        for el in tree.xpath("//ix:continuation[@id]", namespaces={"ix": IX_NAMESPACE})
-        if el.get("id")
-    }
-    numeric_tag = f"{{{IX_NAMESPACE}}}nonFraction"
+    uncomputable: set[str] = set()
+    shared_chain: set[str] = set()
 
     # Collect across all known MiCA facts for duplicate detection.
-    numeric_groups: dict[tuple[str, str, str], list[tuple[Decimal, str]]] = defaultdict(list)
+    numeric_groups: dict[tuple[str, str, str], list[tuple[Decimal, Decimal | None]]] = defaultdict(list)
     nonnumeric_groups: dict[tuple[str, str, str], set[str]] = defaultdict(set)
 
     for fact, local in mica_facts:
-        is_numeric = fact.tag == numeric_tag
+        is_numeric = fact.tag == _NON_FRACTION_TAG
         nil = _is_nil(fact)
         ctx_ref = (fact.get("contextRef") or "").strip()
+        concept_type = CONCEPT_TYPES.get(local)
 
         if fact.get("precision") is not None:
             precision_count += 1
@@ -441,10 +567,9 @@ def _check_facts(
 
         if local in ABSTRACT_CONCEPTS:
             abstract_concepts.add(local)
-        elif local not in CONCEPT_TYPES:
+        elif concept_type is None:
             unknown_concepts.add(local)
         else:
-            concept_type = CONCEPT_TYPES[local]
             if active_regime is not None and local not in TABLE_CONCEPTS[active_regime]:
                 wrong_table_concepts.add(local)
 
@@ -462,18 +587,29 @@ def _check_facts(
                     bad_escape.add(local)
 
         if not is_numeric and not nil:
-            lang = _element_lang(fact)
-            if not lang:
+            lang = langs.get(fact, "")
+            # Guidance 2.4.2 asks xml:lang of text facts only, and only a text fact has a language
+            # (TEXT_FACT_TYPES). A concept outside the taxonomy keeps its language in the duplicate key.
+            is_text_fact = concept_type in TEXT_FACT_TYPES
+            if is_text_fact and not lang:
                 missing_lang += 1
-            normalized = " ".join("".join(_fact_text_parts(fact, continuations, set())).split())
-            nonnumeric_groups[(local, ctx_ref, lang.lower())].add(normalized)
+            key_lang = lang.lower() if is_text_fact or concept_type is None else ""
+            text, shared = texts.with_continuations(fact)
+            if shared:
+                shared_chain.add(local)
+            else:
+                nonnumeric_groups[(local, ctx_ref, key_lang)].add(" ".join(text.split()))
         elif is_numeric and not nil:
             unit_ref = (fact.get("unitRef") or "").strip()
-            val = _parse_numeric_value(fact)
+            decimals_raw = (fact.get("decimals") or "").strip()
+            try:
+                val = _parse_numeric_value(fact, texts.own(fact))
+                half = _decimals_interval_half(decimals_raw) if decimals_raw else Decimal(0)
+            except ArithmeticError:
+                uncomputable.add(local)
+                continue
             if val is not None:
-                numeric_groups[(local, ctx_ref, unit_ref)].append(
-                    (val, (fact.get("decimals") or "").strip())
-                )
+                numeric_groups[(local, ctx_ref, unit_ref)].append((val, half))
 
     if abstract_concepts:
         issues.append(
@@ -513,30 +649,32 @@ def _check_facts(
     if bad_escape:
         issues.append(
             "Improper @escape attribute on ix:nonNumeric fact(s) (must be 'true' for "
-            "textBlockItemType and 'false' otherwise, Guidance 2.2.6 / 2.3.1: "
+            "textBlockItemType and 'false' otherwise, Reporting Manual Guidance 2.2.6: "
             "improperApplicationOfEscapeAttribute): "
             + ", ".join(sorted(bad_escape)[:10])
             + ("." if len(bad_escape) <= 10 else " (and more).")
         )
     if missing_lang:
         issues.append(
-            f"{missing_lang} non-nil ix:nonNumeric taxonomy fact(s) lack an inherited or element "
-            "xml:lang attribute (Reporting Manual Guidance 2.4.2: undefinedLanguageForTextFact)."
+            f"{missing_lang} non-nil text fact(s) (string, text block or LEI concepts) lack an inherited or "
+            "element xml:lang attribute (Reporting Manual Guidance 2.4.2: undefinedLanguageForTextFact)."
         )
 
     inconsistent_numeric: set[str] = set()
     for (local, _ctx, _unit), entries in numeric_groups.items():
         if len(entries) < 2:
             continue
-        base_val, base_dec = entries[0]
-        base_half = _decimals_interval_half(base_dec) if base_dec else Decimal(0)
-        for other_val, other_dec in entries[1:]:
-            other_half = _decimals_interval_half(other_dec) if other_dec else Decimal(0)
-            if base_half is not None and other_half is not None:
-                if abs(base_val - other_val) > (base_half + other_half):
-                    inconsistent_numeric.add(local)
-                    break
-            elif base_val != other_val:
+        base_val, base_half = entries[0]
+        for other_val, other_half in entries[1:]:
+            try:
+                if base_half is not None and other_half is not None:
+                    differs = abs(base_val - other_val) > (base_half + other_half)
+                else:
+                    differs = base_val != other_val
+            except ArithmeticError:
+                uncomputable.add(local)
+                break
+            if differs:
                 inconsistent_numeric.add(local)
                 break
     if inconsistent_numeric:
@@ -546,6 +684,21 @@ def _check_facts(
             "inconsistentDuplicateNumericFactInInlineXbrlDocument): "
             + ", ".join(sorted(inconsistent_numeric)[:10])
             + ("." if len(inconsistent_numeric) <= 10 else " (and more).")
+        )
+    if uncomputable:
+        issues.append(
+            "Numeric fact(s) left out of the duplicate comparison, because their @scale or @decimals is "
+            f"beyond {_EXPONENT_LIMIT} in absolute value or their value is too large to compute: "
+            + ", ".join(sorted(uncomputable)[:10])
+            + ("." if len(uncomputable) <= 10 else " (and more).")
+        )
+
+    if shared_chain:
+        issues.append(
+            "Non-numeric fact(s) left out of the duplicate comparison, because their continuedAt chain "
+            "reaches an ix:continuation that an earlier fact's chain already continues: "
+            + ", ".join(sorted(shared_chain)[:10])
+            + ("." if len(shared_chain) <= 10 else " (and more).")
         )
 
     inconsistent_nonnumeric = {
@@ -573,7 +726,13 @@ def _check_img_element(img: etree._Element) -> tuple[bool, bool, bool, bool, boo
     if not src:
         return False, False, False, False, False
     if not src.lower().startswith("data:"):
-        suffix = Path(urlparse(src).path).suffix.lower()
+        try:
+            url_path = urlparse(src).path
+        except ValueError:
+            # urlparse rejects some addresses, such as an unclosed IPv6 host. The part before "?" or "#"
+            # stands in for the path.
+            url_path = re.split(r"[?#]", src, maxsplit=1)[0]
+        suffix = Path(url_path).suffix.lower()
         return False, False, bool(suffix and suffix not in _SUPPORTED_IMAGE_SUFFIXES), False, False
 
     if "," not in src:
@@ -613,40 +772,11 @@ def _check_img_element(img: etree._Element) -> tuple[bool, bool, bool, bool, boo
     return False, bad_svg, False, False, has_exec
 
 
-def _check_restrictions(tree: etree._ElementTree) -> list[str]:
-    """Check Reporting Manual Sections 2.3.1, 2.3.2, 2.4.1, 2.4.3 and 2.4.4."""
+def _check_restrictions(nodes: list[tuple[etree._Element, bool, bool, str]]) -> list[str]:
+    """Check Reporting Manual Guidance 2.3.1, 2.3.2, 2.4.1, 2.4.3 and 2.4.4 in one pass over `_walk`."""
     issues: list[str] = []
-    hidden_refs = _hidden_fact_refs(tree)
-
-    hidden_elements = set(tree.xpath("//ix:hidden", namespaces={"ix": IX_NAMESPACE}))
-    hidden_facts = tree.xpath(
-        "//ix:hidden//ix:nonNumeric | //ix:hidden//ix:nonFraction",
-        namespaces={"ix": IX_NAMESPACE},
-    )
-    hidden_text_blocks = 0
-    unlinked_hidden = 0
-    for fact in hidden_facts:
-        if _is_nil(fact):
-            continue
-        ns_uri, local = _qname_parts(fact)
-        if ns_uri in KNOWN_MICA_NAMESPACES and CONCEPT_TYPES.get(local) == TEXT_BLOCK_TYPE:
-            hidden_text_blocks += 1
-        fact_id = (fact.get("id") or "").strip()
-        if not fact_id or fact_id not in hidden_refs:
-            unlinked_hidden += 1
-
-    if hidden_text_blocks:
-        issues.append(
-            f"{hidden_text_blocks} non-nil textBlockItemType fact(s) appear inside <ix:hidden> "
-            "(Reporting Manual Guidance 2.3.1: transformableElementIncludedInHiddenSection)."
-        )
-    if unlinked_hidden:
-        issues.append(
-            f"{unlinked_hidden} non-nil fact(s) inside <ix:hidden> are not linked to visible text "
-            "via CSS '-ix-hidden' (Reporting Manual Guidance 2.3.1: "
-            "factInHiddenSectionNotInReport)."
-        )
-
+    hidden_refs: set[str] = set()
+    hidden_facts: list[etree._Element] = []
     xml_base_attr = f"{{{XML_NAMESPACE}}}base"
     base_used = False
     exec_code = False
@@ -658,10 +788,21 @@ def _check_restrictions(tree: etree._ElementTree) -> list[str]:
     unsupported_img = False
     hidden_by_css = 0
 
-    for el in tree.iter():
-        if not isinstance(el.tag, str):
-            continue
+    for el, in_hidden, styled_none, _lang in nodes:
         local = _local_name(el.tag).lower()
+
+        # Elements inside ix:hidden cannot link a fact into the visible report.
+        if not in_hidden:
+            style_attr = el.get("style")
+            if style_attr:
+                hidden_refs |= _ix_hidden_refs(style_attr)
+            if local == "style" and el.text:
+                hidden_refs |= _ix_hidden_refs(el.text)
+        if el.tag in _FACT_TAGS:
+            if in_hidden:
+                hidden_facts.append(el)
+            elif styled_none:
+                hidden_by_css += 1
 
         if local == "base" or xml_base_attr in el.attrib or "xml:base" in el.attrib:
             base_used = True
@@ -690,19 +831,34 @@ def _check_restrictions(tree: etree._ElementTree) -> list[str]:
         if el.tag.startswith(f"{{{IX_NAMESPACE}}}") and el.get("target") is not None:
             target_used = True
 
-    for fact in tree.xpath("//ix:nonNumeric | //ix:nonFraction", namespaces={"ix": IX_NAMESPACE}):
-        if any(anc in hidden_elements for anc in fact.iterancestors()):
+    hidden_text_blocks = 0
+    unlinked_hidden = 0
+    for fact in hidden_facts:
+        if _is_nil(fact):
             continue
-        for node in (fact, *fact.iterancestors()):
-            style = node.get("style")
-            if style and _DISPLAY_NONE_PROP.search(_strip_css_comments(style)):
-                hidden_by_css += 1
-                break
+        ns_uri, local = _qname_parts(fact)
+        if ns_uri in KNOWN_MICA_NAMESPACES and CONCEPT_TYPES.get(local) == TEXT_BLOCK_TYPE:
+            hidden_text_blocks += 1
+        fact_id = (fact.get("id") or "").strip()
+        if not fact_id or fact_id not in hidden_refs:
+            unlinked_hidden += 1
+
+    if hidden_text_blocks:
+        issues.append(
+            f"{hidden_text_blocks} non-nil textBlockItemType fact(s) appear inside <ix:hidden> "
+            "(Reporting Manual Guidance 2.3.1: transformableElementIncludedInHiddenSection)."
+        )
+    if unlinked_hidden:
+        issues.append(
+            f"{unlinked_hidden} non-nil fact(s) inside <ix:hidden> are not linked to visible text "
+            "via CSS '-ix-hidden' (Reporting Manual Guidance 2.3.1: "
+            "factInHiddenSectionNotInReport)."
+        )
 
     if base_used:
         issues.append(
             "Document uses <base> or xml:base, which is prohibited "
-            "(Reporting Manual Guidance 2.3.2 / 2.4.1: htmlOrXmlBaseUsed)."
+            "(Reporting Manual Guidance 2.3.2: htmlOrXmlBaseUsed)."
         )
     if exec_code:
         issues.append(
@@ -748,11 +904,22 @@ def _check_restrictions(tree: etree._ElementTree) -> list[str]:
     return issues
 
 
-def validate_ixbrl(path: Path, whitepaper_type: WhitepaperType | None = None) -> list[str]:
+def validate_ixbrl(
+    path: Path,
+    whitepaper_type: WhitepaperType | None = None,
+    *,
+    worded_type: WhitepaperType | None = None,
+) -> list[str]:
     """Check Inline XBRL, taxonomy vocabulary and Reporting Manual preconditions.
 
     Never returns an empty list: when all offline checks pass, returns `[COMPLETENESS_NOTE]`
     because ESMA taxonomy formula assertions (existence and value assertions) are not evaluated.
+
+    `whitepaper_type` is a regime that was stated or that the draft declares in its type field (ADR 0011);
+    the table checks run under it. A caller whose regime came from the wording of the draft alone passes
+    None and that regime as `worded_type`: the table checks then follow the one table entry point the
+    schemaRef names, and an issue names any disagreement with the wording. Where the schemaRef names no
+    single entry point, they run under `worded_type`.
     """
     try:
         tree = etree.parse(str(path), etree.XMLParser(recover=False, huge_tree=True))
@@ -761,9 +928,10 @@ def validate_ixbrl(path: Path, whitepaper_type: WhitepaperType | None = None) ->
     except Exception as exc:
         return [f"Failed to parse XHTML file: {exc}"]
 
-    declared = {
-        uri for element in tree.iter() if isinstance(element.tag, str) for uri in element.nsmap.values()
-    }
+    # Most files declare the namespaces on the root element; the others are read element by element.
+    declared = set(tree.getroot().nsmap.values())
+    if IX_NAMESPACE not in declared:
+        declared = {uri for element in tree.iter(etree.Element) for uri in element.nsmap.values()}
     if IX_NAMESPACE not in declared:
         if IX_LEGACY_NAMESPACE in declared:
             return [
@@ -772,7 +940,14 @@ def validate_ixbrl(path: Path, whitepaper_type: WhitepaperType | None = None) ->
             ]
         return [f"Missing Inline XBRL (iXBRL) namespace declaration. Expected xmlns:ix='{IX_NAMESPACE}'."]
 
-    all_facts = tree.xpath("//ix:nonNumeric | //ix:nonFraction", namespaces={"ix": IX_NAMESPACE})
+    nodes = _walk(tree)
+    all_facts = [el for el, _hidden, _none, _lang in nodes if el.tag in _FACT_TAGS]
+    langs = {el: lang for el, _hidden, _none, lang in nodes if el.tag in _FACT_TAGS}
+    continuations = {
+        el.get("id"): el
+        for el, _hidden, _none, _lang in nodes
+        if el.tag == _CONTINUATION_TAG and el.get("id")
+    }
     mica_facts: list[tuple[etree._Element, str]] = []
     unknown_versions: set[str] = set()
     other_namespaces: set[str] = set()
@@ -800,13 +975,13 @@ def validate_ixbrl(path: Path, whitepaper_type: WhitepaperType | None = None) ->
         issues.append("Facts use other namespaces: " + ", ".join(sorted(other_namespaces)) + ".")
 
     schema_issues, schema_regime = _check_schema_refs(
-        tree, whitepaper_type, len(mica_facts), unknown_versions
+        tree, whitepaper_type, len(mica_facts), unknown_versions, worded_type
     )
     issues.extend(schema_issues)
     issues.extend(_check_contexts(tree, all_facts))
-    active_regime = whitepaper_type if whitepaper_type is not None else schema_regime
-    issues.extend(_check_facts(tree, mica_facts, active_regime))
-    issues.extend(_check_restrictions(tree))
+    active_regime = whitepaper_type or schema_regime or worded_type
+    issues.extend(_check_facts(mica_facts, active_regime, langs, _FactTexts(all_facts, continuations)))
+    issues.extend(_check_restrictions(nodes))
 
     issues.append(COMPLETENESS_NOTE)
     return issues

@@ -5,6 +5,18 @@ Extracted offline from ESMA's official taxonomy package mica_taxonomy_2025.zip
 (504 concrete xbrli:item concepts, 215 abstract concepts) and the presentation,
 definition and formula linkbases of Tables 2, 3 and 4.
 
+Provenance of the comparison on 2026-12-03:
+- Package: https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025.zip, downloaded on
+  2026-12-03, SHA-256 19921398b16cb2521f808965e5d058be8f68591c8f9d77d24eb9df2c14aae033. ESMA's document page
+  https://www.esma.europa.eu/document/mica-taxonomy-2025 linked it that day.
+- CONCEPT_TYPES and ABSTRACT_CONCEPTS equal the concrete and abstract xbrli:item elements of mica_cor.xsd
+  in that package, by name and type. TABLE_CONCEPTS equals, for each table, the concrete concepts that
+  its presentation, definition and formula linkbases name (226, 204 and 136).
+- TEXT_FACT_TYPES rests on the base types in the XBRL schemas that mica_cor.xsd imports, read on
+  2026-12-03: https://www.xbrl.org/dtr/type/2022-03-31/types.xsd,
+  http://www.xbrl.org/2020/extensible-enumerations-2.0.xsd and
+  https://www.xbrl.org/taxonomy/int/lei/2020-07-02/lei.xsd.
+
 Every module that the playground's JSON path imports may import this one: it
 uses the Python standard library only.
 """
@@ -15,6 +27,16 @@ from micar_linter.whitepaper import WhitepaperType
 
 TAXONOMY_VERSION = "2025-03-31"
 TEXT_BLOCK_TYPE = "dtr-types:textBlockItemType"
+# The concept types whose facts are text facts in the sense that Guidance 2.4.2 of the Reporting Manual
+# takes from the Open Information Model (OIM CR 2020-05-06): a type derived from xs:string, other than
+# xs:language, xs:Name, dtr-type:domainItemType, dtr-type:noLangTokenItemType and
+# dtr-type:noLangStringItemType or types derived from them. textBlockItemType derives from
+# xbrli:stringItemType through xmlNodesItemType and escapedItemType, and lei:leiItemType restricts
+# xbrli:stringItemType. The enum2 types restrict dtr:noLangTokenItemType, and the boolean, date and
+# numeric types do not derive from xs:string, so their facts carry no language.
+TEXT_FACT_TYPES: frozenset[str] = frozenset(
+    {"xbrli:stringItemType", TEXT_BLOCK_TYPE, "lei:leiItemType"}
+)
 NUMERIC_TYPES: frozenset[str] = frozenset(
     {
         "xbrli:decimalItemType",
@@ -1383,4 +1405,5 @@ __all__ = [
     "TAXONOMY_VERSION",
     "TECHNICAL_ALL_HREF",
     "TEXT_BLOCK_TYPE",
+    "TEXT_FACT_TYPES",
 ]

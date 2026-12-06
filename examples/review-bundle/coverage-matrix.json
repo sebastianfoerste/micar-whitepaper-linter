@@ -1,6 +1,6 @@
 {
   "schema": "micar-whitepaper-linter.coverage-matrix.v1",
-  "generated_at": "2026-11-10T18:43:42.853691+00:00",
+  "generated_at": "2026-12-05T11:16:24.707892+00:00",
   "title": "Synthetic EuroStable ART White Paper",
   "whitepaper_type": "art",
   "summary": {
@@ -375,7 +375,7 @@
     "ANNEX_II.G.CUSTODY"
   ],
   "warnings": [
-    "Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 5 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them."
+    "Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 6 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them."
   ],
   "not_run": [
     "ANNEX_II.A.P1",
@@ -447,8 +447,9 @@
     "ITS.FIELD_FORMATS",
     "ITS.CODE_LISTS",
     "RTS.SUSTAINABILITY_INDICATORS",
+    "ITS.CROSS_FIELD_CONSISTENCY",
     "RTS.CLASSIFICATION_DATA"
   ],
   "review_notice": "Coverage matrix is a deterministic disclosure checklist. It is not legal advice, a signature, a notification, or filing approval.",
-  "digest": "5c6e7107bd08f844e8d3a869fd1c9d446912d9b46bdc9e2a449741f59418b487"
+  "digest": "48263ab4d4f4a59c1d8dd5514b05f296fb9e5a39a7febf1c445ffa57403c0937"
 }
