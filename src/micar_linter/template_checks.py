@@ -425,7 +425,14 @@ _NUMBER_REASONS = {
 }
 
 _DURATION = re.compile(r"^\d{1,3}(?:\s*(?:calendar\s+)?days?|\s*(?:kalender)?tag(?:e|en)?)?$", re.I)
-_FLAG = re.compile(r"^(?:true|false|richtig|falsch)(?:\s*[-\u2013\u2014:(].*)?$", re.I | re.S)
+# A flag may be followed by its reason: "False - not operated", "false (no)", "False. DLT is not operated".
+# A second flag in place of the reason ("true, false") answers both ways and does not count.
+_FLAG = re.compile(
+    r"^(?:true|false|richtig|falsch)"
+    r"(?!\s*[-\u2013\u2014:(.,;]\s*(?:true|false|richtig|falsch)\b)"
+    r"(?:\s*[-\u2013\u2014:(.,;].*)?$",
+    re.I | re.S,
+)
 # A code of 18 to 22 letters and digits with at least one digit: an LEI, or a code meant as one.
 _LEI_LIKE = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z]*\d)[A-Za-z0-9]{18,22}(?![A-Za-z0-9])")
 _LEI = re.compile(r"^[A-Z0-9]{18}[0-9]{2}$")
@@ -458,6 +465,20 @@ def _state_ok(item: str) -> bool:
     return " ".join(words) in _state_names()
 
 
+# A description after a code: in brackets ("ZHSMZL7F9 (ISO 24165 DTI)", "EUR (Euro)") or after a spaced dash
+# ("XMIC - Example venue"), which runs to the next comma, semicolon or line end.
+_BRACKETED = re.compile(r"\s*\([^()]*\)")
+_SPACED_DASH = re.compile(r"\s[-\u2013\u2014]\s")
+_SEGMENT_END = re.compile(r"\s*[,;\n]\s*")
+
+
+def _described_items(answer: str) -> list[str]:
+    """The codes of an answer, each without the description that follows it: "EUR (Euro), USD - US dollar"
+    gives ["EUR", "USD"]. Every code of a list is kept, so a wrong code after a description is still read."""
+    segments = _SEGMENT_END.split(_BRACKETED.sub("", answer))
+    return [item for segment in segments for item in _items(_SPACED_DASH.split(segment, maxsplit=1)[0])]
+
+
 def _code_head(answer: str) -> list[str]:
     """The codes an answer opens with, before a description: "ATTR - admission to trading" gives ["ATTR"]."""
     head = re.split(r"\s[-\u2013\u2014]\s|\s?[:(\u2013\u2014]", _bare(answer), maxsplit=1)[0]
@@ -485,20 +506,20 @@ def type_issue(field: FieldType, answer: str) -> str | None:
             return "lei_check_digits"
         return None
     if kind == DTI:
-        items = _items(_LABEL_WORDS.sub("", bare))
+        items = _described_items(_LABEL_WORDS.sub("", bare))
         return None if items and all(_DTI.match(item) for item in items) else "dti"
     if kind == CURRENCY:
-        items = _items(bare)
+        items = _described_items(bare)
         return None if items and all(item in ISO_4217 for item in items) else "currency"
     if kind == CURRENCY_OR_DTI:
-        items = _items(bare)
+        items = _described_items(bare)
         return (
             None
             if items and all(item in ISO_4217 or _DTI.match(item) for item in items)
             else "currency_or_dti"
         )
     if kind == MIC:
-        items = _items(_LABEL_WORDS.sub("", bare))
+        items = _described_items(_LABEL_WORDS.sub("", bare))
         return None if items and all(_MIC.match(item) for item in items) else "mic"
     if kind in (AMOUNT, INTEGER, DECIMAL):
         return _number_issue(answer, 18, 3, integer=kind == INTEGER, currency=kind == AMOUNT)
@@ -511,7 +532,7 @@ def type_issue(field: FieldType, answer: str) -> str | None:
     if kind == MEMBER_STATES:
         if _ALL_STATES.match(bare):
             return None
-        items = _items(bare)
+        items = _described_items(bare)
         return None if items and all(_state_ok(item) for item in items) else "member_states"
     return None
 

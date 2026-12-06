@@ -304,12 +304,16 @@ UNTESTED_REGIMES = {
     "ANNEX_II": "The Annex II rules have not yet been run against a real ART white paper.",
     "ANNEX_III": "The Annex III rules have not yet been run against a real EMT white paper.",
     "ITS": (
-        "The template checks have not yet been run against a real notified white paper; for Tables 3 and 4 they "
+        "The template checks were run locally on ten notified white papers for crypto-assets other than ARTs and "
+        "EMTs (Table 2) from ESMA's interim register, on 25 November and 5 December 2026; the files are not in this "
+        "repository. They have not yet been run against a real ART or EMT white paper; for Tables 3 and 4 they "
         "follow the Official Journal text only."
     ),
     "RTS": (
-        "The checks of the Delegated Regulations (sustainability indicators, register classification data) have not "
-        "yet been run against a real notified white paper."
+        "The checks of the Delegated Regulations (sustainability indicators, register classification data) were run "
+        "locally on ten notified white papers for crypto-assets other than ARTs and EMTs (Table 2) from ESMA's "
+        "interim register, on 25 November and 5 December 2026; the files are not in this repository. They have not "
+        "yet been run against a real ART or EMT white paper."
     ),
     "MARKETING": "The marketing communication checks have not yet been run against a real marketing communication.",
 }
@@ -1633,19 +1637,24 @@ def _template_limitations(rule: Rule) -> list[str]:
             "A number may set commas, spaces or apostrophes between groups of three digits, up to two words such as "
             "a unit and, for an amount, a currency code or sign; a comma as decimal separator goes to review. A "
             "duration counts as up to three digits, optionally with “days” or “Tage”; “5 business days” goes to "
-            "review. True or false counts also as richtig or falsch and with the template's gloss (“true \u2013 Yes”); "
-            "yes or no goes to review.",
-            "A DTI counts as nine letters or digits; its check character and the DTI registry are not checked. LEI "
-            "check digits are verified offline. The ISO 4217 list was compiled offline and may miss a recent change.",
+            "review. True or false counts also as richtig or falsch, and with the template's gloss or a reason after "
+            "a dash, colon, bracket, full stop, comma or semicolon (“true \u2013 Yes”, “False. The ledger is not "
+            "operated by the issuer”); yes or no, or a second flag in place of the reason (“true, false”), goes "
+            "to review.",
+            "A DTI counts as nine letters or digits; its check character and the DTI registry are not checked. A DTI, "
+            "MIC or currency code may be followed by a description in brackets or after a spaced dash (“EUR (Euro)”); "
+            "each code of a list is read. LEI check digits are verified offline. The ISO 4217 list was compiled "
+            "offline and may miss a recent change.",
         ]
     if rule.rule_id == "ITS.CODE_LISTS":
         items += [
             "A code counts in any case at the start of the field, before a description after a dash, colon or "
             "bracket; several codes joined by commas or “and” pass. The German Official Journal writes the "
             "submission code EROR as ERROR; both pass.",
-            "A Member State counts by its English or German name, its ISO 3166-1 alpha-2 code or EL; Iceland, "
-            "Liechtenstein and Norway count too, and so do phrases such as “all EU Member States”. The taxonomy's "
-            "closed list itself is not printed in the Official Journal.",
+            "A Member State counts by its English or German name, its ISO 3166-1 alpha-2 code or EL, also with a "
+            "description in brackets or after a spaced dash (“FI (Finland)”); Iceland, Liechtenstein and Norway "
+            "count too, and so do phrases such as “all EU Member States”. The taxonomy's closed list itself is "
+            "not printed in the Official Journal.",
         ]
     if rule.rule_id == "RTS.SUSTAINABILITY_INDICATORS":
         items += [
@@ -1973,7 +1982,10 @@ def _point_limitations(rule: Rule) -> list[str]:
             "as the point asks for the price “or” the method."
         ))
     if rule.rule_id.split(".")[0] not in UNTESTED_REGIMES:
-        items.append("The point rules have not yet been run against a real notified white paper.")
+        items.append(
+            "The point rules were run locally on ten notified white papers from ESMA's interim register, on 25 "
+            "November and 5 December 2026; the files are not in this repository."
+        )
     return items
 
 
