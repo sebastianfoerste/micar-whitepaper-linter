@@ -265,6 +265,24 @@ def test_a_group_identifier_needs_the_dti_of_each_crypto_asset_art_3_2(regime):
     assert any("Art. 3(2)" in issue for issue in issues)
 
 
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_an_answered_identifier_field_is_not_said_to_give_a_dti(regime):
+    # Any answer counts as given, and a ticker is no DTI: the issue says that the field is answered, in English
+    # and German. ITS.FIELD_FORMATS reports the form of the answer.
+    layout = LAYOUTS[regime]
+    dti, ffg = (field.replace(".", "_") for field in (layout.dti_field, layout.ffg_field))
+    for answered, empty in ((dti, ffg), (ffg, dti)):
+        answers = _with(_complete(regime), **{answered: "SYNT", empty: None})
+        field = answered.replace("_", ".")
+        (english,) = [issue for issue in _check(answers, regime)[1] if "Art. 3(" in issue]
+        assert english.startswith(f"Field {field} (") and " is answered, but field " in english
+        assert "gives a digital token identifier, but" not in english
+        assert "gives the identifier of the functionally fungible group, but" not in english
+        (german,) = [issue for issue in _check(answers, regime, de=True)[1] if "Art. 3 Abs." in issue]
+        assert german.startswith(f"Feld {field} enthält eine Angabe, Feld ")
+        assert f"Feld {field} gibt einen" not in german
+
+
 def test_the_same_code_as_dti_and_group_identifier_goes_to_review():
     status, issues = _check(_with(_complete(OTHER), F_14=f"FFG DTI: {DTI.lower()}"), OTHER)
     assert status == "review"

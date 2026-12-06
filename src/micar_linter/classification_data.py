@@ -394,8 +394,9 @@ def _identifier_issues(
     answers: Mapping[str, str], layout: Layout, regime: WhitepaperType, is_de: bool
 ) -> list[str]:
     """Art. 3: with a DTI, the group identifier of type 3 and an identifier of each crypto-asset; without one,
-    an identifier approved by ESMA. A field holding an answer counts as giving a code;
-    ITS.FIELD_FORMATS checks its form."""
+    an identifier approved by ESMA. A field holding an answer counts as giving a code, so an issue says that
+    the field is answered, never that it gives a DTI: it may hold a ticker. ITS.FIELD_FORMATS checks its
+    form."""
     dti, ffg = (str(answers.get(field, "")) for field in (layout.dti_field, layout.ffg_field))
     has_dti, has_ffg = field_state(dti) == ANSWER, field_state(ffg) == ANSWER
     # The template's names of these fields run to a sentence; a finding uses short ones.
@@ -403,30 +404,26 @@ def _identifier_issues(
     ffg_name = f"{layout.ffg_field} (functionally fungible group DTI)"
     if has_dti and not has_ffg:
         return [
-            f"Feld {layout.dti_field} gibt einen Digital Token Identifier an, Feld {layout.ffg_field} aber "
-            "keinen "
-            f"für die funktional fungible Gruppe; Art. 3 Abs. 1 {ACT_DE} verlangt dann eine gültige Kennung "
-            "des "
+            f"Feld {layout.dti_field} enthält eine Angabe, Feld {layout.ffg_field} gibt aber keinen "
+            f"Digital Token Identifier für die funktional fungible Gruppe an; gibt Feld {layout.dti_field} "
+            f"einen Digital Token Identifier an, verlangt Art. 3 Abs. 1 {ACT_DE} eine gültige Kennung des "
             "Typs 3 für die Gruppe von Kryptowerten, auf die sich das Whitepaper bezieht."
             if is_de
-            else f"Field {dti_name} gives a digital token identifier, but field {ffg_name} gives none; Art. "
-            "3(1) of "
-            f"{ACT_EN} then asks for the white paper to be identified with a valid identifier of type 3 for "
-            "its "
-            "group of crypto-assets."
+            else f"Field {dti_name} is answered, but field {ffg_name} gives none; where field "
+            f"{layout.dti_field} gives a digital token identifier, Art. 3(1) of {ACT_EN} asks for the white "
+            "paper to be identified with a valid identifier of type 3 for its group of crypto-assets."
         ]
     if has_ffg and not has_dti:
         return [
-            f"Feld {layout.ffg_field} gibt einen Digital Token Identifier der funktional fungiblen Gruppe "
-            "an, Feld "
-            f"{layout.dti_field} aber keinen für den Kryptowert selbst; Art. 3 Abs. 2 {ACT_DE} verlangt dann "
+            f"Feld {layout.ffg_field} enthält eine Angabe, Feld {layout.dti_field} gibt aber keinen "
+            f"Digital Token Identifier für den Kryptowert selbst an; gibt Feld {layout.ffg_field} einen "
+            f"Digital Token Identifier der funktional fungiblen Gruppe an, verlangt Art. 3 Abs. 2 {ACT_DE} "
             "für jeden Kryptowert eine eigene gültige Kennung."
             if is_de
-            else f"Field {ffg_name} gives the identifier of the functionally fungible group, but field "
-            f"{dti_name} "
-            f"gives none for the crypto-asset itself; Art. 3(2) of {ACT_EN} then asks for each crypto-asset "
-            "to be "
-            "identified individually with a valid identifier."
+            else f"Field {ffg_name} is answered, but field {dti_name} gives none for the crypto-asset "
+            f"itself; where field {layout.ffg_field} gives the identifier of the functionally fungible "
+            f"group, Art. 3(2) of {ACT_EN} asks for each crypto-asset to be identified individually with a "
+            "valid identifier."
         ]
     if has_dti and has_ffg:
         if _dti_codes(dti) & _dti_codes(ffg):
