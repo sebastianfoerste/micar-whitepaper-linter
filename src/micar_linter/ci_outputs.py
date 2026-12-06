@@ -242,8 +242,8 @@ def render_summary(report: Report, source_path: Path) -> str:
         for finding in gate:
             out.append(
                 f"`{finding.rule.rule_id}` is {finding.status} ({finding.rule.severity.label}). "
-                "This tool checks the file format and taxonomy namespace only, "
-                "so this blocker never passes here; "
+                "This tool checks the file format, the ESMA MiCA taxonomy concepts and table entry points, "
+                "and the offline rules of ESMA's Reporting Manual, so this blocker never passes here; "
                 "tag completeness needs a taxonomy validator. "
                 + (
                     "The sign-off file acknowledges it for this file version, "

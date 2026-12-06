@@ -74,15 +74,17 @@ TEMPLATE_RULES: tuple[Rule, ...] = (
         severity=Severity.MAJOR,
     ),
     # Art. 4(1): the indicators of Table 2 (S.1 to S.9) in every white paper; Art. 4(2): those of Table 3
-    # (S.10 to S.16) where S.8 exceeds 500 000 kWh, and S.15/S.16 when Table 3 is disclosed voluntarily;
-    # Art. 4(3): optional indicators of Table 4 (S.17 to S.36) and their source fields S.33 to S.36.
+    # (S.10 to S.16) where S.8 exceeds 500 000 kWh, and below it, for a voluntarily disclosed indicator of
+    # S.10 to S.14, its source field S.15 or S.16 (second subparagraph); Art. 4(3): optional indicators of
+    # Table 4 (S.17 to S.32) and their source fields S.33 to S.36.
     Rule(
         rule_id="RTS.SUSTAINABILITY_INDICATORS",
         citation="Art. 4 Abs. 1, 2 und 3 i.V.m. Anhang Tabellen 2 bis 4 VO (EU) 2025/422",
         section="environmental_impact",
         label=(
-            "Sustainability indicators S.1 to S.9, S.10 to S.16 above 500 000 kWh (and when voluntarily "
-            "disclosed), and optional S.17 to S.36 in the format of Delegated Regulation (EU) 2025/422"
+            "Sustainability indicators S.1 to S.9, S.10 to S.16 above 500 000 kWh, S.15 or S.16 for a "
+            "voluntarily disclosed S.10 to S.14, and optional S.17 to S.36 in the format of Delegated "
+            "Regulation (EU) 2025/422"
         ),
         min_words=0,
         severity=Severity.BLOCKER,
@@ -90,13 +92,13 @@ TEMPLATE_RULES: tuple[Rule, ...] = (
     Rule(
         rule_id="ITS.CROSS_FIELD_CONSISTENCY",
         citation=(
-            "Art. 8 Abs. 5, Art. 9 Abs. 1, Art. 12 Abs. 2, Art. 28, Art. 51 Abs. 11 und 13 MiCAR "
-            "i.V.m. Anhang Tabellen 2 bis 4 VO (EU) 2024/2984"
+            "Art. 3 Abs. 1 Nr. 34, Art. 8 Abs. 5, Art. 9 Abs. 1, Art. 12 Abs. 2, Art. 28, Art. 51 Abs. 11 "
+            "und 13 MiCAR i.V.m. Anhang Tabellen 2 bis 4 VO (EU) 2024/2984"
         ),
         section="offer_or_admission",
         label=(
-            "Cross-field coherence and MiCAR statutory timelines across dates, goals, flags, Member States "
-            "and S.2 LEI"
+            "Cross-field coherence and MiCAR statutory timelines across dates, goals, flags and Member "
+            "States"
         ),
         min_words=0,
         severity=Severity.MAJOR,

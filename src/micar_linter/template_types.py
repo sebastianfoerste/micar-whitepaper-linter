@@ -5,7 +5,11 @@ Read on 2026-11-04 from the English and German Official Journal text of Implemen
 of its Annex and the column "Form and standards to be used for reporting" of Tables 2, 3 and 4. The
 sustainability indicators S.1 to S.16 come from Tables 2 and 3 of the Annex to Delegated Regulation (EU)
 2025/422 (OJ L, 2025/422, 31.3.2025), read the same day in English and German; Table 4 optional indicators
-S.17 to S.36 were added on 2026-11-27 from the same Annex. No corrigendum to either act was searched for.
+S.17 to S.36 were added on 2026-11-27 from the same Annex. The Publications Office notices served on
+2026-12-03 list no amendment and no corrigendum for either act. That day the English and German names and
+the formats of S.1 to S.36, and the field on sources and methodologies that each indicator needs, were
+compared with the English and German Official Journal text of Delegated Regulation (EU) 2025/422 without a
+mismatch.
 
 Only fields with a data type or a closed list are listed. Free text, the predefined texts (fields 02 to 07 of
 Table 2, I.02 to I.07 of Tables 3 and 4, which ITS.PREDEFINED_TEXT reads) and the date of notification (field

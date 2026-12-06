@@ -246,7 +246,7 @@ def test_nil_numeric_concept_and_schema_refs(tmp_path: Path):
         ({"period": "<xbrli:instant>2026-02-30</xbrli:instant>"}, "YYYY-MM-DD"),
         ({"period": "<xbrli:startDate>2026-04-01</xbrli:startDate><xbrli:endDate>2026-03-01</xbrli:endDate>"}, "startDate later than endDate"),
         ({"entity_extra": "<xbrli:segment><mica:Custom/></xbrli:segment>"}, "segmentUsed"),
-        ({"scenario": "<xbrldi:explicitMember dimension='mica:D'>mica:M</xbrldi:explicitMember>"}, "scenarioContainsNonDimensionalContent"),
+        ({"scenario": "<xbrldi:explicitMember dimension='mica:D'>mica:M</xbrldi:explicitMember>"}, "Guidance 1.3.1"),
         ({"scenario": "<mica:CustomNode/>"}, "scenarioContainsNonDimensionalContent"),
         (
             {
@@ -438,3 +438,323 @@ def test_restrictions_base_exec_images_target_css_and_display_none(tmp_path: Pat
         "imageFormatNotSupported",
     ):
         assert any(expected in i for i in issues), expected
+
+
+# --- Inputs that once ended the run, and runtime on crafted files ------------------------------------------
+
+
+def _gate_status(path: Path, whitepaper_type: WhitepaperType | None = None) -> str:
+    from micar_linter.linter import Linter
+    from micar_linter.rules import RULESETS
+
+    whitepaper = load_whitepaper(path, whitepaper_type=whitepaper_type)
+    findings = Linter(RULESETS[whitepaper.type]).lint(whitepaper)
+    return next(f.status for f in findings if f.rule.rule_id == "COMMON.IXBRL_TAGGING")
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        # A scale whose power of ten overflows the decimal context.
+        '<ix:nonFraction name="mica:EnergyConsumption" contextRef="c" unitRef="u_kwh" decimals="0" scale="999999999">1</ix:nonFraction>',
+        # Duplicates whose decimals overflow the rounding interval.
+        '<ix:nonFraction name="mica:EnergyConsumption" contextRef="c" unitRef="u_kwh" decimals="-99999999">1</ix:nonFraction>'
+        '<ix:nonFraction name="mica:EnergyConsumption" contextRef="c" unitRef="u_kwh" decimals="-99999999">2</ix:nonFraction>',
+        # A value within the exponent limit whose scaled value overflows.
+        '<ix:nonFraction name="mica:EnergyConsumption" contextRef="c" unitRef="u_kwh" decimals="0" scale="1000">9E999999</ix:nonFraction>',
+    ],
+)
+def test_out_of_range_scale_and_decimals_give_an_issue_and_review(tmp_path: Path, facts: str):
+    path = _write(tmp_path, "overflow.xhtml", _esma_ixbrl(body=f"<p>{facts}</p>"))
+    issues = validate_ixbrl(path, WhitepaperType.OTHER)
+    assert any("left out of the duplicate comparison" in i and "EnergyConsumption" in i for i in issues)
+    assert issues[-1] == COMPLETENESS_NOTE
+    assert _gate_status(path) == "review"
+
+
+def test_non_finite_numeric_text_is_no_number_and_does_not_end_the_run(tmp_path: Path):
+    path = _write(
+        tmp_path,
+        "nan.xhtml",
+        _esma_ixbrl(
+            body=(
+                '<p><ix:nonFraction name="mica:EnergyConsumption" contextRef="c" unitRef="u_kwh" decimals="0">NaN</ix:nonFraction>'
+                '<ix:nonFraction name="mica:EnergyConsumption" contextRef="c" unitRef="u_kwh" decimals="0">Infinity</ix:nonFraction></p>'
+            )
+        ),
+    )
+    assert validate_ixbrl(path, WhitepaperType.OTHER) == [COMPLETENESS_NOTE]
+
+
+def test_deeply_nested_fact_content_is_read_without_recursion(tmp_path: Path):
+    depth = 1900  # below the parser's depth limit of 2048 with huge_tree
+    nested = "<span>" * depth + "Token" + "</span>" * depth
+    path = _write(
+        tmp_path,
+        "nested.xhtml",
+        _esma_ixbrl(
+            body=(
+                f'<p><ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false">{nested}</ix:nonNumeric>'
+                '<ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false">Token</ix:nonNumeric></p>'
+            )
+        ),
+    )
+    # The nested text is read in full, so the two facts are consistent duplicates.
+    assert validate_ixbrl(path, WhitepaperType.OTHER) == [COMPLETENESS_NOTE]
+    assert _gate_status(path) == "review"
+
+
+def test_text_after_a_comment_inside_a_fact_belongs_to_the_fact(tmp_path: Path):
+    # A comment or processing instruction adds no text, but the text after it does, so "A<!-- c -->B" and
+    # "AB" are consistent duplicates, as the XHTML text reading (xhtml_parser._text_flow) also reads them.
+    fact = 'name="mica:NameOfOtherToken" contextRef="c" escape="false"'
+    path = _write(
+        tmp_path,
+        "comment.xhtml",
+        _esma_ixbrl(
+            body=(
+                f"<p><ix:nonNumeric {fact}>Token AB</ix:nonNumeric></p>"
+                f"<p><ix:nonNumeric {fact}>Token A<!-- c -->B</ix:nonNumeric></p>"
+                f"<p><ix:nonNumeric {fact}>Token A<?pi x?>B</ix:nonNumeric></p>"
+            )
+        ),
+    )
+    assert validate_ixbrl(path, WhitepaperType.OTHER) == [COMPLETENESS_NOTE]
+    different = _write(
+        tmp_path,
+        "comment-diff.xhtml",
+        _esma_ixbrl(
+            body=(
+                f"<p><ix:nonNumeric {fact}>Token AB</ix:nonNumeric></p>"
+                f"<p><ix:nonNumeric {fact}>Token A<!-- c -->C</ix:nonNumeric></p>"
+            )
+        ),
+    )
+    assert any("inconsistentDuplicateNonnumericFactInInlineXbrlDocument" in i for i in validate_ixbrl(different, WhitepaperType.OTHER))
+
+
+def test_unparsable_image_address_does_not_end_the_run(tmp_path: Path):
+    body = (
+        '<p><img src="http://[::1/logo.bmp" alt="x"/></p>'
+        '<p><ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false">Token</ix:nonNumeric></p>'
+    )
+    path = _write(tmp_path, "img.xhtml", _esma_ixbrl(body=body))
+    issues = validate_ixbrl(path, WhitepaperType.OTHER)
+    assert any("imageFormatNotSupported" in i for i in issues)
+    assert issues[-1] == COMPLETENESS_NOTE
+
+
+def test_unclosed_css_comment_leaves_the_rest_of_the_style_in_place(tmp_path: Path):
+    path = _write(
+        tmp_path,
+        "css.xhtml",
+        _esma_ixbrl(
+            body=(
+                '<div style="color:red; /* note; display:none">'
+                '<ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false">Token</ix:nonNumeric></div>'
+            )
+        ),
+    )
+    assert any("display:none" in i for i in validate_ixbrl(path, WhitepaperType.OTHER))
+
+
+# CPU seconds for each crafted file. The rewrite needs well under one second for each on a laptop. The code
+# it replaced needed 20 to 40 seconds for the first three and for the continuation chain, and could not
+# read the nested facts at all, so the bound leaves room for a slow or loaded runner and still catches a
+# return to quadratic time.
+_CPU_BOUND_SECONDS = 10.0
+
+
+def _crafted_bodies() -> dict[str, tuple[str, str]]:
+    fact = 'name="mica:NameOfOtherToken" contextRef="c" escape="false"'
+    chain = "".join(f'<ix:continuation id="k{i}" continuedAt="k{i + 1}">c</ix:continuation>' for i in range(10_000))
+    return {
+        "deep tree": ("<div>" * 1000 + "<span>x</span>" * 20_000 + "</div>" * 1000, ""),
+        "unclosed CSS comments": ("<p>text</p>", "<style>" + "/* " * 40_000 + "</style>"),
+        "display:none ancestors": (
+            '<div style="display:none">' + "<div>" * 1000
+            + "".join(f'<ix:nonNumeric id="f{i}" {fact}>v</ix:nonNumeric>' for i in range(5_000))
+            + "</div>" * 1000 + "</div>",
+            "",
+        ),
+        "nested facts": (
+            f"<ix:nonNumeric {fact}>" * 1500 + "<span>x</span>" * 20_000 + "</ix:nonNumeric>" * 1500,
+            "",
+        ),
+        # Text at every level: each nested fact holds its own copy of the inner text, so the cost grows with the
+        # depth times the length of that text (300 levels around 100 KB copy about 30 MB). The bound keeps
+        # that product in check without claiming time in proportion to the file.
+        "nested facts with text at each level": (
+            f"<ix:nonNumeric {fact}>a" * 300 + "word " * 20_000 + "</ix:nonNumeric>" * 300,
+            "",
+        ),
+        "shared continuation chain": (
+            "".join(f'<p><ix:nonNumeric {fact} continuedAt="k{i}">v</ix:nonNumeric></p>' for i in range(10_000)) + chain,
+            "",
+        ),
+    }
+
+
+@pytest.mark.parametrize("case", list(_crafted_bodies()))
+def test_crafted_files_are_validated_in_bounded_time(tmp_path: Path, case: str):
+    import time
+
+    body, head = _crafted_bodies()[case]
+    path = _write(tmp_path, "crafted.xhtml", _esma_ixbrl(body=body, head=head))
+    start = time.process_time()
+    issues = validate_ixbrl(path, WhitepaperType.OTHER)
+    elapsed = time.process_time() - start
+    assert issues[-1] == COMPLETENESS_NOTE
+    assert elapsed < _CPU_BOUND_SECONDS, f"{case}: {elapsed:.1f} s"
+
+
+def test_a_continuation_reached_by_two_facts_is_read_once_and_named(tmp_path: Path):
+    desc = 'name="mica:DescriptionOfOtherTokenCharacteristicsExplanatory" contextRef="c" escape="true"'
+    path = _write(
+        tmp_path,
+        "shared.xhtml",
+        _esma_ixbrl(
+            body=(
+                f'<p><ix:nonNumeric {desc} continuedAt="k1">Part 1</ix:nonNumeric></p>'
+                f'<p><ix:nonNumeric {desc} continuedAt="k1">Part 1</ix:nonNumeric></p>'
+                '<ix:continuation id="k1" continuedAt="k1"> Part 2</ix:continuation>'
+            )
+        ),
+    )
+    issues = validate_ixbrl(path, WhitepaperType.OTHER)
+    assert issues == [
+        "Non-numeric fact(s) left out of the duplicate comparison, because their continuedAt chain reaches an "
+        "ix:continuation that an earlier fact's chain already continues: "
+        "DescriptionOfOtherTokenCharacteristicsExplanatory.",
+        COMPLETENESS_NOTE,
+    ]
+
+
+def test_two_facts_that_name_the_same_missing_continuation_stay_in_the_duplicate_comparison(tmp_path: Path):
+    # Only a continuation that exists is claimed. Two facts whose continuedAt names the same missing id keep
+    # their own text, so different texts are an inconsistent duplicate under Guidance 2.2.4, and the shared
+    # chain issue does not name them.
+    desc = 'name="mica:DescriptionOfOtherTokenCharacteristicsExplanatory" contextRef="c" escape="true"'
+    shared = "an earlier fact's chain already continues"
+    different = _write(
+        tmp_path,
+        "missing-different.xhtml",
+        _esma_ixbrl(
+            body=(
+                f'<p><ix:nonNumeric {desc} continuedAt="nope">Text A</ix:nonNumeric></p>'
+                f'<p><ix:nonNumeric {desc} continuedAt="nope">Text B</ix:nonNumeric></p>'
+            )
+        ),
+    )
+    issues = validate_ixbrl(different, WhitepaperType.OTHER)
+    assert [i for i in issues if "inconsistentDuplicateNonnumericFactInInlineXbrlDocument" in i] == [
+        "Inconsistent duplicate non-numeric fact(s) for the same concept, context and language "
+        "(Reporting Manual Guidance 2.2.4: inconsistentDuplicateNonnumericFactInInlineXbrlDocument): "
+        "DescriptionOfOtherTokenCharacteristicsExplanatory."
+    ]
+    assert not any(shared in i for i in issues)
+    assert issues[-1] == COMPLETENESS_NOTE
+    same = _write(
+        tmp_path,
+        "missing-same.xhtml",
+        _esma_ixbrl(
+            body=(
+                f'<p><ix:nonNumeric {desc} continuedAt="nope">Text A</ix:nonNumeric></p>'
+                f'<p><ix:nonNumeric {desc} continuedAt="nope">Text A</ix:nonNumeric></p>'
+            )
+        ),
+    )
+    issues = validate_ixbrl(same, WhitepaperType.OTHER)
+    assert not any(shared in i or "inconsistentDuplicateNonnumeric" in i for i in issues)
+    assert issues and issues[-1] == COMPLETENESS_NOTE
+
+
+# --- Text facts (Guidance 2.4.2) and the regime the table checks use -----------------------------------------
+
+
+def test_xml_lang_is_asked_of_text_facts_only(tmp_path: Path):
+    non_text = (
+        '<p><ix:nonNumeric name="mica:AuditIndicatorForOtherToken" contextRef="c" escape="false">true</ix:nonNumeric>'
+        '<ix:nonNumeric name="mica:DateOfNotificationForOtherTokenWhitePaper" contextRef="c" escape="false">2026-03-02</ix:nonNumeric>'
+        '<ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false" xml:lang="en">Token</ix:nonNumeric></p>'
+    )
+    clean = _write(tmp_path, "lang_ok.xhtml", _esma_ixbrl(body=non_text, root_attrs=""))
+    assert validate_ixbrl(clean, WhitepaperType.OTHER) == [COMPLETENESS_NOTE]
+
+    for concept in ("NameOfOtherToken", "IssuersLegalEntityIdentifier", "DescriptionOfOtherTokenCharacteristicsExplanatory"):
+        escape = "true" if concept.endswith("Explanatory") else "false"
+        body = f'<p><ix:nonNumeric name="mica:{concept}" contextRef="c" escape="{escape}">{SYNTH_LEI}</ix:nonNumeric></p>'
+        path = _write(tmp_path, f"{concept}.xhtml", _esma_ixbrl(body=body, root_attrs=""))
+        issues = validate_ixbrl(path, WhitepaperType.OTHER)
+        assert any(i.startswith("1 non-nil text fact(s)") and "undefinedLanguageForTextFact" in i for i in issues), concept
+
+
+def test_language_tells_duplicates_apart_for_text_facts_only(tmp_path: Path):
+    booleans = _write(
+        tmp_path,
+        "bool.xhtml",
+        _esma_ixbrl(
+            body=(
+                '<p><ix:nonNumeric name="mica:AuditIndicatorForOtherToken" contextRef="c" escape="false" xml:lang="en">true</ix:nonNumeric>'
+                '<ix:nonNumeric name="mica:AuditIndicatorForOtherToken" contextRef="c" escape="false" xml:lang="de">false</ix:nonNumeric></p>'
+            )
+        ),
+    )
+    assert any(
+        "inconsistentDuplicateNonnumericFactInInlineXbrlDocument" in i and "AuditIndicatorForOtherToken" in i
+        for i in validate_ixbrl(booleans, WhitepaperType.OTHER)
+    )
+
+
+def _table_4_file(tmp_path: Path) -> Path:
+    body = '<p><ix:nonNumeric name="mica:EmoneyTokenIssuersTradingName" contextRef="c" escape="false">Synthetic EMI</ix:nonNumeric></p>'
+    return _write(
+        tmp_path, "table4.xhtml", _esma_ixbrl(body=body, schema_href=ENTRY_POINT_HREFS[WhitepaperType.EMT])
+    )
+
+
+def test_a_worded_regime_yields_to_the_entry_point_the_file_names(tmp_path: Path):
+    path = _table_4_file(tmp_path)
+    issues = validate_ixbrl(path, None, worded_type=WhitepaperType.OTHER)
+    assert issues[0] == (
+        "The schemaRef names the entry point of Table 4 (e-money tokens), while the regime taken from the wording "
+        "of the draft (Table 2 when the wording names no asset-referenced or e-money token) is Table 2 (other "
+        "crypto-assets) and the content checks ran under that regime. The taxonomy checks here "
+        "follow the entry point. Check which regime applies, and state it or declare it in the type field of "
+        "the template."
+    )
+    assert not any("Expected schemaRef" in i or "outside Table" in i for i in issues)
+    assert issues[-1] == COMPLETENESS_NOTE
+    assert validate_ixbrl(path, None, worded_type=WhitepaperType.EMT) == [COMPLETENESS_NOTE]
+    # A regime that a marker of the wording names is reported in the same sentence.
+    art = validate_ixbrl(path, None, worded_type=WhitepaperType.ART)
+    assert "of the draft (Table 2 when the wording names no asset-referenced or e-money token) is Table 3 " in art[0]
+
+
+def test_a_stated_regime_still_drives_the_table_checks(tmp_path: Path):
+    issues = validate_ixbrl(_table_4_file(tmp_path), WhitepaperType.OTHER)
+    assert any(i.startswith("Expected schemaRef") for i in issues)
+    assert any("outside Table 2" in i for i in issues)
+    assert not any("wording of the draft" in i for i in issues)
+
+
+def test_a_worded_regime_checks_a_file_without_a_known_entry_point(tmp_path: Path):
+    path = _write(tmp_path, "unknown_ref.xhtml", _esma_ixbrl(schema_href="https://example.invalid/entry.xsd"))
+    issues = validate_ixbrl(path, None, worded_type=WhitepaperType.OTHER)
+    assert issues[0] == (
+        f"Expected schemaRef '{ENTRY_POINT_HREFS[WhitepaperType.OTHER]}' for Table 2 (other crypto-assets), "
+        "found https://example.invalid/entry.xsd."
+    )
+
+
+def test_loader_passes_a_worded_regime_as_such(tmp_path: Path):
+    path = _table_4_file(tmp_path)
+    whitepaper = load_whitepaper(path)
+    assert whitepaper.type is WhitepaperType.OTHER
+    issues = whitepaper.metadata["ixbrl_issues"]
+    assert any("wording of the draft (Table 2 when" in i and "is Table 2 (other" in i for i in issues)
+    assert not any("outside Table 2" in i for i in issues)
+
+    stated = load_whitepaper(path, whitepaper_type=WhitepaperType.OTHER).metadata["ixbrl_issues"]
+    assert any("outside Table 2" in i for i in stated)
+    assert not any("wording of the draft" in i for i in stated)

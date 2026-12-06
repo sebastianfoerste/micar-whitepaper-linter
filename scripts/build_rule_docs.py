@@ -221,16 +221,17 @@ OJ_CHECKED = {
         "fields A.9 to A.11 carry the point without a condition, as the Publications Office served them that day. "
         "No amendment and no English or German corrigendum changes Annex III Part A point 6 or the template."
     ),
-    # Read on 2026-10-31 (docs/research/2026-10-31-oj-verification.md records the excerpts and addresses).
+    # Read on 2026-10-31 (docs/research/2026-10-31-oj-verification.md records the excerpts and addresses) and
+    # again on 2026-12-03. The ESMA files the check reads are recorded in its status logic (_status_logic).
     "COMMON.IXBRL_TAGGING": (
         "Checked on 2026-10-31 against the Official Journal text of Implementing Regulation (EU) 2024/2984 in "
         "English and German, as the Publications Office served it that day. No amendment and no corrigendum is on "
         "record for it. Art. 2 has the wording the rule relies on (XHTML, Inline XBRL 1.1, the elements of the "
-        "taxonomy); the taxonomy namespace the check expects comes from ESMA's taxonomy files under Art. 3, not "
-        "from the Regulation. The reading is recorded in docs/research/2026-10-31-oj-verification.md. "
-        "Checked on 2026-11-27 against ESMA's MiCA White Papers Taxonomy 2025 v1.0.0 "
-        "(publicationDate 2025-03-31, mica_taxonomy_2025.zip) and ESMA's MiCA White Paper "
-        "Reporting Manual v1.0 (ESMA65-55014868-14829, July 2025)."
+        "taxonomy). Art. 3 lets ESMA publish the taxonomy files, and those files give the taxonomy namespace, "
+        "concepts and table entry points the check expects. The reading is recorded in "
+        "docs/research/2026-10-31-oj-verification.md. Art. 2 and Art. 3 were read again on 2026-12-03 in English "
+        "and German with the same result, and the Publications Office notice served that day lists no amendment "
+        "and no corrigendum."
     ),
     "ANNEX_I.C": _oj_checked_2026_10_31("Annex I Part C"),
     "ANNEX_II.G.DEPOSIT_FLOOR_REVIEW": _oj_checked_2026_10_31(
@@ -824,12 +825,28 @@ TEMPLATE_VERIFICATION = {
     "RTS.SUSTAINABILITY_INDICATORS": (
         "Checked on 2026-11-27 against the English and German Official Journal text of Delegated Regulation (EU) "
         "2025/422 (OJ L, 2025/422, 31.3.2025) as the Publications Office Cellar served it: Art. 4(1), (2) and "
-        "(3) and Tables 1 to 4 of its Annex. No amendment or corrigendum was searched for."
+        "(3) and Tables 1 to 4 of its Annex. On 2026-12-03 Art. 4 was read again in English and German; the English "
+        "and German names and the formats of S.1 to S.36, and the field on sources and methodologies that each "
+        "indicator needs, were compared with the same text without a mismatch; and the Publications Office notice "
+        "served that day lists no amendment and no corrigendum."
     ),
     "ITS.CROSS_FIELD_CONSISTENCY": (
         "Checked on 2026-11-27 against Art. 8(5), Art. 9(1), Art. 12(2), Art. 28 and Art. 51(11) and (13) MiCAR "
-        "(OJ L 150, 9.6.2023), Annex Tables 2 to 4 of Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, "
-        "3.12.2024), and Art. 6(2) of Delegated Regulation (EU) 2025/422 (OJ L, 2025/422, 31.3.2025)."
+        "(OJ L 150, 9.6.2023) and Annex Tables 2 to 4 of Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, "
+        "3.12.2024); that check also read Art. 6(2) of Delegated Regulation (EU) 2025/422 (OJ L, 2025/422, "
+        "31.3.2025) for a comparison of the LEI in S.2, which was removed on 2026-12-03. Read again on 2026-12-03 "
+        "in the English and German Official Journal text as the Publications Office Cellar served it: Art. 3(1), "
+        "point (34), Art. 8(5), Art. 9(1), Art. 12(2), Art. 28 and Art. 51(11) and (13) MiCAR, and the numbers "
+        "and names of the fields this rule compares in Tables 2 to 4 of the Annex to Implementing Regulation (EU) "
+        "2024/2984, with the description and format of the fundraising targets and subscription goals. A "
+        "paragraph-level comparison of 2026-12-05 over the texts served on 2026-12-03 found that each of these "
+        "MiCAR paragraphs reads the same, word for word, in the English consolidated text of 9 January 2024. The "
+        "Publications Office notices served on 2026-12-03 list no amendment and no corrigendum for "
+        "Implementing Regulation (EU) 2024/2984. For MiCAR they list one amending act, Regulation (EU) "
+        "2023/2869, and six corrigenda; the record of 2026-10-31 (docs/research/2026-10-31-oj-verification.md) "
+        "names the two that exist in English or German, R(03) (Art. 45(4), Art. 81(15), point (a), Art. 92(2) "
+        "and Art. 111(1)) and the German R(04) (Art. 20(3) and the term \u201cKrypto-Dienstleistung\u201d), and "
+        "neither names a provision this rule cites. The corrigenda were not reread on 2026-12-03."
     ),
     "RTS.CLASSIFICATION_DATA": (
         "Checked against the OJ on 2026-11-04: Art. 1 to 4 and items 1 to 29 of the Annex against the English and "
@@ -846,7 +863,7 @@ TEMPLATE_ANSWERS = {
     "ITS.CODE_LISTS": "codes of the template's closed lists",
     "RTS.SUSTAINABILITY_INDICATORS": "the indicators and their formats",
     "RTS.CLASSIFICATION_DATA": "the register data and the identifier conditions",
-    "ITS.CROSS_FIELD_CONSISTENCY": "coherent dates, goals, flags, Member States and S.2 LEI",
+    "ITS.CROSS_FIELD_CONSISTENCY": "coherent dates, goals, flags and Member States",
 }
 _KIND_NAMES = {
     "date": "a date YYYY-MM-DD",
@@ -1150,7 +1167,7 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                 "missing",
                 regime,
                 (("A.1", "Name", "Synthetic Offeror GmbH, a fictional company"),),
-                "The draft holds none of the date, goal, flag, Member State or S.2 LEI pairs checked together.",
+                "The draft holds none of the date, goal, flag or Member State groups checked together.",
             ),
             _numbered_example(
                 "Publication lead time below 20 working days and overlapping host state",
@@ -1168,25 +1185,60 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                 "working days), and Host Member States repeat Home Member State DE.",
             ),
             _numbered_example(
-                "Consistent timelines and cross-field values",
-                "pass",
+                "Lead time within the review margin",
+                "review",
                 regime,
                 (
                     ("01", "Date of notification", "2026-03-02"),
                     ("F.5", "The type of submission", "NEWT"),
                     ("F.10", "Publication date", "2026-03-30"),
                     ("F.9", "Starting date of offer to the public or admission to trading", "2026-04-01"),
+                ),
+                "20 weekdays lie between 2026-03-02 and 2026-03-30, counting the publication day. Counts of 20 to "
+                "24 go to review: public holidays are not deducted, and whether the publication day counts is "
+                "left open.",
+            ),
+            _numbered_example(
+                "Goals in a crypto-asset and in euro",
+                "missing",
+                regime,
+                (
+                    ("E.4", "Minimum subscription goals", "1000 ETH"),
+                    ("E.3", "Fundraising target", "500000 EUR"),
+                ),
+                "The template takes goals in an official currency or in another crypto-asset. Goals in different "
+                "units are not compared, and the draft holds no other group to compare.",
+            ),
+            _numbered_example(
+                "Qualified goals out of order",
+                "review",
+                regime,
+                (
+                    ("E.4", "Minimum subscription goals", "at least 1000000 EUR"),
+                    ("E.5", "Maximum subscription goals", "up to 500000 EUR"),
+                ),
+                "The unit is read next to the number, so \u201cat least\u201d and \u201cup to\u201d leave both "
+                "goals in EUR, and the minimum exceeds the maximum.",
+            ),
+            _numbered_example(
+                "Consistent timelines and cross-field values",
+                "pass",
+                regime,
+                (
+                    ("01", "Date of notification", "2026-03-02"),
+                    ("F.5", "The type of submission", "NEWT"),
+                    ("F.10", "Publication date", "2026-04-15"),
+                    ("F.9", "Starting date of offer to the public or admission to trading", "2026-04-20"),
                     ("F.18", "Home Member State", "DE"),
                     ("F.19", "Host Member States", "FR, AT"),
                     ("B.1", "Issuer different from offeror or person seeking admission to trading", "false"),
                     ("E.4", "Minimum subscription goals", "1000000 EUR"),
                     ("E.3", "Fundraising target", "2500000 EUR"),
                     ("E.5", "Maximum subscription goals", "5000000 EUR"),
-                    ("S.2", "Relevant legal entity identifier", SYNTHETIC_LEI),
-                    ("A.6", "Legal entity identifier", SYNTHETIC_LEI),
                 ),
-                "Notification to publication spans 20 weekdays before the starting date, goals and flags agree, "
-                "Host Member States exclude DE, and S.2 matches A.6.",
+                "32 weekdays lie between notification and publication, above the review margin, and publication "
+                "precedes the starting date. The goals are in order, Part B is empty while B.1 is false, and Host "
+                "Member States exclude DE. The finding names the five compared field groups.",
             ),
         ]
     return [
@@ -1444,24 +1496,53 @@ def _template_status_logic(rule: Rule) -> str:
         )
     if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
         return (
-            '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, no comparable '
-            "pair of fields is answered across the checks below.</li>"
-            "<li><strong>Review</strong>: one or more cross-field or statutory timeline invariants fail: "
-            "fewer than 20 weekdays from notification to publication (Art. 8(5) MiCAR for Title II, Art. 51(11) "
-            "for EMTs; 7 weekdays for Title II <code>MODI</code> under Art. 12(2); skipped on <code>CORR</code>/"
-            "<code>EROR</code>) or publication earlier than notification; publication on or after the offer or "
-            "admission starting date for Title II (Art. 9(1)) or EMTs (Art. 51(13)), or after the starting date "
-            "for ARTs (Art. 28), skipped on <code>MODI</code>/<code>CORR</code>/<code>EROR</code>; party "
-            "registration date after notification date; subscription start after end, or time-limited flag "
-            "contradicting subscription dates/N/A; fundraising goals out of order (min &lt;= target &lt;= max) "
-            "where explicit currencies do not conflict; utility-token flags contradicting (<code>D.6</code> vs "
-            "<code>G.6</code>, or <code>05</code> true while <code>D.6</code>/<code>G.6</code> false; "
-            "<code>05=false</code> with true flags stays in <code>ITS.PREDEFINED_TEXT</code>); <code>B.1=false</code> "
-            "with filled Part B fields (<code>B.2</code>/<code>B.7</code>); Host Member States repeating Home "
-            "Member State (all-EU/EEA formulations skipped); or <code>S.2</code> LEI matching no party LEI "
-            "(Art. 6(2) of Delegated Regulation (EU) 2025/422).</li>"
-            f"{no_fields}<li><strong>Pass</strong>: at least one comparable pair is present and every checked "
-            "invariant holds.</li></ul>"
+            '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of the field '
+            "groups below can be compared: a date group needs both dates written YYYY-MM-DD, the goals need two "
+            "goals in the same unit, the time-limited offer flag needs a subscription date that holds a date or "
+            "is written as not applicable, and the other flag groups need the flags and the fields named.</li>"
+            "<li><strong>Review</strong>: the finding names each check that fails. (1) Lead time: counting "
+            "weekdays (Monday to Friday) from the day after notification up to and including the publication "
+            "day, fewer than 20 under Art. 8(5) MiCAR for Title II and Art. 51(11) for e-money tokens, or fewer "
+            "than 7 for a Title II <code>MODI</code> under Art. 12(2); counts of 20 to 24 (7 to 9 for "
+            "<code>MODI</code>) go to review too, with a note that this margin is the linter's own allowance for "
+            "public holidays and for the open question whether the publication day counts. A publication date "
+            "earlier than the date of notification goes to review in every regime, found by comparing the two "
+            "dates, and no weekdays are counted for it. The lead time and this order check are skipped only where "
+            "the submission type gives <code>CORR</code>, <code>EROR</code> or both and no other code; they run "
+            "where the draft gives no submission type, where the linter cannot read it (two codes without a "
+            "comma, for example) and where <code>CORR</code> or <code>EROR</code> comes with <code>NEWT</code> or "
+            "<code>MODI</code>. (2) Publication on or after the starting date of the "
+            "offer to the public or admission to trading for Title II (Art. 9(1)) and e-money tokens "
+            "(Art. 51(13)), or after it for ARTs (Art. 28), skipped for <code>MODI</code>, <code>CORR</code> and "
+            "<code>EROR</code>. (3) A registration date after the date of notification. (4) A subscription period "
+            "that starts after it ends, or a time-limited offer flag that is false while a subscription date is "
+            "given. (5) Subscription goals out of order (minimum &lt;= target &lt;= maximum), compared only in "
+            "the same unit. (6) Utility-token flags <code>D.6</code> and <code>G.6</code> that disagree, or field "
+            "<code>05</code> true while <code>D.6</code> or <code>G.6</code> is false; <code>05</code> false with "
+            "a true flag stays in <code>ITS.PREDEFINED_TEXT</code>. (7) <code>B.1</code> false while Part B holds "
+            "entries in <code>B.2</code> or <code>B.7</code>, which the finding names as an incoherence for the "
+            "reviewer to judge. (8) Host Member States that repeat the home Member State: Art. 3(1), point (34), "
+            "MiCAR defines the host Member State as one \u201cwhere different from the home Member State\u201d; "
+            "wording for all EU or EEA Member States is skipped.</li>"
+            f"{no_fields}<li><strong>Pass</strong>: at least one group was compared and every check holds.</li>"
+            "</ul><p>Every finding that compared a group ends with a note naming the compared field groups and "
+            "their fields, so a pass shows what it rests on. The group of the issuer flag and Part B always "
+            "names <code>B.1</code>, <code>B.2</code> and <code>B.7</code>, the fields it reads, also where "
+            "<code>B.2</code> or <code>B.7</code> is empty, because with <code>B.1</code> false the check looks "
+            "for an empty Part B. For Art. 9(1) the English text asks for publication "
+            "\u201cin any event before the starting date of, the offer to the public of those crypto-assets or the "
+            "admission to trading of those crypto-assets\u201d. The German text reads "
+            '<span lang="de">\u201ein jedem Fall vor dem Startdatum des öffentlichen Angebots dieser Kryptowerte '
+            "bzw. zum Startdatum der Zulassung\u201c</span>, with a different wording for admission to trading. "
+            "The check follows the English text in both languages, so a publication on the starting date of "
+            "admission to trading goes to review; the German message quotes the German wording, and the English "
+            "message says that the German text reads differently. Following the English text where the two "
+            "language versions diverge is the linter's own reading, made without reading any interpretive "
+            "source. The German quote is the Official Journal text "
+            "of 9 June 2023. The German corrigendum R(04) of 30 October 2024, which the record of 2026-10-31 lists "
+            'for Art. 20(3) and the term <span lang="de">\u201eKrypto-Dienstleistung\u201c</span>, was not reread '
+            "on 2026-12-03; the "
+            "quoted German wording holds no form of that term.</p>"
         )
     return (
         '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of fields S.1 to S.9 '
@@ -1471,7 +1552,7 @@ def _template_status_logic(rule: Rule) -> str:
         "one number in kWh of up to 18 digits with up to 5 decimals and a full stop as decimal separator "
         "({DECIMAL-18/5}; “per year” may follow); S.8 exceeds 500 000 kWh and one of S.10 to S.16 is empty, absent, "
         "a placeholder or marked not applicable (Art. 4(2)); S.8 cannot be read and one of S.10 to S.16 is not "
-        "answered; below 500 000 kWh a voluntarily disclosed indicator of S.10 to S.11 or S.12 to S.14 lacks "
+        "answered; at or below 500 000 kWh a voluntarily disclosed indicator of S.10 to S.11 or S.12 to S.14 lacks "
         "S.15 or S.16 (Art. 4(2), second subparagraph); an answered S.10 or Table 4 S.17/S.23/S.26/S.32 is not a "
         "percentage {DECIMAL-11/10}, an answered S.18 is neither kWh {DECIMAL-18/5} nor a percentage "
         "{DECIMAL-11/10}, or an answered S.11 to S.14 or S.19/S.20/S.22/S.24/S.25/S.27/S.31 is not an amount "
@@ -1580,16 +1661,50 @@ def _template_limitations(rule: Rule) -> list[str]:
             "Checks mandatory Table 2 (S.1 to S.9), supplementary Table 3 (S.10 to S.16 above 500 000 kWh, and "
             "S.15/S.16 when Table 3 indicators are disclosed voluntarily) and optional Table 4 (S.17 to S.36 "
             "formats and S.33 to S.36 sources when disclosed). Does not check the substantive content of an "
-            "indicator or the calculation guidance of Art. 6 of Delegated Regulation (EU) 2025/422; LEI matching "
-            "between S.2 and the party fields is checked by <code>ITS.CROSS_FIELD_CONSISTENCY</code>.",
+            "indicator or the calculation guidance of Art. 6 of Delegated Regulation (EU) 2025/422. An LEI in S.2 "
+            'that no party section gives is reported by <a href="COMMON.LEI_CONSISTENCY.html">'
+            "COMMON.LEI_CONSISTENCY</a>, which reads every section of the draft.",
             "S.8 of exactly 500 000 kWh does not exceed the threshold of Art. 4(2).",
+            "S.17 (Energy mix) is checked as one percentage: Table 4 gives it the format Percentage "
+            "{DECIMAL-11/10}, and the ESMA taxonomy has one percentage concept for it "
+            "(<code>EnergyMixPercentage</code>). Its description asks for the relative contributions of each "
+            "primary energy source, \u201cexpressed as percentages\u201d, so a draft that lists the share of each "
+            "source gets an issue under this rule, and a reviewer decides whether the listed mix answers the field.",
         ]
     if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
         items += [
-            "Lead-time checks count weekdays (Monday to Friday) and do not deduct Member State public holidays.",
-            "Conflicting explicit currencies across minimum, target and maximum subscription goals are skipped rather "
-            "than converted at an assumed exchange rate.",
-            "Whether an LEI is current in GLEIF is not queried.",
+            "Lead times count weekdays (Monday to Friday) from the day after notification up to and including the "
+            "publication day, and deduct no public holiday of a Member State. Whether the publication day counts "
+            "toward the working days is left open. The review margin of 20 to 24 weekdays (7 to 9 for "
+            "<code>MODI</code>) is the linter's own allowance for both, and no provision sets it.",
+            "The time checks read only dates written YYYY-MM-DD, the form the template asks for. A date in another "
+            "form, such as 2 March 2026, is skipped here without an issue; "
+            '<a href="ITS.NOTIFICATION_DATE_FORMAT.html">ITS.NOTIFICATION_DATE_FORMAT</a> and '
+            '<a href="ITS.FIELD_FORMATS.html">ITS.FIELD_FORMATS</a> report its form.',
+            "Subscription goals are compared only when both carry the same unit or both carry none. The unit is "
+            "read only from the token directly before or after the number: a currency sign is that currency; "
+            "after the number an ISO 4217 code in capitals is a currency and any other word, such as a "
+            "crypto-asset's ticker or \u201ctokens\u201d, is a unit of its own; before the number only a code "
+            "in capitals counts, so \u201cEuro 500.000\u201d carries no unit. Qualifiers next to the number "
+            "(\u201cup to\u201d, \u201cat least\u201d, \u201capproximately\u201d, \u201cminimum\u201d, "
+            '<span lang="de">\u201ebis zu\u201c, \u201emindestens\u201c, \u201eca.\u201c</span> and a few '
+            "more) and words further away, such as a parenthetical, are not read. A goal with two different units "
+            "next to its number, a scaling word such as \u201cmillion\u201d, or more than one number is not "
+            "compared. Goals in different units are not compared, and no exchange rate is assumed.",
+            "A time-limited offer flag that is true while a subscription date is empty or marked not applicable "
+            'is left to the point rules <a href="ANNEX_I.E.P9.html">ANNEX_I.E.P9</a> and '
+            '<a href="ANNEX_II.C.P7.html">ANNEX_II.C.P7</a>, which report the field. The flag counts as a '
+            "compared group only with a subscription date that holds a date or is written as not applicable, and "
+            "the note names only those date fields; a flag whose dates are absent, empty or placeholders compares "
+            'nothing. An LEI in S.2 is left to <a href="COMMON.LEI_CONSISTENCY.html">COMMON.LEI_CONSISTENCY</a>.',
+            "For e-money tokens, Art. 51(13) MiCAR reads: \u201cBefore offering the e-money token to the public in "
+            "the Union or seeking an admission to trading of the e-money token, the issuer of such e-money token "
+            "shall publish a crypto-asset white paper on its website.\u201d The template "
+            "has no field for the date on which admission to trading is sought, so the check compares the "
+            "publication date with the starting date only, and a pass does not show publication before the "
+            "application.",
+            "The checks of registration dates, utility-token flags and B.1 against Part B compare answers for "
+            "coherence and cite no provision.",
         ]
     return items
 
@@ -2233,17 +2348,41 @@ def _status_logic(rule: Rule) -> str:
             "<li><strong>Review</strong>: the draft is any other XHTML file. The check validates XML well-formedness, "
             "the Inline XBRL 1.1 namespace, closed ESMA MiCA Taxonomy 2025 concept membership and table entry points "
             "(226 Table 2, 204 Table 3, 136 Table 4 concepts; rejects <code>mica_all.xsd</code> and abstract "
-            "concepts), and offline ESMA Reporting Manual v1.0 rules (entity identifiers/schemes, ISO 17442 LEI "
-            "check digits, whole-day periods, no <code>xbrli:segment</code> and typed-only <code>xbrli:scenario</code>, "
-            "<code>decimals</code> without <code>precision</code>, inconsistent numeric/non-numeric duplicates across "
-            "<code>ix:continuation</code>, <code>@escape</code> matching <code>textBlockItemType</code>, "
-            "<code>xml:lang</code> inheritance, <code>ix:hidden</code> non-nil rules and <code>-ix-hidden</code> "
-            "links, no <code>&lt;base&gt;</code>/<code>xml:base</code>, no scripts or executable handlers, inline "
-            "<code>&lt;svg&gt;</code>, embedded <code>data:</code> image MIME/magic bytes, no <code>@target</code>, "
-            "no external CSS, and no inline <code>display:none</code> on visible facts). It always appends that "
-            "Formula 1.0 tag completeness was not checked. Facts in an ESMA MiCA namespace with another release "
-            "date are named as an unknown version.</li><li><strong>Pass</strong>: never. This is a fail-closed "
-            "format gate.</li></ul>"
+            "concepts), and offline ESMA Reporting Manual v1.0 rules (entity identifiers and schemes, ISO 17442 LEI "
+            "check digits, whole-day periods, no <code>xbrli:segment</code>, typed-only <code>xbrli:scenario</code> "
+            "and no explicit dimensions, <code>decimals</code> without <code>precision</code>, inconsistent numeric "
+            "and non-numeric duplicates across <code>ix:continuation</code>, <code>@escape</code> matching "
+            "<code>textBlockItemType</code>, assigned or inherited <code>xml:lang</code> on text facts, "
+            "<code>ix:hidden</code> non-nil rules and <code>-ix-hidden</code> links, no <code>&lt;base&gt;</code> "
+            "or <code>xml:base</code>, no scripts or executable handlers, inline <code>&lt;svg&gt;</code>, embedded "
+            "<code>data:</code> image MIME types and magic bytes, no <code>@target</code>, no external CSS, and no "
+            "inline <code>display:none</code> on visible facts). It always appends that Formula 1.0 tag completeness "
+            "was not checked. Facts in an ESMA MiCA namespace with another release date are named as an unknown "
+            "version. A numeric fact whose <code>@scale</code> or <code>@decimals</code> is beyond 1000 in absolute "
+            "value, or whose value is too large to compute, is named and left out of the duplicate comparison, and "
+            "so is a non-numeric fact whose <code>continuedAt</code> chain reaches an <code>ix:continuation</code> "
+            "that an earlier fact's chain already continues. The "
+            "table checks run under a regime that was stated or that the draft declares in its type field. Where "
+            "the regime was read from the wording alone, they run under the table whose entry point the "
+            "<code>link:schemaRef</code> names, and an issue names a disagreement between the two.</li>"
+            "<li><strong>Pass</strong>: never. This is a fail-closed format gate.</li></ul>"
+            "<p>Sources of the ESMA checks, read on 2026-12-03 in English: the MiCA Taxonomy 2025 package "
+            "(<code>mica_taxonomy_2025.zip</code>, v1.0.0, publicationDate 2025-03-31) at "
+            '<a href="https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025.zip">'
+            "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025.zip</a>, SHA-256 "
+            "<code>19921398b16cb2521f808965e5d058be8f68591c8f9d77d24eb9df2c14aae033</code>, whose concepts, types "
+            "and table membership the check's vocabulary equals; the MiCA White Paper Reporting Manual v1.0 "
+            "(ESMA65-55014868-14829, July 2025) at "
+            '<a href="https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_reporting_manual_v1.0.pdf">'
+            "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_reporting_manual_v1.0.pdf</a>, "
+            "whose Guidance numbers and violation codes the issues cite; and the MiCA XBRL Taxonomy documentation "
+            "v1.0 (ESMA65-955014868-14829, July 2025) at "
+            '<a href="https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025_documentation_v1.0.pdf">'
+            "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025_documentation_v1.0.pdf</a>, "
+            "whose section 3.5.1 dates each taxonomy release in its namespace. ESMA's document page "
+            '<a href="https://www.esma.europa.eu/document/mica-taxonomy-2025">'
+            "https://www.esma.europa.eu/document/mica-taxonomy-2025</a> linked the three files that day. The check "
+            "was first built on 2026-11-27 against the package and the manual of these names and versions.</p>"
         )
     if rule.rule_id == "COMMON.LEI_CHECK_DIGITS":
         return (
@@ -2525,8 +2664,13 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
         (
             "Reads draft metadata and percentages only. It does not test accuracy or decide whether a floor is met."
             if rule.rule_id == "ANNEX_II.G.DEPOSIT_FLOOR_REVIEW"
-            else "Checks file format, ESMA MiCA Taxonomy 2025 vocabulary/table entry points and offline ESMA "
-            "Reporting Manual v1.0 rules, not Formula 1.0 tag completeness."
+            else "Checks file format, ESMA MiCA Taxonomy 2025 vocabulary and table entry points and offline ESMA "
+            "Reporting Manual v1.0 rules, not Formula 1.0 tag completeness. Of the facts inside "
+            "<code>ix:hidden</code>, only text blocks (<code>textBlockItemType</code>) are reported as eligible for "
+            "transformation. Guidance 2.3.1 of the Reporting Manual admits a fact to <code>ix:hidden</code> only "
+            "where the Transformation Rules Registry has no rule for it, and the registry has not been read for "
+            "this check, so a hidden date, boolean or other fact that a transformation rule covers is not "
+            "reported."
             if rule.rule_id == "COMMON.IXBRL_TAGGING"
             else "Works offline on the characters of each code. It does not confirm that an LEI is registered, "
             "current or held by the entity the draft names."
@@ -2584,6 +2728,14 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
             "the HTML parser drops (a code inside <code>&lt;![CDATA[…]]&gt;</code>, or the part of a code inside one, "
             "is not read); in a JSON draft, anything outside its sections, such as the title. An entity that an XHTML "
             "or HTML document declares in its own DTD is not expanded, so a code given through one is not read. "
+            "In an XHTML or HTML file the contexts and units of Inline XBRL 1.1 (the <code>ix:resources</code> "
+            "element, under any prefix bound to that namespace) are left out of both readings, and a line break "
+            "stands in their place: read as text, their period dates and unit codes ran together into codes that "
+            "were named as malformed LEIs. <a href=\"COMMON.IXBRL_TAGGING.html\">COMMON.IXBRL_TAGGING</a> checks "
+            "the LEI of each context's entity identifier under Reporting Manual Guidance 2.1.1. Where that rule "
+            "does not check the identifier (in a saved iXBRL viewer page or a file that is not well-formed XML, "
+            "where it reads no context, and for an identifier with a scheme other than ISO 17442), no rule "
+            "checks it. "
             "A DOCX, PDF, XHTML or HTML file is read twice: with all its text, hidden text included, and as a reader "
             "sees it, without the text that the loader finds a reader cannot see. A code that is malformed or fails "
             "its check digits in either reading keeps the rule from passing, so hidden text that the second reading "
