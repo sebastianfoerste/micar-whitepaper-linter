@@ -14,15 +14,15 @@ Cellar served it:
   text .0004.03/DOC_1 of the same work. Each of these paragraphs reads the same, word for word, in the English
   consolidated text of 9 January 2024
   (https://publications.europa.eu/resource/cellar/92d9c8a8-b47a-11ee-b164-01aa75ed71a1.0006.02/DOC_2), as a
-  paragraph-level comparison of 2026-12-03 found. The Publications Office notice served that day lists six
-  corrigenda (32023R1114R(01) to R(06)) and one amending act (Regulation (EU) 2023/2869). The record of
-  2026-10-31 (docs/research/2026-10-31-oj-verification.md) names the two corrigenda that exist in English or
-  German and what they correct: R(03) of 2 May 2024 (English and German: Art. 45(4), Art. 81(15), point (a),
-  Art. 92(2) and Art. 111(1)) and R(04) of 30 October 2024 (German: Art. 20(3) and the term
-  "Krypto-Dienstleistung"). Neither names a provision cited here. The German Art. 9(1), 8(5), 12(2) and 51(11)
-  read on 2026-12-03 hold no form of that term; the German Art. 3(1), point (34), holds
-  "Kryptowerte-Dienstleistungen" and is not quoted here. The corrigenda themselves were not reread on
-  2026-12-03.
+  paragraph-level comparison of 2026-12-05 over the texts served on 2026-12-03 found. The Publications Office
+  notice served on 2026-12-03 lists six corrigenda (32023R1114R(01) to R(06)) and one amending act (Regulation
+  (EU) 2023/2869). The record of 2026-10-31 (docs/research/2026-10-31-oj-verification.md) names the two
+  corrigenda that exist in English or German and what they correct: R(03) of 2 May 2024 (English and German:
+  Art. 45(4), Art. 81(15), point (a), Art. 92(2) and Art. 111(1)) and R(04) of 30 October 2024 (German:
+  Art. 20(3) and the term "Krypto-Dienstleistung"). Neither names a provision cited here. The German
+  Art. 9(1), 8(5), 12(2) and 51(11) read on 2026-12-03 hold no form of that term; the German Art. 3(1), point
+  (34), holds "Kryptowerte-Dienstleistungen" and is not quoted here. The corrigenda themselves were not reread
+  on 2026-12-03.
 - Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, 3.12.2024): the numbers and the English and German
   names of the fields read here in Tables 2 to 4 of its Annex, and the fundraising targets E.3 and C.2 and the
   subscription goals E.4, E.5, C.3 and C.4, whose descriptions take an amount "in an official currency or any
@@ -426,9 +426,9 @@ def _check_timelines(
                 "daher auch eine Veröffentlichung am Startdatum der Zulassung zur Prüfung vor."
                 if is_de
                 else f"The publication date ({pub_lbl}) falls on or after the starting date of the offer to "
-                f"the public or admission to trading ({start_lbl}); Art. 9(1) MiCAR requires publication "
-                "before that starting date. The check follows the English text; the German text reads "
-                "differently for admission to trading (see the rule page)."
+                f"the public or admission to trading ({start_lbl}). The English text of Art. 9(1) MiCAR "
+                "requires publication before that starting date. The check follows the English text; the "
+                "German text reads differently for admission to trading (see the rule page)."
             )
         elif regime is WhitepaperType.EMT and pub_date >= start_date:
             issues.append(

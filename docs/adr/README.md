@@ -13,7 +13,7 @@
 | [0009](0009-marketing-communications.md) | Marketing communications under Art. 7 MiCAR | Accepted (2026-11-25) |
 | [0010](0010-strict-signoff-file.md) | A sign-off file for the never-pass gates of `--strict` | Accepted (2026-11-25) |
 | [0011](0011-declared-white-paper-type.md) | Read the declared white-paper type before inferring it from the prose | Accepted (decided 2026-11-10 in a Claude Code session on the owner's instruction to answer the open decisions) |
-| [0012](0012-native-ixbrl-reporting-manual-and-consistency.md) | Native offline iXBRL / ESMA Reporting Manual checks, Table 4 sustainability indicators, and cross-field consistency | Accepted (2026-11-27; amended 2026-12-03) |
+| [0012](0012-native-ixbrl-reporting-manual-and-consistency.md) | Native offline iXBRL / ESMA Reporting Manual checks, Table 4 sustainability indicators, and cross-field consistency | Accepted (2026-11-27; amended 2026-12-03 and 2026-12-05) |
 
 Each record has Status, Context, Options, Decision, Consequences and a non-negotiables check. "Accepted" records describe code in this repository; "Proposed" records describe nothing built yet, except ADR 0005, whose point rules are built for every Annex point that a template field carries.
 

@@ -159,10 +159,11 @@ def test_publication_vs_offer_start_dates():
         cross_field_issues({"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-04-15", "F.9": "2026-04-15"}, OTHER, False)
     )
     assert status == "review" and len(issues) == 1 and "Art. 9(1)" in issues[0]
-    # The English message says which language version the check follows, as the German message does.
+    # The English message says which language version the requirement and the check follow, as the German
+    # message does.
     assert issues[0].endswith(
-        "The check follows the English text; the German text reads differently for admission to trading "
-        "(see the rule page)."
+        "The English text of Art. 9(1) MiCAR requires publication before that starting date. The check follows "
+        "the English text; the German text reads differently for admission to trading (see the rule page)."
     )
     assert cross_field_issues(
         {"01": "2026-03-02", "F.5": "NEWT", "F.10": "2026-04-15", "F.9": "2026-04-16"}, OTHER, False
