@@ -630,6 +630,45 @@ def test_a_continuation_reached_by_two_facts_is_read_once_and_named(tmp_path: Pa
     ]
 
 
+def test_two_facts_that_name_the_same_missing_continuation_stay_in_the_duplicate_comparison(tmp_path: Path):
+    # Only a continuation that exists is claimed. Two facts whose continuedAt names the same missing id keep
+    # their own text, so different texts are an inconsistent duplicate under Guidance 2.2.4, and the shared
+    # chain issue does not name them.
+    desc = 'name="mica:DescriptionOfOtherTokenCharacteristicsExplanatory" contextRef="c" escape="true"'
+    shared = "an earlier fact's chain already continues"
+    different = _write(
+        tmp_path,
+        "missing-different.xhtml",
+        _esma_ixbrl(
+            body=(
+                f'<p><ix:nonNumeric {desc} continuedAt="nope">Text A</ix:nonNumeric></p>'
+                f'<p><ix:nonNumeric {desc} continuedAt="nope">Text B</ix:nonNumeric></p>'
+            )
+        ),
+    )
+    issues = validate_ixbrl(different, WhitepaperType.OTHER)
+    assert [i for i in issues if "inconsistentDuplicateNonnumericFactInInlineXbrlDocument" in i] == [
+        "Inconsistent duplicate non-numeric fact(s) for the same concept, context and language "
+        "(Reporting Manual Guidance 2.2.4: inconsistentDuplicateNonnumericFactInInlineXbrlDocument): "
+        "DescriptionOfOtherTokenCharacteristicsExplanatory."
+    ]
+    assert not any(shared in i for i in issues)
+    assert issues[-1] == COMPLETENESS_NOTE
+    same = _write(
+        tmp_path,
+        "missing-same.xhtml",
+        _esma_ixbrl(
+            body=(
+                f'<p><ix:nonNumeric {desc} continuedAt="nope">Text A</ix:nonNumeric></p>'
+                f'<p><ix:nonNumeric {desc} continuedAt="nope">Text A</ix:nonNumeric></p>'
+            )
+        ),
+    )
+    issues = validate_ixbrl(same, WhitepaperType.OTHER)
+    assert not any(shared in i or "inconsistentDuplicateNonnumeric" in i for i in issues)
+    assert issues and issues[-1] == COMPLETENESS_NOTE
+
+
 # --- Text facts (Guidance 2.4.2) and the regime the table checks use -----------------------------------------
 
 

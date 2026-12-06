@@ -138,6 +138,36 @@ def test_notification_to_publication_lead_times_and_submission_codes():
     assert cross_field_issues({"I.01": "2026-03-10", "B.8": "NEWT", "B.12": "2026-03-10"}, ART, False)[0] == "pass"
 
 
+def test_a_publication_before_notification_across_a_weekend_goes_to_review():
+    # No weekday lies between Saturday 2026-03-07 and Sunday 2026-03-08, or between Friday 2026-03-06 and
+    # Saturday 2026-03-07, so the signed weekday count is 0. The dates themselves show the publication first:
+    # ART and EMT MODI, which count no lead time, gave a pass, and Title II gave "Only 0 weekdays".
+    assert weekdays_between(date(2026, 3, 8), date(2026, 3, 7)) == 0
+    assert weekdays_between(date(2026, 3, 7), date(2026, 3, 6)) == 0
+    cases = (
+        (ART, {"I.01": "2026-03-08", "B.8": "NEWT", "B.12": "2026-03-07"}, "I.01", "B.12"),
+        (EMT, {"I.01": "2026-03-08", "B.5": "MODI", "B.9": "2026-03-07"}, "I.01", "B.9"),
+        (OTHER, {"01": "2026-03-08", "F.5": "NEWT", "F.10": "2026-03-07"}, "01", "F.10"),
+        (OTHER, {"01": "2026-03-07", "F.5": "NEWT", "F.10": "2026-03-06"}, "01", "F.10"),
+        (OTHER, {"01": "2026-03-08", "F.5": "MODI", "F.10": "2026-03-07"}, "01", "F.10"),
+    )
+    for regime, rows, notif, pub in cases:
+        notif_name, pub_name = FIELD_NAMES[regime][notif], FIELD_NAMES[regime][pub]
+        status, issues, note = _issues_and_note(cross_field_issues(rows, regime, False))
+        assert status == "review", (regime, rows)
+        assert issues == (
+            f"The publication date ({pub} ({pub_name})) is earlier than the date of notification "
+            f"({notif} ({notif_name})).",
+        ), (regime, rows)
+        assert note == f"Compared field groups: notification and publication dates ({notif}, {pub})."
+        status_de, issues_de, _ = _issues_and_note(cross_field_issues(rows, regime, True))
+        assert status_de == "review"
+        assert issues_de == (f"Das Datum der Veröffentlichung ({pub}) liegt vor dem Datum der Mitteilung ({notif}).",)
+    # CORR and EROR still skip the order check, as they skip the lead time.
+    for code in ("CORR", "EROR"):
+        assert cross_field_issues({"01": "2026-03-08", "F.5": code, "F.10": "2026-03-07"}, OTHER, False)[0] == "missing"
+
+
 def test_lead_time_across_public_holidays_goes_to_review():
     # 2026-03-16 to 2026-04-13 counts 20 weekdays across Good Friday and Easter Monday 2026; holidays are not
     # deducted, so the count stays within the review margin and never passes.

@@ -191,17 +191,20 @@ class _FactTexts:
 
     def with_continuations(self, fact: etree._Element) -> tuple[str, bool]:
         """The text of the fact followed by the text of its ix:continuation chain, and whether the chain
-        reaches a continuation that an earlier fact's chain already took (the text then stops there)."""
+        reaches a continuation that an earlier fact's chain already took (the text then stops there).
+
+        Only a continuation that exists is claimed, so two facts whose continuedAt names the same missing
+        id stay in the duplicate comparison with their own text."""
         parts = [self._own[fact]]
         taken: set[str] = set()
         cont_id = (fact.get("continuedAt") or "").strip()
         while cont_id and cont_id not in taken:
-            if cont_id in self._claimed:
-                return "".join(parts), True
-            taken.add(cont_id)
             cont = self._continuations.get(cont_id)
             if cont is None:
                 break
+            if cont_id in self._claimed:
+                return "".join(parts), True
+            taken.add(cont_id)
             parts.append(self._read(cont))
             cont_id = (cont.get("continuedAt") or "").strip()
         self._claimed |= taken

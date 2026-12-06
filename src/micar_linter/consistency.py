@@ -20,9 +20,10 @@ Cellar served it:
   corrigenda that exist in English or German and what they correct: R(03) of 2 May 2024 (English and German:
   Art. 45(4), Art. 81(15), point (a), Art. 92(2) and Art. 111(1)) and R(04) of 30 October 2024 (German:
   Art. 20(3) and the term "Krypto-Dienstleistung"). Neither names a provision cited here. The German
-  Art. 9(1), 8(5), 12(2) and 51(11) read on 2026-12-03 hold no form of that term; the German Art. 3(1), point
-  (34), holds "Kryptowerte-Dienstleistungen" and is not quoted here. The corrigenda themselves were not reread
-  on 2026-12-03.
+  Art. 8(5), 9(1), 12(2), 28 and 51(11) and (13) in the text read on 2026-12-03 hold no form of that term
+  (Art. 28 and 51(13) were checked for it on 2026-12-06); the German Art. 3(1), point (34), holds
+  "Kryptowerte-Dienstleistungen" and is not quoted here. The corrigenda themselves were not reread on
+  2026-12-03.
 - Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, 3.12.2024): the numbers and the English and German
   names of the fields read here in Tables 2 to 4 of its Annex, and the fundraising targets E.3 and C.2 and the
   subscription goals E.4, E.5, C.3 and C.4, whose descriptions take an amount "in an official currency or any
@@ -385,7 +386,6 @@ def _check_timelines(
     # 1. Notification to publication lead time (MiCAR Art. 8(5), 12(2), 51(11))
     if notif_date is not None and pub_date is not None and not is_corr:
         compared.add("lead", notif_field, pub_field)
-        wd = weekdays_between(notif_date, pub_date)
         lead: tuple[int, tuple[str, str]] | None = None
         if regime is WhitepaperType.OTHER:
             lead = (
@@ -395,7 +395,9 @@ def _check_timelines(
             )
         elif regime is WhitepaperType.EMT and not is_modi:
             lead = (_LEAD_DAYS, ("Art. 51(11)", "Art. 51 Abs. 11"))
-        if wd < 0:
+        # Compare the dates themselves: a publication on a Saturday and a notification on the next Sunday have
+        # no weekday between them, and the publication is still earlier.
+        if pub_date < notif_date:
             issues.append(
                 f"Das Datum der Veröffentlichung ({pub_lbl}) liegt vor dem Datum der Mitteilung "
                 f"({notif_lbl})."
@@ -405,6 +407,7 @@ def _check_timelines(
             )
         elif lead is not None:
             minimum, article = lead
+            wd = weekdays_between(notif_date, pub_date)
             issue = _lead_time_issue(wd, minimum, article, (notif_lbl, pub_lbl), is_modi, is_de)
             if issue:
                 issues.append(issue)
