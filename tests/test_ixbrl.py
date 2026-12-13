@@ -758,3 +758,125 @@ def test_loader_passes_a_worded_regime_as_such(tmp_path: Path):
     stated = load_whitepaper(path, whitepaper_type=WhitepaperType.OTHER).metadata["ixbrl_issues"]
     assert any("outside Table 2" in i for i in stated)
     assert not any("wording of the draft" in i for i in stated)
+
+
+def test_referenced_local_image_extension_mismatch_and_svg_scripts(tmp_path: Path):
+    fact = '<p><ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false">Token</ix:nonNumeric></p>'
+    (tmp_path / "logo.png").write_bytes(b"\xff\xd8\xff\xe0JFIF")
+    mismatch = _write(
+        tmp_path,
+        "mismatch.xhtml",
+        _esma_ixbrl(body=fact + '<p><img src="logo.png" alt="Logo"/></p>'),
+    )
+    issues = validate_ixbrl(mismatch, WhitepaperType.OTHER)
+    assert any("imageDoesNotMatchItsFileExtension" in i for i in issues)
+
+    (tmp_path / "valid.png").write_bytes(base64.b64decode(PNG_1X1_B64))
+    valid_ref = _write(
+        tmp_path,
+        "ok.xhtml",
+        _esma_ixbrl(body=fact + '<p><img src="valid.png?v=1#logo" alt="Logo"/></p>'),
+    )
+    assert validate_ixbrl(valid_ref, WhitepaperType.OTHER) == [COMPLETENESS_NOTE]
+
+    (tmp_path / "exec.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', encoding="utf-8"
+    )
+    svg_exec = _write(
+        tmp_path,
+        "svg_exec.xhtml",
+        _esma_ixbrl(body=fact + '<p><img src="exec.svg" alt="Chart"/></p>'),
+    )
+    exec_issues = validate_ixbrl(svg_exec, WhitepaperType.OTHER)
+    assert any("executableCodePresent" in i for i in exec_issues)
+    assert not any("imageDoesNotMatchItsFileExtension" in i for i in exec_issues)
+
+    # Path traversal outside base_dir, remote URLs, and missing files never fail or read outside base_dir.
+    outside = tmp_path.parent / "outside_secret.png"
+    outside_created = False
+    if not outside.exists():
+        outside.write_bytes(b"NOT_A_PNG")
+        outside_created = True
+    try:
+        sub = tmp_path / "sub"
+        sub.mkdir()
+        safe = _write(
+            sub,
+            "safe.xhtml",
+            _esma_ixbrl(
+                body=(
+                    fact
+                    + '<p><img src="../logo.png" alt="Up"/>'
+                    + '<img src="../../outside_secret.png" alt="Outside"/>'
+                    + '<img src="https://example.invalid/logo.png" alt="Remote"/>'
+                    + '<img src="missing.png" alt="Missing"/></p>'
+                )
+            ),
+        )
+        # ../logo.png sits outside sub/ (relative to sub/ it goes above base_dir!), so it is ignored too.
+        assert validate_ixbrl(safe, WhitepaperType.OTHER) == [COMPLETENESS_NOTE]
+    finally:
+        if outside_created:
+            outside.unlink(missing_ok=True)
+
+
+def test_tagged_text_fact_only_in_foreign_language(tmp_path: Path):
+    foreign = _write(
+        tmp_path,
+        "foreign_lang.xhtml",
+        _esma_ixbrl(
+            root_attrs='xml:lang="en"',
+            body='<p><ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false" xml:lang="de">Muster</ix:nonNumeric></p>',
+        ),
+    )
+    issues = validate_ixbrl(foreign, WhitepaperType.OTHER)
+    assert any(
+        "taggedTextFactOnlyInLanguagesOtherThanLanguageOfAReport" in i and "NameOfOtherToken" in i
+        for i in issues
+    )
+
+    # Bilingual facts (both report language and another language for the same concept+context) pass.
+    bilingual = _write(
+        tmp_path,
+        "bilingual.xhtml",
+        _esma_ixbrl(
+            root_attrs='xml:lang="en"',
+            body=(
+                '<p><ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false" xml:lang="de">Muster</ix:nonNumeric>'
+                '<ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false" xml:lang="en">Sample</ix:nonNumeric></p>'
+            ),
+        ),
+    )
+    assert validate_ixbrl(bilingual, WhitepaperType.OTHER) == [COMPLETENESS_NOTE]
+
+    # Regional subtags match the primary report language subtag.
+    regional = _write(
+        tmp_path,
+        "regional.xhtml",
+        _esma_ixbrl(
+            root_attrs='xml:lang="en"',
+            body='<p><ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false" xml:lang="en-GB">Token</ix:nonNumeric></p>',
+        ),
+    )
+    assert validate_ixbrl(regional, WhitepaperType.OTHER) == [COMPLETENESS_NOTE]
+
+    # When root omits xml:lang, ix:references provides the report language.
+    via_refs = _write(
+        tmp_path,
+        "via_refs.xhtml",
+        _esma_ixbrl(
+            root_attrs="",
+            body='<p><ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false" xml:lang="fr">Jeton</ix:nonNumeric></p>',
+        ),
+    )
+    ref_issues = validate_ixbrl(via_refs, WhitepaperType.OTHER)
+    assert any("taggedTextFactOnlyInLanguagesOtherThanLanguageOfAReport" in i for i in ref_issues)
+
+    # Unknown report language skips the foreign-only check rather than guessing.
+    no_report_lang_html = _esma_ixbrl(
+        root_attrs="",
+        body='<p><ix:nonNumeric name="mica:NameOfOtherToken" contextRef="c" escape="false" xml:lang="fr">Jeton</ix:nonNumeric></p>',
+    ).replace('<ix:references xml:lang="en">', "<ix:references>")
+    unknown_lang = _write(tmp_path, "unknown_report_lang.xhtml", no_report_lang_html)
+    assert validate_ixbrl(unknown_lang, WhitepaperType.OTHER) == [COMPLETENESS_NOTE]
+

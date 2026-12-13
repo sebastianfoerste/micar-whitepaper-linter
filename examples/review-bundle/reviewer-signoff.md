@@ -5,9 +5,9 @@ It does not certify a white paper, approve a notification or replace legal revie
 
 - Document title: Synthetic EuroStable ART White Paper
 - White paper type: art
-- Generated at: 2026-12-05T11:16:24.707892+00:00
+- Generated at: 2026-12-13T20:02:46.594590+00:00
 - Automated status: Blocked
-- Open blocker count: 3
+- Open blocker count: 4
 
 ## Extraction Notes
 
@@ -24,6 +24,7 @@ The linter recorded these notes while reading the draft. They can qualify any au
 
 ## Blockers
 
+- COMMON.SUMMARY
 - COMMON.IXBRL_TAGGING
 - ANNEX_II.G.DEPOSIT_FLOOR_REVIEW
 - ANNEX_II.G.CUSTODY

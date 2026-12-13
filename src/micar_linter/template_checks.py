@@ -479,6 +479,15 @@ def _described_items(answer: str) -> list[str]:
     return [item for segment in segments for item in _items(_SPACED_DASH.split(segment, maxsplit=1)[0])]
 
 
+def extract_dti_codes(answer: str) -> tuple[str, ...]:
+    """Return normalized 9-character ISO 24165 DTI codes parsed from a DTI field answer."""
+    bare = _bare(answer)
+    if not bare:
+        return ()
+    items = _described_items(_LABEL_WORDS.sub("", bare))
+    return tuple(item.upper() for item in items if _DTI.match(item))
+
+
 def _code_head(answer: str) -> list[str]:
     """The codes an answer opens with, before a description: "ATTR - admission to trading" gives ["ATTR"]."""
     head = re.split(r"\s[-\u2013\u2014]\s|\s?[:(\u2013\u2014]", _bare(answer), maxsplit=1)[0]

@@ -738,8 +738,12 @@ def test_public_title_ii_documents_yield_their_lettered_parts():
         if not is_numbered_layout(extract_numbered_fields(path)):
             continue
         numbered += 1
-        with pytest.raises(SystemExit):
-            load_whitepaper(path)
+        try:
+            detected = load_whitepaper(path)
+        except SystemExit:
+            pass
+        else:
+            assert detected.type is WhitepaperType.OTHER
         report = lint_whitepaper(load_whitepaper(path, WhitepaperType.OTHER))
         missing = {finding.rule.rule_id for finding in report.missing}
         assert not missing & {f"ANNEX_I.{part}" for part in "ABCDEFGHI"}, path.name

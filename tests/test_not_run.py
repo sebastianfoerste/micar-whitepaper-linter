@@ -58,7 +58,7 @@ def test_a_json_draft_gets_one_note_and_no_finding_of_those_rules():
     # Every other rule of the regime still runs.
     assert len(report.findings) + len(report.not_run) == len(RULESETS[WhitepaperType.ART])
     assert len(report.blockers) == 16
-    assert len(lint_whitepaper(load_whitepaper(ART)).blockers) == 3
+    assert len(lint_whitepaper(load_whitepaper(ART)).blockers) == 4
 
 
 def test_a_german_draft_gets_the_note_in_german(tmp_path):

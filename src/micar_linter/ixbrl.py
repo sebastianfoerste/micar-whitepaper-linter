@@ -536,6 +536,8 @@ def _check_facts(
     active_regime: WhitepaperType | None,
     langs: dict[etree._Element, str],
     texts: _FactTexts,
+    *,
+    report_lang: str = "",
 ) -> list[str]:
     """Check concept membership, element types, decimals, @escape, xml:lang and duplicates."""
     issues: list[str] = []
@@ -549,6 +551,8 @@ def _check_facts(
     missing_lang = 0
     uncomputable: set[str] = set()
     shared_chain: set[str] = set()
+    report_primary = report_lang.lower().split("-", 1)[0] if report_lang else ""
+    text_fact_langs: dict[tuple[str, str], set[str]] = defaultdict(set)
 
     # Collect across all known MiCA facts for duplicate detection.
     numeric_groups: dict[tuple[str, str, str], list[tuple[Decimal, Decimal | None]]] = defaultdict(list)
@@ -591,8 +595,11 @@ def _check_facts(
             # Guidance 2.4.2 asks xml:lang of text facts only, and only a text fact has a language
             # (TEXT_FACT_TYPES). A concept outside the taxonomy keeps its language in the duplicate key.
             is_text_fact = concept_type in TEXT_FACT_TYPES
-            if is_text_fact and not lang:
-                missing_lang += 1
+            if is_text_fact:
+                if not lang:
+                    missing_lang += 1
+                else:
+                    text_fact_langs[(local, ctx_ref)].add(lang.lower().split("-", 1)[0])
             key_lang = lang.lower() if is_text_fact or concept_type is None else ""
             text, shared = texts.with_continuations(fact)
             if shared:
@@ -659,6 +666,20 @@ def _check_facts(
             f"{missing_lang} non-nil text fact(s) (string, text block or LEI concepts) lack an inherited or "
             "element xml:lang attribute (Reporting Manual Guidance 2.4.2: undefinedLanguageForTextFact)."
         )
+    if report_primary:
+        foreign_only = {
+            local
+            for (local, _ctx), fact_langs in text_fact_langs.items()
+            if report_primary not in fact_langs
+        }
+        if foreign_only:
+            issues.append(
+                "Text fact(s) are tagged only in a language other than the report language "
+                f"('{report_lang}') (Reporting Manual Guidance 2.4.2: "
+                "taggedTextFactOnlyInLanguagesOtherThanLanguageOfAReport): "
+                + ", ".join(sorted(foreign_only)[:10])
+                + ("." if len(foreign_only) <= 10 else " (and more).")
+            )
 
     inconsistent_numeric: set[str] = set()
     for (local, _ctx, _unit), entries in numeric_groups.items():
@@ -720,20 +741,72 @@ def _has_executable_uri(uri: str) -> bool:
     return cleaned.startswith(("javascript:", "vbscript:"))
 
 
-def _check_img_element(img: etree._Element) -> tuple[bool, bool, bool, bool, bool]:
+def _check_image_bytes(kind: str, raw: bytes) -> tuple[bool, bool]:
+    """Return `(mismatch, has_executable_svg)` for PNG/GIF/JPEG/SVG bytes against MIME or suffix."""
+    if kind in ("image/png", ".png"):
+        return not raw.startswith(b"\x89PNG\r\n\x1a\n"), False
+    if kind in ("image/gif", ".gif"):
+        return not raw.startswith((b"GIF87a", b"GIF89a")), False
+    if kind in ("image/jpeg", ".jpg", ".jpeg"):
+        return not raw.startswith(b"\xff\xd8\xff"), False
+    svg_text = raw.decode("utf-8", errors="ignore")
+    bad_svg = not _SVG_TAG.search(svg_text)
+    has_exec = bool(
+        re.search(r"<\s*(?:[a-z0-9_+-]+:)?script\b", svg_text, re.IGNORECASE)
+        or re.search(r"\bon[a-z]{3,}\s*=", svg_text, re.IGNORECASE)
+        or re.search(r"(?:javascript|vbscript):", svg_text, re.IGNORECASE)
+    )
+    return bad_svg, has_exec
+
+
+def _check_img_element(
+    img: etree._Element,
+    *,
+    base_dir: Path | None = None,
+) -> tuple[bool, bool, bool, bool, bool]:
     """Return `(missing_mime, bad_mime_bytes, unsupported_format, bad_extension, has_exec)` for `<img>`."""
     src = (img.get("src") or "").strip()
     if not src:
         return False, False, False, False, False
     if not src.lower().startswith("data:"):
         try:
-            url_path = urlparse(src).path
+            parsed = urlparse(src)
+            url_path = parsed.path
+            scheme = parsed.scheme
+            netloc = parsed.netloc
         except ValueError:
             # urlparse rejects some addresses, such as an unclosed IPv6 host. The part before "?" or "#"
             # stands in for the path.
             url_path = re.split(r"[?#]", src, maxsplit=1)[0]
-        suffix = Path(url_path).suffix.lower()
-        return False, False, bool(suffix and suffix not in _SUPPORTED_IMAGE_SUFFIXES), False, False
+            scheme = ""
+            netloc = ""
+        decoded_path = unquote(url_path)
+        suffix = Path(decoded_path).suffix.lower()
+        if suffix and suffix not in _SUPPORTED_IMAGE_SUFFIXES:
+            return False, False, True, False, False
+        if (
+            suffix in _SUPPORTED_IMAGE_SUFFIXES
+            and base_dir is not None
+            and not scheme
+            and not netloc
+            and decoded_path
+            and not decoded_path.startswith(("/", "\\"))
+            and not Path(decoded_path).is_absolute()
+        ):
+            base_resolved = base_dir.resolve()
+            try:
+                candidate = (base_resolved / decoded_path).resolve()
+            except (OSError, ValueError):
+                return False, False, False, False, False
+            if candidate.is_relative_to(base_resolved) and candidate.is_file():
+                try:
+                    with candidate.open("rb") as fh:
+                        raw = fh.read(524288 if suffix == ".svg" else 32)
+                except OSError:
+                    return False, False, False, False, False
+                bad_ext, has_exec = _check_image_bytes(suffix, raw)
+                return False, False, False, bad_ext, has_exec
+        return False, False, False, False, False
 
     if "," not in src:
         return True, False, False, False, False
@@ -754,25 +827,15 @@ def _check_img_element(img: etree._Element) -> tuple[bool, bool, bool, bool, boo
     except (ValueError, binascii.Error):
         return False, True, False, False, False
 
-    if mime == "image/png":
-        return False, not decoded_raw.startswith(b"\x89PNG\r\n\x1a\n"), False, False, False
-    if mime == "image/gif":
-        return False, not decoded_raw.startswith((b"GIF87a", b"GIF89a")), False, False, False
-    if mime == "image/jpeg":
-        return False, not decoded_raw.startswith(b"\xff\xd8\xff"), False, False, False
-
-    # image/svg+xml
-    svg_text = decoded_raw.decode("utf-8", errors="ignore")
-    bad_svg = not _SVG_TAG.search(svg_text)
-    has_exec = bool(
-        re.search(r"<\s*(?:[a-z0-9_+-]+:)?script\b", svg_text, re.IGNORECASE)
-        or re.search(r"\bon[a-z]{3,}\s*=", svg_text, re.IGNORECASE)
-        or re.search(r"(?:javascript|vbscript):", svg_text, re.IGNORECASE)
-    )
-    return False, bad_svg, False, False, has_exec
+    bad_mime, has_exec = _check_image_bytes(mime, decoded_raw)
+    return False, bad_mime, False, False, has_exec
 
 
-def _check_restrictions(nodes: list[tuple[etree._Element, bool, bool, str]]) -> list[str]:
+def _check_restrictions(
+    nodes: list[tuple[etree._Element, bool, bool, str]],
+    *,
+    base_dir: Path | None = None,
+) -> list[str]:
     """Check Reporting Manual Guidance 2.3.1, 2.3.2, 2.4.1, 2.4.3 and 2.4.4 in one pass over `_walk`."""
     issues: list[str] = []
     hidden_refs: set[str] = set()
@@ -786,6 +849,7 @@ def _check_restrictions(nodes: list[tuple[etree._Element, bool, bool, str]]) -> 
     missing_mime = False
     bad_mime = False
     unsupported_img = False
+    bad_ext = False
     hidden_by_css = 0
 
     for el, in_hidden, styled_none, _lang in nodes:
@@ -816,10 +880,11 @@ def _check_restrictions(nodes: list[tuple[etree._Element, bool, bool, str]]) -> 
             if "stylesheet" in rel_tokens and href and not href.lower().startswith("data:"):
                 external_css = True
         if local == "img":
-            m_mime, b_mime, u_fmt, _b_ext, img_exec = _check_img_element(el)
+            m_mime, b_mime, u_fmt, b_ext, img_exec = _check_img_element(el, base_dir=base_dir)
             missing_mime = missing_mime or m_mime
             bad_mime = bad_mime or b_mime
             unsupported_img = unsupported_img or u_fmt
+            bad_ext = bad_ext or b_ext
             exec_code = exec_code or img_exec
 
         for attr_name, attr_val in el.attrib.items():
@@ -881,6 +946,11 @@ def _check_restrictions(nodes: list[tuple[etree._Element, bool, bool, str]]) -> 
             "An embedded base64 <img> payload does not match its declared MIME type "
             "(Reporting Manual Guidance 2.4.1: incorrectMIMETypeSpecified)."
         )
+    if bad_ext:
+        issues.append(
+            "A referenced image file's content does not match its file extension "
+            "(Reporting Manual Guidance 2.4.1: imageDoesNotMatchItsFileExtension)."
+        )
     if unsupported_img:
         issues.append(
             "Document includes an image outside PNG, GIF, JPEG and SVG formats "
@@ -902,6 +972,23 @@ def _check_restrictions(nodes: list[tuple[etree._Element, bool, bool, str]]) -> 
             "display:none (Reporting Manual Guidance 2.4.4)."
         )
     return issues
+
+
+def _report_language(tree: etree._ElementTree) -> str:
+    """Return the document's primary language (`xml:lang` on root, else consistent `ix:references`)."""
+    root_lang = (tree.getroot().get(_XML_LANG) or "").strip()
+    if root_lang:
+        return root_lang
+    ref_langs: list[str] = []
+    for el in tree.xpath("//ix:header/ix:references", namespaces={"ix": IX_NAMESPACE}):
+        lang = (el.get(_XML_LANG) or "").strip()
+        if lang:
+            ref_langs.append(lang)
+    if ref_langs:
+        primaries = {val.lower().split("-", 1)[0] for val in ref_langs}
+        if len(primaries) == 1:
+            return ref_langs[0]
+    return ""
 
 
 def validate_ixbrl(
@@ -980,8 +1067,17 @@ def validate_ixbrl(
     issues.extend(schema_issues)
     issues.extend(_check_contexts(tree, all_facts))
     active_regime = whitepaper_type or schema_regime or worded_type
-    issues.extend(_check_facts(mica_facts, active_regime, langs, _FactTexts(all_facts, continuations)))
-    issues.extend(_check_restrictions(nodes))
+    report_lang = _report_language(tree)
+    issues.extend(
+        _check_facts(
+            mica_facts,
+            active_regime,
+            langs,
+            _FactTexts(all_facts, continuations),
+            report_lang=report_lang,
+        )
+    )
+    issues.extend(_check_restrictions(nodes, base_dir=path.resolve().parent))
 
     issues.append(COMPLETENESS_NOTE)
     return issues

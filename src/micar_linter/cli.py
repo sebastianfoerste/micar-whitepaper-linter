@@ -11,7 +11,7 @@ from pathlib import Path
 
 from micar_linter import __version__
 from micar_linter.artifact_manifest import build_artifact_manifest, render_artifact_manifest
-from micar_linter.batch import build_batch_review_pack, render_batch_review_pack
+from micar_linter.batch import build_batch_review_pack, collect_batch_entries, render_batch_review_pack
 from micar_linter.ci_outputs import render_annotations, render_sarif, render_summary
 from micar_linter.collaboration_workspace import (
     build_change_set,
@@ -22,6 +22,7 @@ from micar_linter.collaboration_workspace import (
 )
 from micar_linter.coverage import build_coverage_matrix, render_coverage_matrix
 from micar_linter.linter import lint_marketing, lint_whitepaper
+from micar_linter.portfolio import build_portfolio_report, render_portfolio_report
 from micar_linter.remediation import render_remediation_report
 from micar_linter.report import render_audit_log, render_coverage_table, render_json, render_text
 from micar_linter.review_bundle import write_review_bundle
@@ -185,6 +186,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to write a JSON batch review pack when the input path is a directory.",
     )
     parser.add_argument(
+        "--portfolio-output",
+        type=Path,
+        help=(
+            "Path to write a trading-platform cross-file portfolio JSON report when the input path is a "
+            "directory (Art. 143(2)(b) MiCAR)."
+        ),
+    )
+    parser.add_argument(
         "--workspace-output",
         type=Path,
         help=("Path to write a local white paper vault, interactive review table and reusable playbook."),
@@ -308,6 +317,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.path.is_dir():
         return _run_batch(args)
+
+    if args.portfolio_output:
+        print("error: --portfolio-output requires a directory input", file=sys.stderr)
+        return 2
 
     whitepaper = load_whitepaper(args.path, WhitepaperType(args.type) if args.type else None)
     if args.lang != "auto":
@@ -457,6 +470,7 @@ _MARKETING_UNSUPPORTED = (
     "coverage",
     "review_bundle_dir",
     "batch_output",
+    "portfolio_output",
     "workspace_output",
     "collaboration_bundle_dir",
     "workflow_action",
@@ -566,36 +580,76 @@ def _run_review_table_comparison(args: argparse.Namespace, paths: list[Path]) ->
 
 
 def _run_batch(args: argparse.Namespace) -> int:
-    if not args.batch_output:
-        print("error: directory input requires --batch-output <path>", file=sys.stderr)
+    if not args.batch_output and not args.portfolio_output:
+        print(
+            "error: directory input requires --batch-output <path> (or --portfolio-output <path>)",
+            file=sys.stderr,
+        )
         return 2
 
-    pack = build_batch_review_pack(args.path)
-    try:
-        args.batch_output.parent.mkdir(parents=True, exist_ok=True)
-        args.batch_output.write_text(render_batch_review_pack(pack), encoding="utf-8")
-    except OSError as exc:
-        print(f"error: cannot write batch review pack to {args.batch_output}: {exc}", file=sys.stderr)
-        return 2
+    precollected = collect_batch_entries(args.path)
+    pack = (
+        build_batch_review_pack(args.path, precollected=precollected)
+        if args.batch_output
+        else None
+    )
+    portfolio = (
+        build_portfolio_report(args.path, precollected=precollected)
+        if args.portfolio_output
+        else None
+    )
+
+    if args.batch_output and pack is not None:
+        try:
+            args.batch_output.parent.mkdir(parents=True, exist_ok=True)
+            args.batch_output.write_text(render_batch_review_pack(pack), encoding="utf-8")
+        except OSError as exc:
+            print(f"error: cannot write batch review pack to {args.batch_output}: {exc}", file=sys.stderr)
+            return 2
+
+    if args.portfolio_output and portfolio is not None:
+        try:
+            args.portfolio_output.parent.mkdir(parents=True, exist_ok=True)
+            args.portfolio_output.write_text(render_portfolio_report(portfolio), encoding="utf-8")
+        except OSError as exc:
+            print(f"error: cannot write portfolio report to {args.portfolio_output}: {exc}", file=sys.stderr)
+            return 2
 
     if args.json:
-        print(render_batch_review_pack(pack), end="")
+        if portfolio is not None:
+            print(render_portfolio_report(portfolio), end="")
+        elif pack is not None:
+            print(render_batch_review_pack(pack), end="")
     else:
-        print(
-            (
-                "Batch review pack written to {path}. Supported files: {supported}. "
-                "Blocked files: {blocked}. Failed files: {failed}."
-            ).format(
-                path=args.batch_output,
-                supported=pack["summary"]["supported_files"],
-                blocked=pack["summary"]["blocked_files"],
-                failed=pack["summary"]["failed_files"],
+        if pack is not None:
+            print(
+                (
+                    "Batch review pack written to {path}. Supported files: {supported}. "
+                    "Blocked files: {blocked}. Failed files: {failed}."
+                ).format(
+                    path=args.batch_output,
+                    supported=pack["summary"]["supported_files"],
+                    blocked=pack["summary"]["blocked_files"],
+                    failed=pack["summary"]["failed_files"],
+                )
             )
-        )
+        if portfolio is not None:
+            print(
+                (
+                    "Portfolio report written to {path}. Supported files: {supported}. "
+                    "Blocked files: {blocked}. Failed files: {failed}. Cross-file findings: {cross}."
+                ).format(
+                    path=args.portfolio_output,
+                    supported=portfolio["summary"]["supported_files"],
+                    blocked=portfolio["summary"]["blocked_files"],
+                    failed=portfolio["summary"]["failed_files"],
+                    cross=portfolio["summary"]["cross_file_findings"],
+                )
+            )
 
     # A file that could not be linted was not checked, so --strict fails closed on it, and on a run that
     # linted no file at all.
-    summary = pack["summary"]
+    summary = (portfolio or pack)["summary"]
     if args.strict and (
         summary["blocked_files"] or summary["failed_files"] or not summary["supported_files"]
     ):

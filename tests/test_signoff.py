@@ -18,10 +18,19 @@ FILLER = " This synthetic sentence only adds length and states no fact about any
 
 
 def gate_only_draft(tmp_path: Path) -> Path:
-    """The synthetic Title II example, lengthened where it is thin, so the iXBRL gate is its only open blocker."""
+    """The synthetic Title II example, lengthened and with the Art. 6(7) warning, so iXBRL is its sole blocker."""
     draft = json.loads((EXAMPLES / "other-crypto-asset.json").read_text(encoding="utf-8"))
     sections = draft["sections"]
-    sections["summary"] += FILLER * 2
+    warning = (
+        "This summary should be read as an introduction to the crypto-asset white paper. The prospective holder "
+        "should base any decision to purchase this crypto-asset on the content of the crypto-asset white paper as "
+        "a whole and not on the summary alone. The offer to the public of this crypto-asset does not constitute "
+        "an offer or solicitation to purchase financial instruments and any such offer or solicitation can be made "
+        "only by means of a prospectus or other offer documents pursuant to the applicable national law. This "
+        "crypto-asset white paper does not constitute a prospectus as referred to in Regulation (EU) 2017/1129 or "
+        "any other offer document pursuant to Union or national law. "
+    )
+    sections["summary"] = warning + sections["summary"] + FILLER * 2
     sections["risks"] += FILLER * 4
     sections["offeror"] += " The name of the offeror is MeshCompute Labs UG (haftungsbeschränkt)."
     path = tmp_path / "draft.json"
