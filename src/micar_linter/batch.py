@@ -14,10 +14,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from micar_linter.artifact_manifest import build_artifact_manifest, file_sha256
+from micar_linter.artifact_manifest import build_artifact_manifest
 from micar_linter.document_loader import LoadedDocument, load_document
-from micar_linter.linter import lint_whitepaper
-from micar_linter.whitepaper import load_whitepaper
+from micar_linter.portfolio import scan_directory as collect_batch_entries
 
 BATCH_SCHEMA = "micar-whitepaper-linter.batch-review-pack.v1"
 STUDY_FINDINGS_SCHEMA = "micar-whitepaper-linter.title-ii-annex-i-study-findings.v1"
@@ -288,42 +287,39 @@ STUDY_RULES: tuple[StudyRule, ...] = (
 )
 
 
-def build_batch_review_pack(root: Path, generated_at: datetime | None = None) -> dict[str, Any]:
+def build_batch_review_pack(
+    root: Path,
+    generated_at: datetime | None = None,
+    *,
+    precollected: tuple[list[tuple[Path, str, Any, Any]], list[str]] | None = None,
+) -> dict[str, Any]:
     timestamp = generated_at or datetime.now(UTC)
+    entries, warnings = precollected if precollected is not None else collect_batch_entries(root)
     files: list[dict[str, Any]] = []
-    warnings: list[str] = []
 
-    for path in sorted(item for item in root.rglob("*") if item.is_file()):
-        if path.suffix.lower() not in SUPPORTED_SUFFIXES:
-            warnings.append(f"unsupported-file:{path}")
-            continue
-        try:
-            whitepaper = load_whitepaper(path)
-            report = lint_whitepaper(whitepaper)
-            manifest = build_artifact_manifest(report, source_path=path, output_paths=[])
-            blocker_rule_ids = [finding.rule.rule_id for finding in report.blockers]
-            files.append(
-                {
-                    "path": str(path),
-                    "source_hash": file_sha256(path),
-                    "whitepaper_type": report.whitepaper_type.value,
-                    "summary_counts": {
-                        "pass": len(report.passed),
-                        "review": len(report.needs_review),
-                        "missing": len(report.missing),
-                        "blockers": len(report.blockers),
-                        "total": len(report.findings),
-                    },
-                    "blocker_rule_ids": blocker_rule_ids,
-                    "manifest_digest": manifest["overall_digest"],
-                    "per_file_eligibility": {
-                        "machine_export_ready": not blocker_rule_ids,
-                        "review_required": True,
-                    },
-                }
-            )
-        except SystemExit as exc:
-            warnings.append(f"lint-failed:{path}:{exc}")
+    for path, source_hash, _whitepaper, report in entries:
+        manifest = build_artifact_manifest(report, source_path=path, output_paths=[])
+        blocker_rule_ids = [finding.rule.rule_id for finding in report.blockers]
+        files.append(
+            {
+                "path": str(path),
+                "source_hash": source_hash,
+                "whitepaper_type": report.whitepaper_type.value,
+                "summary_counts": {
+                    "pass": len(report.passed),
+                    "review": len(report.needs_review),
+                    "missing": len(report.missing),
+                    "blockers": len(report.blockers),
+                    "total": len(report.findings),
+                },
+                "blocker_rule_ids": blocker_rule_ids,
+                "manifest_digest": manifest["overall_digest"],
+                "per_file_eligibility": {
+                    "machine_export_ready": not blocker_rule_ids,
+                    "review_required": True,
+                },
+            }
+        )
 
     payload = {
         "schema": BATCH_SCHEMA,

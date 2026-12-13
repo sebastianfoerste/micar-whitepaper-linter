@@ -1,0 +1,47 @@
+name: citation-watch
+
+on:
+  schedule:
+    # Weekly check for EU primary-source MiCAR acts and ESMA taxonomy updates.
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check Cellar acts and ESMA taxonomy links
+        id: watch
+        run: |
+          set +e
+          python3 scripts/citation_watch.py --markdown-out "${RUNNER_TEMP}/watch-report.md"
+          status=$?
+          set -e
+          cat "${RUNNER_TEMP}/watch-report.md" >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${status}" -eq 10 ]; then
+            echo "drift=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          echo "drift=false" >> "${GITHUB_OUTPUT}"
+          exit "${status}"
+      - name: Open or update tracking issue on drift
+        if: steps.watch.outputs.drift == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          WATCH_TITLE: "[citation-watch] EU MiCAR primary law or ESMA taxonomy update detected"
+        run: |
+          existing=$(gh issue list --repo "${GH_REPO}" --state open --search "in:title ${WATCH_TITLE}" --json number,title --jq '.[] | select(.title == env.WATCH_TITLE) | .number' | head -n 1)
+          if [ -n "${existing}" ]; then
+            gh issue comment "${existing}" --repo "${GH_REPO}" --body-file "${RUNNER_TEMP}/watch-report.md"
+          else
+            gh issue create --repo "${GH_REPO}" --title "${WATCH_TITLE}" --body-file "${RUNNER_TEMP}/watch-report.md"
+          fi

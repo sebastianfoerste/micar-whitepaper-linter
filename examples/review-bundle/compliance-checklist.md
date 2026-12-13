@@ -4,7 +4,7 @@
 - **Regime/Type**: ART
 - **Source File**: examples/art-stablecoin.json
 - **SHA-256 Checksum**: `eb1fa481e730137719b20c81986c85a1a5343fc350f8e149ef1c55402df01024`
-- **Review Timestamp**: 2026-12-05 11:16:24
+- **Review Timestamp**: 2026-12-13 21:02:46
 
 ## Extraction Notes
 
@@ -16,7 +16,7 @@ The linter recorded these notes while reading the draft. They can qualify any au
 
 | Rule ID | Citation | Description | Severity | Status | Reviewer Checked |
 |---|---|---|---|---|---|
-| `COMMON.SUMMARY` | Art. 6 Abs. 7, Art. 19 Abs. 6, Art. 51 Abs. 6 MiCAR | Plain-language summary | BLOCKER | **PASS** | [x] |
+| `COMMON.SUMMARY` | Art. 6 Abs. 7, Art. 19 Abs. 6, Art. 51 Abs. 6 MiCAR | Plain-language summary | BLOCKER | **REVIEW** | [ ] |
 | `COMMON.RISK_WARNING` | Art. 6 Abs. 5, Art. 19 Abs. 4, Art. 51 Abs. 4 MiCAR | Mandatory risk warning statement | BLOCKER | **PASS** | [x] |
 | `COMMON.MANAGEMENT_STATEMENT` | Art. 6 Abs. 6, Art. 19 Abs. 5, Art. 51 Abs. 5 MiCAR | Statement by the management body on completeness, fairness, and clarity | BLOCKER | **PASS** | [x] |
 | `COMMON.NOTIFICATION_DATE` | Art. 6 Abs. 8, Art. 19 Abs. 7, Art. 51 Abs. 7 MiCAR | Date of notification to the competent authority | MAJOR | **PASS** | [x] |
@@ -40,10 +40,10 @@ The linter recorded these notes while reading the draft. They can qualify any au
 
 ## Summary of Findings
 
-- **Passed Checks**: 18
-- **Under Review**: 2
+- **Passed Checks**: 17
+- **Under Review**: 3
 - **Missing Sections**: 1
-- **BLOCKER Issues**: 3
+- **BLOCKER Issues**: 4
 
 > [!WARNING]
 > **BLOCKER issues are currently open.** The draft is not package-ready for an external review or filing workflow until the gaps are cured and a lawyer has signed off.

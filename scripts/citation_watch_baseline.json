@@ -1,0 +1,85 @@
+{
+  "verified_on": "2026-12-13",
+  "act_celex": {
+    "MiCAR": "32023R1114",
+    "VO (EU) 2024/2984": "32024R2984",
+    "VO (EU) 2025/421": "32025R0421",
+    "VO (EU) 2025/422": "32025R0422",
+    "Richtlinie 2009/110/EG": "32009L0110"
+  },
+  "cellar": {
+    "32023R1114": {
+      "amended_by": [
+        "32023R2869"
+      ],
+      "corrected_by": [
+        "32023R1114R(01)",
+        "32023R1114R(02)",
+        "32023R1114R(03)",
+        "32023R1114R(04)",
+        "32023R1114R(05)",
+        "32023R1114R(06)"
+      ],
+      "proposed_amendments": [
+        "52025PC0943"
+      ],
+      "consolidated": [
+        "02023R1114-20230609",
+        "02023R1114-20240109"
+      ]
+    },
+    "32024R2984": {
+      "amended_by": [],
+      "corrected_by": [],
+      "proposed_amendments": [],
+      "consolidated": []
+    },
+    "32025R0421": {
+      "amended_by": [],
+      "corrected_by": [],
+      "proposed_amendments": [],
+      "consolidated": []
+    },
+    "32025R0422": {
+      "amended_by": [],
+      "corrected_by": [],
+      "proposed_amendments": [],
+      "consolidated": []
+    },
+    "32009L0110": {
+      "amended_by": [
+        "32015L2366"
+      ],
+      "corrected_by": [
+        "32009L0110R(01)",
+        "32009L0110R(02)",
+        "32009L0110R(03)",
+        "32009L0110R(04)",
+        "32009L0110R(05)"
+      ],
+      "proposed_amendments": [
+        "52013PC0547",
+        "52023PC0366"
+      ],
+      "consolidated": [
+        "02009L0110-20091010",
+        "02009L0110-20180113"
+      ]
+    }
+  },
+  "esma": {
+    "https://www.esma.europa.eu/document/mica-taxonomy-2025": [
+      "https://www.esma.europa.eu/document/mica-taxonomy-2025",
+      "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025.zip",
+      "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025_documentation_v1.0.pdf",
+      "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_formulas_202507.xlsx",
+      "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_reporting_manual_v1.0.pdf"
+    ],
+    "https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica": [
+      "https://www.esma.europa.eu/document/mica-taxonomy-2025",
+      "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_2025_documentation_v1.0.pdf",
+      "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_formulas_202507.xlsx",
+      "https://www.esma.europa.eu/sites/default/files/2025-08/mica_taxonomy_reporting_manual_v1.0.pdf"
+    ]
+  }
+}

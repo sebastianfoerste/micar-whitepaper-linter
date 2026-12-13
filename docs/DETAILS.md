@@ -157,7 +157,7 @@ This route keeps the human-review boundary visible while showing the determinist
 - Rules-as-code severity engine.
 - JSON reports for automated checks.
 - Local artifact manifests and remediation reports.
-- Coverage matrices, review tables and batch packs.
+- Coverage matrices, review tables, batch packs and trading-platform portfolio reports (`--portfolio-output`, Art. 143(2)(b) MiCAR).
 - Review table export: rule-by-rule rows with blocker status, citations, remediation, reviewer decision state and bundle export eligibility.
 - Workspace export: `--workspace-output <path>` writes a local batch vault, conditional review table and reusable review playbook. Open blockers keep filing and external-review readiness disabled.
 
@@ -206,6 +206,8 @@ Pass: 1  |  Review: 13  |  Missing: 7  |  Blockers: 16
            Section: 'summary'  (4 words)
            -  Section is thin: 4 words, expected at least 80.
            -  Missing review terms: summary, key information.
+           -  Warning of Art. 19(6) MiCAR, second subparagraph, not found in the template's wording: point (a) introduction; point (b) decision on the whole white paper; point (c) no offer of financial instruments; point (d) no prospectus.
+           -  Right of redemption at any time (Art. 19(6), third subparagraph, MiCAR) not found: no sentence names redemption together with 'at any time'.
 
 [MISS  ] [BLOCKER] COMMON.RISK_WARNING  Mandatory risk warning statement
            Cite:  Art. 6(5), Art. 19(4), Art. 51(4) MiCAR

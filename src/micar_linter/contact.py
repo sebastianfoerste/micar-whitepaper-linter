@@ -126,3 +126,35 @@ def has_period_in_days(text: str, *, labelled: bool = False) -> bool:
     if _DAYS.search(text) or _DAYS_LABEL.search(text):
         return True
     return labelled and bool(_BARE_NUMBER.search(text)) and not _OTHER_UNIT.search(text)
+
+
+def extract_contact_values(text: str) -> dict[str, tuple[str, ...]]:
+    """Return sorted unique normalized e-mails, phone digit strings, and day-count phrases in `text`."""
+    emails = tuple(sorted({match.group().lower() for match in _EMAIL.finditer(text)}))
+    phones_set: set[str] = set()
+    for match in _LABELLED_NUMBER.finditer(text):
+        number = match.group("number")
+        digits = re.sub(r"\D", "", number)
+        if 6 <= len(digits) <= 15 and not _DATE_START.match(number):
+            phones_set.add(digits)
+    for match in _NUMBER_CANDIDATE.finditer(text):
+        if _fax_or_date(text, match):
+            continue
+        number = match.group()
+        digits = re.sub(r"\D", "", number)
+        if (
+            (number.startswith("+") and 7 <= len(digits) <= 15)
+            or (number.startswith("00") and 9 <= len(digits) <= 15)
+            or (7 <= len(digits) <= 13 and re.search(r"\d[\s()/-]+\d|\)", number))
+        ):
+            phones_set.add(digits)
+    days_set = {
+        " ".join(match.group().lower().split())
+        for pattern in (_DAYS, _DAYS_LABEL)
+        for match in pattern.finditer(text)
+    }
+    return {
+        "emails": emails,
+        "phones": tuple(sorted(phones_set)),
+        "response_days": tuple(sorted(days_set)),
+    }
