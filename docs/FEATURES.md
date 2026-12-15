@@ -95,3 +95,13 @@ This document details the functional features implemented in the MiCAR Whitepape
   - [src/micar_linter/linter.py](../src/micar_linter/linter.py) (`_future_value_finding`)
   - `tests/test_future_value.py`
 - **Status**: Implemented, not yet run against a real white paper. Listed wording only: a pass means none of it was found.
+
+## 11. Language-version parity
+
+- **Description**: Where a crypto-asset is also offered in a host Member State, the white paper is drawn up in another language too (Art. 6(9), 19(8) and 51(8) MiCAR), and Guidance 1.1.2 of ESMA's MiCA Reporting Manual v1.0 requires each language version to be a separate iXBRL file, consistent in content and tagged with the same taxonomy elements. `--parity-output <path>` with two or more input paths compares the versions: which fields or sections each answers, the values of fields with a data type or closed list read in a form that does not depend on the language, and, for Inline XBRL files, the tagged elements, the values of facts that are no text and the contexts. The report names field numbers, section keys and taxonomy elements, never draft text or values.
+- **Related Files**:
+  - [src/micar_linter/language_parity.py](../src/micar_linter/language_parity.py)
+  - [src/micar_linter/template_checks.py](../src/micar_linter/template_checks.py) (`comparable_value`, `same_value`)
+  - [src/micar_linter/cli.py](../src/micar_linter/cli.py)
+  - `tests/test_language_parity.py`
+- **Status**: Implemented, not yet run against real language versions. Free text is compared by presence only; a translation is not checked for meaning, and a figure in free text is not compared.

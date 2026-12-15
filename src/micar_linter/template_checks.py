@@ -711,6 +711,145 @@ def field_codes(number: str, answer: str, regime: WhitepaperType) -> set[str]:
     }
 
 
+# --- Values for comparing language versions ----------------------------------------------------------------
+
+# A number whose one separator stands before exactly three digits: "1.000" is one thousand in a German draft
+# and one in an English one, so both readings count.
+_AMBIGUOUS_GROUP = re.compile(r"^[+-]?\d{1,3}[.,]\d{3}$")
+
+
+@cache
+def _state_codes() -> dict[str, str]:
+    codes = {}
+    for code, names in MEMBER_STATES_BY_CODE.items():
+        for name in names:
+            words = _words(name)
+            codes[" ".join(words[1:] if words[:1] == ["the"] else words)] = "GR" if code == "EL" else code
+    return codes
+
+
+def _plain(value: Decimal) -> str:
+    return format(value.normalize(), "f")
+
+
+def _number_readings(text: str) -> list[frozenset[str]] | None:
+    readings = []
+    for token in _NUMBER_TOKEN.findall(text):
+        value, _problem = read_number(token)
+        if value is None:
+            return None
+        options = {_plain(value)}
+        if _AMBIGUOUS_GROUP.match(token):
+            sign = "-" if token.startswith("-") else ""
+            options.add(_plain(Decimal(sign + re.sub(r"[^\d]", "", token))))
+            options.add(_plain(Decimal(sign + re.sub(r"[^\d]", ".", token.lstrip("+-")))))
+        readings.append(frozenset(options))
+    return readings or None
+
+
+def _single(values) -> list[frozenset[str]] | None:
+    return [frozenset({value}) for value in values] or None
+
+
+def comparable_value(number: str, answer: str, regime: WhitepaperType) -> tuple[frozenset[str], ...] | None:
+    """The value of a typed field in a form that does not depend on the language of the draft: one set of
+    readings per item (a code, an ISO date, a number, a flag), sorted. Two language versions give the same
+    value where their items pair off with a reading in common; a number such as "1.000" has two readings.
+    None where the field has neither a data type nor a closed list (free text, the predefined texts, the
+    languages), or where the answer is empty, unanswered or cannot be read as its type, which
+    ITS.FIELD_FORMATS and ITS.CODE_LISTS report.
+
+    The sustainability indicators of Delegated Regulation (EU) 2025/422 count with their dates, amounts of
+    energy (in kWh) and other figures.
+    """
+    field = FIELD_TYPES[regime].get(number)
+    indicator = SUSTAINABILITY_FIELDS.get(number)
+    if field is None and indicator is not None:
+        english, german, kind = indicator
+        text = strip_name(answer, (english, german))
+        if _blank(text) or is_placeholder(text) or is_not_applicable(text):
+            return None
+        if kind == DATE:
+            readings = _single(sorted(day.isoformat() for day in iso_dates_in(text)))
+        elif kind in (ENERGY_KWH, ENERGY_OR_PERCENTAGE) and _UNIT.search(text):
+            kwh, _reasons = energy_kwh(text)
+            readings = None if kwh is None else _single([_plain(kwh)])
+        elif kind in (ENERGY_KWH, ENERGY_OR_PERCENTAGE, PERCENTAGE, QUANTITY):
+            readings = _number_readings(text)
+        else:
+            return None
+        return None if readings is None else tuple(sorted(readings, key=sorted))
+    utility = number == UTILITY_FIELD and regime is WhitepaperType.OTHER
+    if field is None and not utility:
+        return None
+    lines = _own_lines(number, answer, regime)
+    if not lines and not utility:
+        return None
+    text = "\n".join(lines)
+    kind = FLAG if field is None else field.kind
+    readings: list[frozenset[str]] | None
+    if kind == FLAG:
+        flag = field_flag(number, answer, regime)
+        readings = None if flag is None else _single(["true" if flag else "false"])
+    elif kind in (AMOUNT, INTEGER, DECIMAL):
+        # A German version may write the German number form, which ITS.FIELD_FORMATS reports; its value is
+        # still read.
+        readings = _number_readings(text)
+    elif any(type_issue(field, line) for line in lines):
+        return None
+    elif kind == DATE:
+        readings = _single(sorted(day.isoformat() for day in iso_dates_in(text)))
+    elif kind == DURATION:
+        readings = _single(str(int(days)) for days in re.findall(r"\d+", text))
+    elif kind == LEI:
+        readings = _single(sorted({code.upper() for code in _LEI_LIKE.findall(text)}))
+    elif kind == DTI:
+        readings = _single(sorted({code for line in lines for code in extract_dti_codes(line)}))
+    elif kind in (CURRENCY, CURRENCY_OR_DTI):
+        readings = _single(sorted({item.upper() for line in lines for item in _described_items(_bare(line))}))
+    elif kind == MIC:
+        items = (_described_items(_LABEL_WORDS.sub("", _bare(line))) for line in lines)
+        readings = _single(sorted({item.upper() for group in items for item in group}))
+    elif kind == CODES:
+        readings = _single(sorted(field_codes(number, answer, regime)))
+    elif kind == MEMBER_STATES:
+        if all(_ALL_STATES.match(_bare(line)) for line in lines):
+            readings = _single(["ALL"])
+        else:
+            codes = set()
+            for item in (item for line in lines for item in _described_items(_bare(line))):
+                words = _words(item)
+                name = " ".join(words[1:] if words[:1] == ["the"] else words)
+                code = item.upper() if item.isupper() and item.upper() in MEMBER_STATES_BY_CODE else None
+                code = code or _state_codes().get(name)
+                if code is None:
+                    return None
+                codes.add("GR" if code == "EL" else code)
+            readings = _single(sorted(codes))
+    else:
+        return None
+    return None if readings is None else tuple(sorted(readings, key=sorted))
+
+
+def same_value(first: tuple[frozenset[str], ...], second: tuple[frozenset[str], ...]) -> bool:
+    """True if the items of two values from comparable_value pair off, each pair with a reading in common."""
+    if len(first) != len(second):
+        return False
+    partner: dict[int, int] = {}
+
+    def place(index: int, seen: set[int]) -> bool:
+        for other, readings in enumerate(second):
+            if other in seen or not first[index] & readings:
+                continue
+            seen.add(other)
+            if other not in partner or place(partner[other], seen):
+                partner[other] = index
+                return True
+        return False
+
+    return all(place(index, set()) for index in range(len(first)))
+
+
 # --- Sustainability indicators (Delegated Regulation (EU) 2025/422) ----------------------------------------
 
 _KWH_UNITS = {

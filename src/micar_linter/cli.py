@@ -21,6 +21,7 @@ from micar_linter.collaboration_workspace import (
     write_collaboration_bundle,
 )
 from micar_linter.coverage import build_coverage_matrix, render_coverage_matrix
+from micar_linter.language_parity import build_parity_report, render_parity_report, render_parity_summary
 from micar_linter.linter import lint_marketing, lint_whitepaper
 from micar_linter.portfolio import build_portfolio_report, render_portfolio_report
 from micar_linter.remediation import render_remediation_report
@@ -194,6 +195,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--parity-output",
+        type=Path,
+        help=(
+            "Path to write a JSON comparison of two or more language versions of one white paper, given as "
+            "the input paths: field states, typed values and Inline XBRL tags (Art. 6(9), 19(8) and 51(8) "
+            "MiCAR; ESMA MiCA Reporting Manual, Guidance 1.1.2). Holds no draft text. --type applies to "
+            "every file; with --strict, exit 1 on a difference or a file that could not be loaded."
+        ),
+    )
+    parser.add_argument(
         "--workspace-output",
         type=Path,
         help=("Path to write a local white paper vault, interactive review table and reusable playbook."),
@@ -251,6 +262,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.marketing:
         return _run_marketing(args, paths)
+    if args.parity_output:
+        return _run_parity(args, paths)
 
     if args.workspace_output or args.collaboration_bundle_dir or args.workflow_action:
         try:
@@ -471,6 +484,7 @@ _MARKETING_UNSUPPORTED = (
     "review_bundle_dir",
     "batch_output",
     "portfolio_output",
+    "parity_output",
     "workspace_output",
     "collaboration_bundle_dir",
     "workflow_action",
@@ -527,6 +541,61 @@ def _run_marketing(args: argparse.Namespace, paths: list[Path]) -> int:
             return 2
 
     if args.strict and report.blockers:
+        return 1
+    return 0
+
+
+# The outputs of a single white paper report and the other modes for many drafts: a language-version
+# comparison writes its own report only.
+_PARITY_UNSUPPORTED = (
+    "audit_log",
+    "manifest_output",
+    "remediation_output",
+    "coverage_output",
+    "review_table_output",
+    "compare_review_table_output",
+    "sarif_output",
+    "summary_output",
+    "annotations_output",
+    "coverage",
+    "review_bundle_dir",
+    "batch_output",
+    "portfolio_output",
+    "workspace_output",
+    "collaboration_bundle_dir",
+    "workflow_action",
+    "signoff",
+)
+
+
+def _run_parity(args: argparse.Namespace, paths: list[Path]) -> int:
+    """Compare the language versions of one white paper (language_parity.py)."""
+    unsupported = [f"--{name.replace('_', '-')}" for name in _PARITY_UNSUPPORTED if getattr(args, name)]
+    if args.lang != "auto":
+        unsupported.append("--lang")
+    if unsupported:
+        print(f"error: --parity-output does not support {', '.join(unsupported)}", file=sys.stderr)
+        return 2
+    if len(paths) < 2 or any(path.is_dir() for path in paths):
+        print("error: --parity-output compares two or more local white paper files", file=sys.stderr)
+        return 2
+    regime = WhitepaperType(args.type) if args.type else None
+    parity = build_parity_report(paths, whitepaper_type=regime)
+    try:
+        args.parity_output.parent.mkdir(parents=True, exist_ok=True)
+        args.parity_output.write_text(render_parity_report(parity), encoding="utf-8")
+    except OSError as exc:
+        print(
+            f"error: cannot write language-version comparison to {args.parity_output}: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+    if args.json:
+        print(render_parity_report(parity), end="")
+    else:
+        print(render_parity_summary(parity, args.parity_output), end="")
+    summary = parity["summary"]
+    if args.strict and (summary["differences"] or summary["failed_files"] or summary["loaded_files"] < 2):
         return 1
     return 0
 
