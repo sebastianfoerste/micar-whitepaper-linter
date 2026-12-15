@@ -62,6 +62,7 @@ Pass: 18  |  Review: 3  |  Missing: 1  |  Blockers: 4
 [MISS  ] [BLOCKER] COMMON.IXBRL_TAGGING  Inline XBRL (iXBRL) compliance and ESMA metadata tagging
            Cite:  Art. 2 Regulation (EU) 2024/2984
            Text:  https://eur-lex.europa.eu/eli/reg_impl/2024/2984/oj/eng
+           Q&A:   ESMA Q&A 2845 (2026-05-12): https://www.esma.europa.eu/publications-data/questions-answers/2845
            Section: 'ixbrl_tagging'  (0 words)
            -  Draft format: notification requires XHTML with Inline XBRL tagging. This format cannot satisfy that requirement; the content checks still apply.
 
@@ -148,6 +149,12 @@ Pass: 18  |  Review: 3  |  Missing: 1  |  Blockers: 4
            Cite:  Annex, Table 2, field 01, Table 3, field I.01, Table 4, field I.01 Regulation (EU) 2024/2984
            Text:  https://eur-lex.europa.eu/eli/reg_impl/2024/2984/oj/eng
            Section: 'notification_date'  (15 words)
+
+Q&As on when this document is required and who is responsible for it (no rule checks this):
+  -  ESMA Q&A 2404 (2025-01-17): https://www.esma.europa.eu/publications-data/questions-answers/2404
+     Who may offer an ART or EMT to the public or seek its admission to trading, and which crypto-asset services amount to doing so.
+  -  EBA Q&A 2024_7166 (2026-05-08): https://www.eba.europa.eu/single-rule-book-qa/qna/view/publicId/2024_7166
+     Whether Art. 28 MiCAR on publishing the white paper applies to an issuer exempted from authorisation under Art. 16(2) MiCAR.
 
 Warnings:
   -  Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 6 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.

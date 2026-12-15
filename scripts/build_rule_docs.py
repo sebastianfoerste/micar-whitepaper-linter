@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from micar_linter import __version__, citations
+from micar_linter import __version__, citations, qa_references
 from micar_linter.classification_data import AUTHORITY_ITEMS, ITEMS, LAYOUTS, UNMAPPED_FIELDS
 from micar_linter.contact import CONTACT_FIELDS
 from micar_linter.explanation_fields import clean_answer
@@ -3747,7 +3747,7 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
 <p>{_e(citation_en)}</p>
 <ul class="plain">{sources}</ul>
 <p class="callout">{_e(LEI_VERIFICATION_NOTE if rule.rule_id in LEI_RULES else verification_note(rule.rule_id))}</p>
-<h2>Synthetic examples</h2>
+{_qa_section(qa_references.qa_for_rule(rule.rule_id))}<h2>Synthetic examples</h2>
 <p class="small muted">Each example is linted when this page is generated. The build fails if a result differs.</p>
 {"".join(example_html)}
 <h2>Limitations</h2>
@@ -3782,6 +3782,52 @@ def source_links(rule: Rule) -> str:
         )
     module = SOURCE_MODULES[rule.rule_id.split(".")[0]]
     return f'<a href="{REPO}/blob/main/src/micar_linter/rules/{module}">rules/{module}</a>'
+
+
+QA_NOTE = (
+    f"Read on {qa_references.CHECKED_ON} on the Q&A pages of ESMA and the EBA. The link points the reviewer to "
+    "the Q&A; it does not change the status, and this page quotes no question or answer."
+)
+
+
+def _qa_item(link: qa_references.QaLink) -> str:
+    return (
+        f'<li><a href="{_e(link.qa.url)}">{_e(link.qa.label)}</a> (answered {_e(link.qa.answered)}): '
+        f"{_e(link.qa.subject)}. {_e(link.relevance)}</li>"
+    )
+
+
+def _qa_section(links: tuple[qa_references.QaLink, ...]) -> str:
+    """The ESMA and EBA Q&As linked to a rule (ADR 0014), or nothing."""
+    if not links:
+        return ""
+    return (
+        "<h2>ESMA and EBA Q&amp;As</h2>\n"
+        f'<ul class="plain">{"".join(_qa_item(link) for link in links)}</ul>\n'
+        f'<p class="small muted">{_e(QA_NOTE)}</p>\n'
+    )
+
+
+def _document_qa_section() -> str:
+    """The Q&As on when a kind of document is required and who is responsible for it (ADR 0014)."""
+    names = {
+        **{regime.value: name for regime, name in REGIME_NAMES.items()},
+        "marketing_communication": MARKETING_NAME,
+        "explanation": EXPLANATION_NAME,
+    }
+    groups = "".join(
+        f"<h3>{_e(names[kind])}</h3>\n"
+        f'<ul class="plain">{"".join(_qa_item(link) for link in links)}</ul>\n'
+        for kind, links in qa_references.DOCUMENT_QA.items()
+    )
+    return (
+        "<h2>ESMA and EBA Q&amp;As on when a document is required</h2>\n"
+        "<p>These Q&amp;As concern when a document is required and who is responsible for it. No rule checks "
+        "that, so every report for that kind of document lists them once. The Q&amp;As that concern a rule's "
+        "check are on that rule's page.</p>\n"
+        f"{groups}"
+        f'<p class="small muted">{_e(QA_NOTE)}</p>\n'
+    )
 
 
 def index_page(rules: list[Rule], regimes: dict[str, list[WhitepaperType]]) -> str:
@@ -3820,7 +3866,7 @@ states the citation, how the status is set, synthetic examples that are tested o
 check.</p>
 <p class="callout">A pass means a check matched. It is not a compliance opinion. Not legal advice.</p>
 {"".join(sections)}
-"""
+{_document_qa_section()}"""
     return _page(
         "Rules: MiCAR Whitepaper Linter", "Reference pages for every MiCAR Whitepaper Linter rule.", body
     )

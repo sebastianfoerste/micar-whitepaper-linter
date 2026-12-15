@@ -70,6 +70,10 @@ uv run micar-lint examples/explanation-other.md --explanation --whitepaper examp
 uv run micar-lint examples/explanation-incomplete.md --explanation --whitepaper examples/other-crypto-asset.json
 ```
 
+## ESMA and EBA Q&As
+
+Where an ESMA or EBA Q&A concerns what a rule checks, the text report names it under the finding, with its date and link, and the rule page lists it. Q&As on when a document is required and who is responsible for it, which no rule checks, appear once per report, before the warnings. The `--json` report carries both lists. The map is kept by hand and was read on 2026-12-15 ([ADR 0014](adr/0014-esma-eba-qa-references.md)); a link points the reviewer to the Q&A and changes no status.
+
 ## Strict mode with a sign-off file
 
 `COMMON.IXBRL_TAGGING` and, for ARTs, `ANNEX_II.G.DEPOSIT_FLOOR_REVIEW` never pass, so `--strict` alone fails every white paper. A reviewer who has checked them outside the linter can acknowledge them for the exact file version in a sign-off file kept outside the draft ([ADR 0010](adr/0010-strict-signoff-file.md)); `--strict` then fails only on the other open blockers. The finding stays open in every report, and any change to the draft voids the entry.

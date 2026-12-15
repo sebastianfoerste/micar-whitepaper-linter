@@ -126,3 +126,12 @@ This document details the functional features implemented in the MiCAR Whitepape
   - [src/micar_linter/whitepaper.py](../src/micar_linter/whitepaper.py) (`load_explanation`)
   - `tests/test_explanation.py`
 - **Status**: Implemented, run on the blank template of Annex A in English and German, not yet run against a real explanation. The playground and the review table, bundle and other output modes do not offer it.
+
+## 14. ESMA and EBA Q&As linked to rules and documents
+
+- **Description**: A hand-kept map from rules and kinds of document to the ESMA and EBA Q&As whose question concerns them, read on 2026-12-15 ([ADR 0014](adr/0014-esma-eba-qa-references.md)). The text report names a linked Q&A under its finding and lists, before the warnings, the Q&As on when the document is required and who is responsible for it; the `--json` report adds `qa_references` and `document_qa_references`; the rule pages and the rule index list the links. A link gives the Q&A's number, subject, date, URL and the reason for the link, never text of the answer, and changes no status.
+- **Files**:
+  - [src/micar_linter/qa_references.py](../src/micar_linter/qa_references.py)
+  - [src/micar_linter/report.py](../src/micar_linter/report.py)
+  - `tests/test_qa_references.py`
+- **Status**: Implemented. The map is kept by hand, and no watch reads the Q&A tools for new entries.

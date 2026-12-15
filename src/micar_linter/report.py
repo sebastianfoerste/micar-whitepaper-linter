@@ -6,7 +6,7 @@ import json
 import re
 from collections.abc import Iterable
 
-from micar_linter import citations
+from micar_linter import citations, qa_references
 from micar_linter.linter import Report
 from micar_linter.rules.base import Severity
 
@@ -65,6 +65,8 @@ def render_text(report: Report, citation_style: str = "en") -> str:
         lines.append(f"           Cite:  {citations.render(rule.citation, citation_style)}")
         for url in citations.source_urls(rule.citation):
             lines.append(f"           Text:  {url}")
+        for link in qa_references.qa_for_rule(rule.rule_id):
+            lines.append(f"           Q&A:   {link.qa.label} ({link.qa.answered}): {link.qa.url}")
         lines.append(f"           Section: '{rule.section}'  ({finding.word_count} words)")
         for issue in finding.issues:
             lines.append(f"           -  {issue}")
@@ -74,6 +76,17 @@ def render_text(report: Report, citation_style: str = "en") -> str:
                 f"           Acknowledged for this file version by {ack.reviewer} on {ack.date} "
                 f"(sign-off file): {ack.note}"
             )
+        lines.append("")
+
+    document_qa = qa_references.qa_for_document(report.document_kind, report.whitepaper_type.value)
+    if document_qa:
+        # The Q&As on when the document is required and who is responsible for it, which no rule checks.
+        lines.append(
+            "Q&As on when this document is required and who is responsible for it (no rule checks this):"
+        )
+        for link in document_qa:
+            lines.append(f"  -  {link.qa.label} ({link.qa.answered}): {link.qa.url}")
+            lines.append(f"     {link.relevance}")
         lines.append("")
 
     if report.warnings:
@@ -142,6 +155,11 @@ def render_json(report: Report) -> str:
         },
         **({"acknowledged": [ack.to_json() for ack in report.acknowledged]} if report.acknowledged else {}),
         "warnings": list(report.warnings),
+        # The ESMA and EBA Q&As on when this document is required and who is responsible for it (ADR 0014).
+        "document_qa_references": [
+            link.to_json()
+            for link in qa_references.qa_for_document(report.document_kind, report.whitepaper_type.value)
+        ],
         # The rules that did not run on this draft (field-level rules without field numbers): no finding.
         "not_run": [rule.rule_id for rule in report.not_run],
         "findings": [
@@ -150,6 +168,7 @@ def render_json(report: Report) -> str:
                 "citation": f.rule.citation,
                 "citation_en": citations.to_english(f.rule.citation),
                 "sources": citations.source_urls(f.rule.citation),
+                "qa_references": [link.to_json() for link in qa_references.qa_for_rule(f.rule.rule_id)],
                 "section": f.rule.section,
                 "label": f.rule.label,
                 "severity": f.rule.severity.label,
