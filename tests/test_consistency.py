@@ -463,7 +463,7 @@ def test_json_path_imports_no_lxml():
         "from micar_linter.whitepaper import load_whitepaper; "
         "from micar_linter.linter import lint_whitepaper; "
         "r = lint_whitepaper(load_whitepaper(Path('examples/incomplete.json'))); "
-        "assert len(r.findings) == 21 and len(r.not_run) == 71"
+        "assert len(r.findings) == 22 and len(r.not_run) == 71"
     )
     res = subprocess.run([sys.executable, "-c", code], check=False, capture_output=True, text=True)
     assert res.returncode == 0, res.stderr

@@ -1,6 +1,6 @@
 {
   "schema": "micar-whitepaper-linter.review-table",
-  "generated_at": "2026-12-13T20:02:46.594590+00:00",
+  "generated_at": "2026-12-15T13:10:37.017903+00:00",
   "title": "Synthetic EuroStable ART White Paper",
   "whitepaper_type": "art",
   "source": {
@@ -8,8 +8,8 @@
     "sha256": "eb1fa481e730137719b20c81986c85a1a5343fc350f8e149ef1c55402df01024"
   },
   "summary": {
-    "total": 21,
-    "pass": 17,
+    "total": 22,
+    "pass": 18,
     "review": 3,
     "missing": 1,
     "blockers": 4,
@@ -41,9 +41,9 @@
   },
   "review_table_economics": {
     "schema": "micar-whitepaper-linter.review-table-economics.v1",
-    "row_count": 21,
+    "row_count": 22,
     "column_count": 12,
-    "estimated_cell_tasks": 252,
+    "estimated_cell_tasks": 264,
     "route": "deterministic_cli",
     "max_vault_documents": 100000,
     "reset_strategy": "Each rule row and generated review column is evaluated from deterministic parser output and the local rule catalog.",
@@ -54,7 +54,7 @@
     "mode": "deterministic_cli",
     "external_action_allowed": false,
     "route_summary": "Rule evaluation, coverage, remediation and review-table export are deterministic. No LLM route or external delivery route is present.",
-    "context_window_strategy": "21 rule row(s), each evaluated against deterministic parser output and the local rule catalog.",
+    "context_window_strategy": "22 rule row(s), each evaluated against deterministic parser output and the local rule catalog.",
     "source_connectors": [
       {
         "key": "draft-whitepaper",
@@ -67,14 +67,14 @@
         "key": "rule-catalog",
         "label": "MiCAR rule catalog",
         "status": "enabled",
-        "scope": "21 rule row(s) across art.",
+        "scope": "22 rule row(s) across art.",
         "gate": "Rules are deterministic and versioned in source control."
       },
       {
         "key": "source-anchors",
         "label": "Source anchors",
         "status": "enabled",
-        "scope": "21/21 row(s) include source anchors.",
+        "scope": "22/22 row(s) include source anchors.",
         "gate": "Citation and source anchor coverage must be checked by the reviewer."
       },
       {
@@ -147,7 +147,7 @@
       "Do not mark a blocker cured before the deterministic linter is rerun.",
       "Do not describe a notification, publication or exchange submission as approved."
     ],
-    "suggested_prompt": "Role: MiCAR white paper reviewer.\nObjective: remediate deterministic findings for Synthetic EuroStable ART White Paper.\nWhite paper type: art.\nOpen blockers: COMMON.SUMMARY, COMMON.IXBRL_TAGGING, ANNEX_II.G.DEPOSIT_FLOOR_REVIEW, ANNEX_II.G.CUSTODY.\nMissing rules: COMMON.IXBRL_TAGGING.\nSource anchors: 21/21 rule row(s).\nOutput: remediation by rule id, source anchor to verify, reviewer decision and filing gate.\nReview gate: draft only. Rerun the deterministic CLI before relying on any cure."
+    "suggested_prompt": "Role: MiCAR white paper reviewer.\nObjective: remediate deterministic findings for Synthetic EuroStable ART White Paper.\nWhite paper type: art.\nOpen blockers: COMMON.SUMMARY, COMMON.IXBRL_TAGGING, ANNEX_II.G.DEPOSIT_FLOOR_REVIEW, ANNEX_II.G.CUSTODY.\nMissing rules: COMMON.IXBRL_TAGGING.\nSource anchors: 22/22 rule row(s).\nOutput: remediation by rule id, source anchor to verify, reviewer decision and filing gate.\nReview gate: draft only. Rerun the deterministic CLI before relying on any cure."
   },
   "rows": [
     {
@@ -1309,6 +1309,153 @@
           "column_id": "source_anchor",
           "label": "Source anchor",
           "value": "json:issuer:dff196932bf49acb",
+          "status": "complete",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "citation_coverage",
+          "label": "Citation coverage",
+          "value": "anchor_and_citation",
+          "status": "complete",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "export_gate",
+          "label": "Export gate",
+          "value": "review_required",
+          "status": "needs_review",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        }
+      ]
+    },
+    {
+      "row_id": "review-row-b8b3d72188439633",
+      "rule_id": "ANNEX_II.FUTURE_VALUE",
+      "citation": "Art. 19 Abs. 3 MiCAR",
+      "section": "summary",
+      "label": "No assertions on the future value of the crypto-asset other than the loss-of-value statement of Art. 19(4) (listed wording only; every section)",
+      "severity": "MAJOR",
+      "status": "pass",
+      "blocker": false,
+      "word_count": 0,
+      "issues": [],
+      "remediation": "Keep disclosure under lawyer review before external use.",
+      "reviewer_decision": "pending_lawyer_confirmation",
+      "verification_state": "auto_passed",
+      "source_anchor": {
+        "section_key": "summary",
+        "parser_source_type": "json",
+        "stable_anchor_id": "json:summary:0540f37ba710ea38",
+        "section_length": 681
+      },
+      "anchor_verified": true,
+      "citation_coverage": "anchor_and_citation",
+      "export_gate": "review_required",
+      "playbook": {
+        "id": "art-summary",
+        "skill": "rule-review-playbook",
+        "rule_scope": [
+          "ANNEX_II.FUTURE_VALUE"
+        ],
+        "citation": "Art. 19 Abs. 3 MiCAR",
+        "severity": "MAJOR",
+        "review_gate": "Qualified lawyer review required before external use.",
+        "priority": "standard_review",
+        "external_action_allowed": false
+      },
+      "word_suggested_edit": {
+        "schema": "micar-whitepaper-linter.word-suggested-edit.v1",
+        "action": "none",
+        "instruction": "No suggested edit. Preserve disclosure under lawyer review.",
+        "target_section": "summary",
+        "draft_only": true,
+        "external_action_allowed": false
+      },
+      "delivery_block": {
+        "status": "review_required",
+        "external_action_allowed": false,
+        "review_gate": "Lawyer sign-off and deterministic rerun required before external filing or publication."
+      },
+      "review_cells": [
+        {
+          "column_id": "rule_id",
+          "label": "Rule ID",
+          "value": "ANNEX_II.FUTURE_VALUE",
+          "status": "complete",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "citation",
+          "label": "Citation",
+          "value": "Art. 19 Abs. 3 MiCAR",
+          "status": "complete",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "section",
+          "label": "Section",
+          "value": "summary",
+          "status": "complete",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "status",
+          "label": "Status",
+          "value": "pass",
+          "status": "complete",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "blocker",
+          "label": "Blocker",
+          "value": "false",
+          "status": "complete",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "word_count",
+          "label": "Word count",
+          "value": "0",
+          "status": "complete",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "remediation",
+          "label": "Remediation",
+          "value": "Keep disclosure under lawyer review before external use.",
+          "status": "complete",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "reviewer_decision",
+          "label": "Reviewer decision",
+          "value": "pending_lawyer_confirmation",
+          "status": "needs_review",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "verification_state",
+          "label": "Verification",
+          "value": "auto_passed",
+          "status": "complete",
+          "review_gate": "Qualified lawyer review required before external use.",
+          "external_action_allowed": false
+        },
+        {
+          "column_id": "source_anchor",
+          "label": "Source anchor",
+          "value": "json:summary:0540f37ba710ea38",
           "status": "complete",
           "review_gate": "Qualified lawyer review required before external use.",
           "external_action_allowed": false
@@ -3251,5 +3398,5 @@
     "Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 6 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them."
   ],
   "review_notice": "Review table rows are deterministic linter outputs. Reviewer decisions remain pending until a qualified lawyer signs off.",
-  "digest": "b5d5926b592722cc5a52fe8d095d046ccc8eac775f7b88db673f54674a6f91d6"
+  "digest": "8914b89bebb4c0c77c15b194d0bbce17f0241b1267052e56a2308552de1772d6"
 }

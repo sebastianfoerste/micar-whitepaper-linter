@@ -5,7 +5,7 @@ It does not certify a white paper, approve a notification or replace legal revie
 
 - Document title: Synthetic EuroStable ART White Paper
 - White paper type: art
-- Generated at: 2026-12-13T20:02:46.594590+00:00
+- Generated at: 2026-12-15T13:10:37.017903+00:00
 - Automated status: Blocked
 - Open blocker count: 4
 

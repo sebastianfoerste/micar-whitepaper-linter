@@ -4,7 +4,7 @@
 - **Regime/Type**: ART
 - **Source File**: examples/art-stablecoin.json
 - **SHA-256 Checksum**: `eb1fa481e730137719b20c81986c85a1a5343fc350f8e149ef1c55402df01024`
-- **Review Timestamp**: 2026-12-13 21:02:46
+- **Review Timestamp**: 2026-12-15 13:10:37
 
 ## Extraction Notes
 
@@ -24,6 +24,7 @@ The linter recorded these notes while reading the draft. They can qualify any au
 | `COMMON.IXBRL_TAGGING` | Art. 2 VO (EU) 2024/2984 | Inline XBRL (iXBRL) compliance and ESMA metadata tagging | BLOCKER | **MISSING** | [ ] |
 | `COMMON.LEI_CHECK_DIGITS` | Anhang I Teil A Nr. 5, Teil B Nr. 5, Teil C Nr. 5, Anhang II Teil A Nr. 5, Anhang III Teil A Nr. 5 MiCAR | Legal Entity Identifier format and check digits (ISO 17442, ISO/IEC 7064 MOD 97-10) | MAJOR | **PASS** | [x] |
 | `COMMON.LEI_CONSISTENCY` | Anhang I Teil A Nr. 5, Teil B Nr. 5, Teil C Nr. 5, Anhang II Teil A Nr. 5, Anhang III Teil A Nr. 5 MiCAR | Legal Entity Identifiers agree across the party sections and the rest of the draft | MAJOR | **PASS** | [x] |
+| `ANNEX_II.FUTURE_VALUE` | Art. 19 Abs. 3 MiCAR | No assertions on the future value of the crypto-asset other than the loss-of-value statement of Art. 19(4) (listed wording only; every section) | MAJOR | **PASS** | [x] |
 | `ANNEX_II.A` | Anhang II Teil A MiCAR | Information about the issuer of the ART (identity, management body, governance arrangements) | BLOCKER | **PASS** | [x] |
 | `ANNEX_II.B` | Anhang II Teil B MiCAR | Information about the asset-referenced token (characteristics, plans and milestones) | BLOCKER | **PASS** | [x] |
 | `ANNEX_II.C` | Anhang II Teil C MiCAR | Information about the offer to the public of the ART or its admission to trading | BLOCKER | **PASS** | [x] |
@@ -40,7 +41,7 @@ The linter recorded these notes while reading the draft. They can qualify any au
 
 ## Summary of Findings
 
-- **Passed Checks**: 17
+- **Passed Checks**: 18
 - **Under Review**: 3
 - **Missing Sections**: 1
 - **BLOCKER Issues**: 4

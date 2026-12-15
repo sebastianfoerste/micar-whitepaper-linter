@@ -30,6 +30,11 @@ MAX_ANNOTATIONS = 10
 # This blocker stays open for every draft until an iXBRL validation runs, so it is
 # reported in SARIF and the summary but does not take an annotation slot.
 FORMAT_GATE_RULES = frozenset({"COMMON.IXBRL_TAGGING"})
+# These rules read every section; Rule.section only anchors their findings (ADR 0007 for the LEI rules,
+# rules/future_value.py). docs/playground/model.mjs keeps the same list as ALL_SECTION_RULES.
+ALL_SECTION_RULES = frozenset(
+    {"COMMON.LEI_CHECK_DIGITS", "COMMON.LEI_CONSISTENCY", "ANNEX_I.FUTURE_VALUE", "ANNEX_II.FUTURE_VALUE"}
+)
 # Issue messages of these rules can quote draft content (namespaces, percentages, LEIs).
 DRAFT_ECHO_RULES = frozenset(
     {
@@ -56,10 +61,13 @@ def sarif_category(source_path: Path, whitepaper_type: str) -> str:
 
 
 def rule_help(rule: Rule) -> str:
-    """Plain-text help for a rule. The format gate reads file metadata, not a section."""
+    """Plain-text help for a rule. The format gate reads file metadata, not a section; the rules of
+    ALL_SECTION_RULES read every section."""
     basis = citations.to_english(rule.citation)
     if rule.rule_id in FORMAT_GATE_RULES:
         scope = "First-pass check of the file format; no section is read"
+    elif rule.rule_id in ALL_SECTION_RULES:
+        scope = f"First-pass check on every section, anchored to section '{rule.section}'"
     else:
         scope = f"First-pass check on section '{rule.section}'"
     return f"{basis}. {scope}. Not legal advice. Rule page: {rule_doc_url(rule.rule_id)}"

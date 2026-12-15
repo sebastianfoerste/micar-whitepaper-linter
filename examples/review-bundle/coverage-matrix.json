@@ -1,11 +1,11 @@
 {
   "schema": "micar-whitepaper-linter.coverage-matrix.v1",
-  "generated_at": "2026-12-13T20:02:46.594590+00:00",
+  "generated_at": "2026-12-15T13:10:37.017903+00:00",
   "title": "Synthetic EuroStable ART White Paper",
   "whitepaper_type": "art",
   "summary": {
-    "total": 21,
-    "pass": 17,
+    "total": 22,
+    "pass": 18,
     "review": 3,
     "missing": 1,
     "blockers": 4
@@ -145,6 +145,23 @@
         "parser_source_type": "json",
         "stable_anchor_id": "json:issuer:dff196932bf49acb",
         "section_length": 738
+      }
+    },
+    {
+      "rule_id": "ANNEX_II.FUTURE_VALUE",
+      "annex": "ANNEX_II",
+      "section": "summary",
+      "citation": "Art. 19 Abs. 3 MiCAR",
+      "severity": "MAJOR",
+      "status": "pass",
+      "word_count": 0,
+      "blocker": false,
+      "next_action": "Keep disclosure under lawyer review before external use.",
+      "source_anchor": {
+        "section_key": "summary",
+        "parser_source_type": "json",
+        "stable_anchor_id": "json:summary:0540f37ba710ea38",
+        "section_length": 681
       }
     },
     {
@@ -452,5 +469,5 @@
     "RTS.CLASSIFICATION_DATA"
   ],
   "review_notice": "Coverage matrix is a deterministic disclosure checklist. It is not legal advice, a signature, a notification, or filing approval.",
-  "digest": "a104fcb58c1f5cefc6a367cf4a39e2f2b02dd82e86d2106e14a6b46acd8f0e1f"
+  "digest": "aec6403cdbb53dd2a221afd8224f065cfca5b2f0c8cff455c124d0066611a153"
 }

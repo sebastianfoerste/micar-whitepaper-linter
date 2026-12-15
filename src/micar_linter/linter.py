@@ -28,6 +28,7 @@ from micar_linter.placeholders import is_not_applicable, is_placeholder, is_temp
 from micar_linter.point_fields import ANNEX_REGIMES, POINTS_BY_RULE, point_issues
 from micar_linter.rules import MARKETING_RULESETS, RULESETS
 from micar_linter.rules.base import Finding, Rule, Severity
+from micar_linter.rules.future_value import FUTURE_VALUE_RULE_IDS
 from micar_linter.rules.marketing import (
     NOT_REVIEWED_STATEMENT_DE,
     NOT_REVIEWED_STATEMENT_EN,
@@ -46,6 +47,7 @@ from micar_linter.template_checks import (
 )
 from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.template_types import NOTIFICATION_DATE_FIELDS, NOTIFICATION_DATE_NAMES
+from micar_linter.value_assertions import assertion_names
 from micar_linter.whitepaper import Whitepaper, WhitepaperType
 
 
@@ -140,6 +142,9 @@ class Linter:
 
         if rule.rule_id == "COMMON.LEI_CONSISTENCY":
             return _lei_consistency_finding(rule, whitepaper)
+
+        if rule.rule_id in FUTURE_VALUE_RULE_IDS:
+            return _future_value_finding(rule, whitepaper)
 
         if rule.rule_id == "COMMON.NOTIFICATION_DATE":
             return _notification_date_finding(rule, whitepaper)
@@ -272,10 +277,11 @@ class Linter:
 
 
 # The rules whose Pass rests on finding nothing: no LEI that is malformed, fails its check digits or appears
-# in no party section, no wording sent to review (every rule with prohibited patterns: COMMON.RISK_WARNING
-# and MARKETING.MISLEADING_CLAIMS), no par value in an ART redemption section (ANNEX_II.I) and no value of a
-# marketing communication that its white paper lacks; and MARKETING.IDENTIFIABLE, whose Pass rests on the
-# opening words. Every other check passes on what it finds, which text left unread cannot take away.
+# in no party section, no wording sent to review (every rule with prohibited patterns: COMMON.RISK_WARNING,
+# ANNEX_I.FUTURE_VALUE, ANNEX_II.FUTURE_VALUE and MARKETING.MISLEADING_CLAIMS), no par value in an ART
+# redemption section (ANNEX_II.I) and no value of a marketing communication that its white paper lacks; and
+# MARKETING.IDENTIFIABLE, whose Pass rests on the opening words. Every other check passes on what it finds,
+# which text left unread cannot take away.
 UNREAD_PAGES_RULE_IDS = frozenset(
     {
         "COMMON.LEI_CHECK_DIGITS",
@@ -892,6 +898,67 @@ def _lei_consistency_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
                     "(issuer, offeror, trading_platform_operator)."
                 )
     return Finding(rule=rule, status="review" if issues else "pass", word_count=0, issues=tuple(issues))
+
+
+# The provision that bars assertions on the future value and the statement it exempts, in English and German
+# (rules/future_value.py).
+_FUTURE_VALUE_PROVISIONS = {
+    "ANNEX_I.FUTURE_VALUE": (("Art. 6(4)", "Art. 6(5)"), ("Art. 6 Abs. 4", "Art. 6 Abs. 5")),
+    "ANNEX_II.FUTURE_VALUE": (("Art. 19(3)", "Art. 19(4)"), ("Art. 19 Abs. 3", "Art. 19 Abs. 4")),
+}
+# Where wording sits in a section whose key no rule of the regime reads: the key itself is not quoted, since a
+# JSON draft can give any key.
+_OTHER_SECTION = ("in a section that no rule reads", "in einem Abschnitt, den keine Regel liest")
+
+
+def _future_value_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Art. 6(4) and Art. 19(3) MiCAR: wording that may assert the future value of the crypto-asset, in every
+    section and, for a document file, in the text outside the sections (the reserved metadata key
+    document_text). English and German patterns run in a draft of either language; each is named by its group,
+    with the places it was found, never by the matched text. Missing where no section holds text other than a
+    placeholder, since then nothing was read; Pass where nothing was found."""
+    is_de = whitepaper.language == "de"
+    patterns = (*rule.prohibited_patterns, *rule.prohibited_patterns_de)
+    known = {other.section for other in RULESETS[whitepaper.type]} | set(PARTY_SECTIONS)
+    places: dict[str, list[str]] = {}
+    read = False
+    for key, text in whitepaper.sections.items():
+        if _absent(text or "", is_de):
+            continue
+        read = True
+        place = _place(key, is_de) if key in known else _OTHER_SECTION[1 if is_de else 0]
+        for name in assertion_names(text, patterns):
+            if place not in places.setdefault(name, []):
+                places[name].append(place)
+    if not read:
+        msg = (
+            "Kein Abschnitt des Entwurfs enthält Text außer Platzhaltern, daher konnte nicht nach Aussagen "
+            "über den künftigen Wert gesucht werden."
+            if is_de
+            else "No section of the draft holds text other than a placeholder, so nothing could be searched "
+            "for assertions on the future value."
+        )
+        return Finding(rule=rule, status="missing", word_count=0, issues=(msg,))
+    # The text of a document file outside its sections adds what it holds but cannot make the draft read: a
+    # file whose fields hold only their names has text there and nothing to search.
+    document_text = str(whitepaper.metadata.get("document_text", ""))
+    if not _absent(document_text, is_de):
+        for name in assertion_names(document_text, patterns):
+            if name not in places:
+                places[name] = [_place(None, is_de)]
+    if not places:
+        return Finding(rule=rule, status="pass", word_count=0)
+    (bar_en, statement_en), (bar_de, statement_de) = _FUTURE_VALUE_PROVISIONS[rule.rule_id]
+    found = "; ".join(f"{name} {_listed(where, 'und' if is_de else 'and')}" for name, where in places.items())
+    msg = (
+        "Formulierungen, die eine Aussage über den künftigen Wert des Kryptowerts sein können; "
+        f"{bar_de} MiCAR lässt außer der Erklärung nach {statement_de} keine zu: {found}. "
+        "Jede im Zusammenhang prüfen."
+        if is_de
+        else f"Wording that may assert the future value of the crypto-asset, which {bar_en} MiCAR bars other "
+        f"than the statement of {statement_en}: {found}. Check each in context."
+    )
+    return Finding(rule=rule, status="review", word_count=0, issues=(msg,))
 
 
 # Since 23 December 2025, Implementing Regulation (EU) 2024/2984 has white papers report the date of

@@ -436,6 +436,8 @@ def test_the_rules_whose_pass_rests_on_finding_nothing():
         "COMMON.LEI_CHECK_DIGITS",
         "COMMON.LEI_CONSISTENCY",
         "COMMON.RISK_WARNING",
+        "ANNEX_I.FUTURE_VALUE",
+        "ANNEX_II.FUTURE_VALUE",
         "ANNEX_II.I",
         "MARKETING.MISLEADING_CLAIMS",
         "MARKETING.CONSISTENCY",

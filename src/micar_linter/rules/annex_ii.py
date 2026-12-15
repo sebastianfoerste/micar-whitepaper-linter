@@ -18,6 +18,7 @@ reflect the firm's internal interpretation of BaFin and EBA guidance.
 from __future__ import annotations
 
 from micar_linter.rules.base import Rule, Severity
+from micar_linter.rules.future_value import ANNEX_II_FUTURE_VALUE
 from micar_linter.rules.terms import (
     ADDRESS_DE,
     ADDRESS_EN,
@@ -36,6 +37,8 @@ from micar_linter.rules.terms import (
 )
 
 ANNEX_II_RULES: tuple[Rule, ...] = (
+    # Art. 19 Abs. 3 MiCAR: no assertions on the future value (rules/future_value.py); reads every section.
+    ANNEX_II_FUTURE_VALUE,
     Rule(
         rule_id="ANNEX_II.A",
         citation="Anhang II Teil A MiCAR",

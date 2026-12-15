@@ -45,6 +45,7 @@ from micar_linter.point_fields import (
 )
 from micar_linter.rules import MARKETING_RULESETS, RULESETS
 from micar_linter.rules.base import Rule
+from micar_linter.rules.future_value import FUTURE_VALUE_RULE_IDS
 from micar_linter.rules.marketing import MARKETING_RULE_IDS, MARKETING_SECTION
 from micar_linter.rules.points import POINT_RULE_IDS
 from micar_linter.template_fields import FIELD_NAMES
@@ -239,6 +240,14 @@ OJ_CHECKED = {
         "technical standards that EBA drafts"
     ),
     "ANNEX_II.G.CUSTODY": _oj_checked_2026_10_31("Art. 36(2) or Art. 37"),
+    **dict.fromkeys(
+        FUTURE_VALUE_RULE_IDS,
+        "Checked on 2026-12-15 against the Official Journal text in English and German (OJ L 150, 9.6.2023, "
+        "CELEX 32023R1114) as the Publications Office Cellar served it that day: Art. 6(4) and Art. 19(3) MiCAR "
+        "bar “any assertions as regards the future value of the crypto-asset(s)”, other than the statement of "
+        "Art. 6(5) or Art. 19(4) (“keine Aussagen über den künftigen Wert”). Title IV has no such paragraph for "
+        "e-money tokens. The patterns are this repository's own reading of what such an assertion looks like.",
+    ),
 }
 # Rules that pass when the section holds a value of the right kind, a date, a language or contact details, at
 # any length (linter.py).
@@ -299,6 +308,8 @@ EMT_REDEMPTION = (
 FILLER_DE = "Dieser synthetische Satz dient nur der Länge und trifft keine Aussage über einen Emittenten oder Token."
 FORMAT_GATE = {"COMMON.IXBRL_TAGGING"}
 LEI_RULES = {"COMMON.LEI_CHECK_DIGITS", "COMMON.LEI_CONSISTENCY"}
+# The rules that read every section, with the section their findings are anchored to (Rule.section).
+ALL_SECTION_RULES = {**dict.fromkeys(LEI_RULES, "issuer"), **dict.fromkeys(FUTURE_VALUE_RULE_IDS, "summary")}
 # Synthetic LEIs: an obviously fictitious 18-character base completed with computed check digits.
 SYNTHETIC_LEI = "9999SYNTH0000ZZQ01" + check_digits_for("9999SYNTH0000ZZQ01")
 OTHER_SYNTHETIC_LEI = "9999SYNTH0000ZZQ02" + check_digits_for("9999SYNTH0000ZZQ02")
@@ -470,6 +481,8 @@ def examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                 "page stays Missing: its text is unpacked for the content checks, and its format is not checked.",
             )
         ]
+    if rule.rule_id in FUTURE_VALUE_RULE_IDS:
+        return _future_value_examples(rule, regime)
     if rule.rule_id in LEI_RULES:
         base = {"title": "Synthetic rule example", "type": regime.value}
         issuer = f"Synthetic Issuer AG, a fictional company. LEI: {SYNTHETIC_LEI}."
@@ -784,6 +797,75 @@ def examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
             )
         )
     return result
+
+
+def _future_value_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
+    base = {"title": "Synthetic rule example", "type": regime.value}
+    paragraph, statement = ("6(4)", "6(5)") if rule.rule_id == "ANNEX_I.FUTURE_VALUE" else ("19(3)", "19(4)")
+    loss = (
+        "The crypto-asset may lose its value in part or in full, may not always be transferable and may not be "
+        "liquid."
+    )
+    return [
+        Example(
+            "No section with text",
+            "missing",
+            {**base, "sections": {"summary": "TBD", "risk_warning": ""}},
+            "Every section is empty or holds only a placeholder, so there is nothing to search and the rule fails "
+            "closed.",
+        ),
+        Example(
+            "Loss-of-value statement and hedged wording",
+            "pass",
+            {
+                **base,
+                "sections": {
+                    "summary": "Synthetic summary of a fictional token. Its value may increase or decrease.",
+                    "risk_warning": loss,
+                },
+            },
+            f"The statement of Art. {statement} is the one statement on value that Art. {paragraph} allows, and "
+            "wording that the value may rise or fall is not one of the listed wordings.",
+        ),
+        Example(
+            "A negated forecast",
+            "pass",
+            {
+                **base,
+                "sections": {
+                    "summary": "There is no guarantee that the price of the fictional token will rise.",
+                    "risk_warning": loss,
+                },
+            },
+            "A negation earlier in the sentence governs the wording, so it is not sent to review.",
+        ),
+        Example(
+            "A rising price and a price target",
+            "review",
+            {
+                **base,
+                "sections": {
+                    "summary": "The price of the fictional token will rise after listing.",
+                    "risks": "Our price target for the fictional token is EUR 5.",
+                    "risk_warning": loss,
+                },
+            },
+            "The finding names the wordings found, rising value and price forecast, and the sections that hold "
+            "them, never the draft text.",
+        ),
+        Example(
+            "German wording in an English draft",
+            "review",
+            {
+                **base,
+                "sections": {
+                    "summary": "Der Kurs des fiktiven Tokens wird voraussichtlich steigen.",
+                    "risk_warning": loss,
+                },
+            },
+            "The English and German wordings are read in a draft of either language.",
+        ),
+    ]
 
 
 def _summary_examples(rule: Rule) -> list[Example]:
@@ -1609,6 +1691,11 @@ def _template_status_logic(rule: Rule) -> str:
             '<a href="COMMON.LANGUAGE.html">COMMON.LANGUAGE</a> looks for an official EU language. This rule does not '
             "report those defects again. The items of the Annex and the fields that carry them:</p>"
             f"{_classification_table()}"
+        )
+    if rule.rule_id in FUTURE_VALUE_RULE_IDS:
+        return (
+            f'<a href="{REPO}/blob/main/src/micar_linter/rules/future_value.py">rules/future_value.py</a> and '
+            f'<a href="{REPO}/blob/main/src/micar_linter/value_assertions.py">value_assertions.py</a>'
         )
     if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
         return (
@@ -2500,6 +2587,27 @@ def _status_logic(rule: Rule) -> str:
             "https://www.esma.europa.eu/document/mica-taxonomy-2025</a> linked the three files that day. The check "
             "was first built on 2026-11-27 against the package and the manual of these names and versions.</p>"
         )
+    if rule.rule_id in FUTURE_VALUE_RULE_IDS:
+        statement = "Art. 6(5)" if rule.rule_id == "ANNEX_I.FUTURE_VALUE" else "Art. 19(4)"
+        return (
+            '<ul class="plain"><li><strong>Missing</strong>: no section of the draft holds text other than a '
+            "placeholder such as TBD, so there is nothing to search.</li>"
+            "<li><strong>Review</strong>: a section, or for a PDF, DOCX, Markdown, XHTML or HTML file the text "
+            "outside the sections (headings, tables, headers and footers, text in no section), uses one of the "
+            "wordings shown above as sent to review, in English or German, whichever language the draft is in: a "
+            "firm statement that the price or value will rise, a price target, forecast or projection, a value "
+            "that is guaranteed or cannot be lost, or a multiple return. Prices that the offer or another market "
+            "sets (offer, issue, subscription, energy prices) and the value of the reserve are not read as the "
+            "value of the crypto-asset. A match does not count where a negation earlier in its sentence governs "
+            "it (“there is no guarantee that”, “it cannot be assured that”, “es kann nicht garantiert werden, "
+            "dass”, a sentence that calls the matter uncertain), nor, where “that”, “whether”, “dass” or “ob” "
+            "opens its clause, where such a negation follows in the sentence. The finding names each wording and "
+            "where it was found: a section by its key where a rule of the regime reads that key, “a section that "
+            "no rule reads” otherwise, or the text outside the sections. It never quotes the draft text.</li>"
+            "<li><strong>Pass</strong>: none of the above. A pass means that none of the listed wordings was found "
+            f"outside a negation, nothing more. Hedged wording (“may increase”) and the statement of {statement} "
+            "are not matched.</li></ul>"
+        )
     if rule.rule_id == "COMMON.LEI_CHECK_DIGITS":
         return (
             '<ul class="plain"><li><strong>Missing</strong>: no section that reads LEIs on its own (below) holds an '
@@ -2782,8 +2890,9 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
         (
             "Reads no section. It checks the file format, so adding a section to a draft cannot change its status."
             if rule.rule_id in FORMAT_GATE
-            else "Reads every section of the draft; findings are anchored to the <code>issuer</code> section."
-            if rule.rule_id in LEI_RULES
+            else "Reads every section of the draft; findings are anchored to the "
+            f"<code>{ALL_SECTION_RULES[rule.rule_id]}</code> section."
+            if rule.rule_id in ALL_SECTION_RULES
             else f"Reads one section key, <code>{_e(rule.section)}</code>, and in a numbered-field XHTML draft only "
             f"{_contact_fields(rule)[3]}. Text elsewhere in the draft is not considered."
             if rule.rule_id in CONTACT_POINT_RULE_IDS
@@ -2804,6 +2913,15 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
             else "Works offline on the characters of each code. It does not confirm that an LEI is registered, "
             "current or held by the entity the draft names."
             if rule.rule_id in LEI_RULES
+            else "Matches the listed English and German wordings only. An assertion on the future value worded "
+            "otherwise, in a third language, or spread over two sentences passes; whether a sentence that is "
+            "found asserts the future value of the crypto-asset, and not, for example, of another asset, stays "
+            "the reviewer's call. A negation is recognised only by its words before the match in the same "
+            "sentence, or after it where “that”, “whether”, “dass” or “ob” opens the clause, so “the price will "
+            "rise, but this is not guaranteed” passes, and a negation that governs another part of the sentence "
+            "also stops a match. An abbreviation with a full stop, such as “Art. 6”, ends the sentence for this "
+            "reading. The rule has not yet been run against a real white paper."
+            if rule.rule_id in FUTURE_VALUE_RULE_IDS
             else "Matches the English and German wording only. The draft's language decides which, so a statement "
             "in the other of the two, or in a third language, goes to review. It cannot see whether the statement is on the "
             "first page, and it does not check that the person it names is the one responsible for the white paper."
@@ -3136,7 +3254,7 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
 <dt>Canonical form</dt><dd lang="de">{_e(rule.citation)}</dd>
 <dt>Runs for</dt><dd>{_e(MARKETING_NAME if rule.rule_id in MARKETING_RULE_IDS else "; ".join(REGIME_NAMES[r] for r in regimes))}</dd>
 <dt>Severity if open</dt><dd>{_e(rule.severity.label)}</dd>
-<dt>Section key</dt><dd>{"none: checks the file format" if rule.rule_id in FORMAT_GATE else "all sections; anchored to <code>issuer</code>" if rule.rule_id in LEI_RULES else by_regime(lambda r: f"<code>{_e(r.section)}</code>")}</dd>
+<dt>Section key</dt><dd>{"none: checks the file format" if rule.rule_id in FORMAT_GATE else f"all sections; anchored to <code>{ALL_SECTION_RULES[rule.rule_id]}</code>" if rule.rule_id in ALL_SECTION_RULES else by_regime(lambda r: f"<code>{_e(r.section)}</code>")}</dd>
 <dt>Minimum words</dt><dd>{f"none: checks for {MARKETING_ANSWERS[rule.rule_id]}" if rule.rule_id in MARKETING_ANSWERS else f"none: checks for {ANSWER_CHECKS[rule.rule_id]}" if rule.rule_id in ANSWER_CHECKS else f"none: checks for {TEMPLATE_ANSWERS[rule.rule_id]}" if rule.rule_id in TEMPLATE_RULES else "none: checks whether the template fields that carry the point hold an answer" if rule.rule_id in POINT_RULE_IDS else by_regime(lambda r: str(r.min_words))}</dd>
 <dt>Listed terms (English)</dt><dd>{by_regime(lambda r: _terms(r.required_terms, r.required_patterns))}</dd>
 <dt>Listed terms (German)</dt><dd lang="de">{by_regime(lambda r: _terms(r.required_terms_de, r.required_patterns_de))}</dd>

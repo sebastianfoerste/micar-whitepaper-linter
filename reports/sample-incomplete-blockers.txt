@@ -1,7 +1,7 @@
 MiCAR Whitepaper Linter - Incomplete Synthetic EuroStable ART Draft
 Whitepaper type: ART
 ==============================================================================
-Pass: 1  |  Review: 13  |  Missing: 7  |  Blockers: 16
+Pass: 2  |  Review: 13  |  Missing: 7  |  Blockers: 16
 
 [REVIEW] [BLOCKER] COMMON.SUMMARY  Plain-language summary
            Cite:  Art. 6(7), Art. 19(6), Art. 51(6) MiCAR
@@ -55,6 +55,11 @@ Pass: 1  |  Review: 13  |  Missing: 7  |  Blockers: 16
            Section: 'issuer'  (0 words)
            -  No valid LEI was found in the issuer, offeror or trading_platform_operator sections, so consistency cannot be checked.
            -  Point 5 of Annex I Parts A to C and of Annex II and III Part A allows another identifier required pursuant to applicable national law in place of the LEI. Whether the draft gives one of them for each party needs checking by hand.
+
+[PASS  ] [MAJOR  ] ANNEX_II.FUTURE_VALUE  No assertions on the future value of the crypto-asset other than the loss-of-value statement of Art. 19(4) (listed wording only; every section)
+           Cite:  Art. 19(3) MiCAR
+           Text:  https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng
+           Section: 'summary'  (0 words)
 
 [REVIEW] [BLOCKER] ANNEX_II.A  Information about the issuer of the ART (identity, management body, governance arrangements)
            Cite:  Annex II, Part A MiCAR
