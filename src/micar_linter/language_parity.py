@@ -29,10 +29,12 @@ import json
 import re
 from collections import Counter
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 from micar_linter.artifact_manifest import file_sha256
+from micar_linter.lei import PARTY_SECTIONS
 from micar_linter.mica_taxonomy import CONCEPT_TYPES
 from micar_linter.placeholders import is_not_applicable, is_placeholder
 from micar_linter.template_checks import comparable_value, same_value
@@ -64,7 +66,8 @@ _FIXED_VALUES = {"fixed-true": "TRUE", "fixed-false": "FALSE", "fixed-zero": "0"
 _LANGUAGE_TAG = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$")
 
 
-def _state(text: str | None) -> str:
+def answer_state(text: str | None) -> str:
+    """Whether a field or section is answered, marked not applicable, empty (or a placeholder) or absent."""
     if text is None:
         return ABSENT
     plain = " ".join(str(text).split())
@@ -84,7 +87,7 @@ def _field_kind(number: str, regime: WhitepaperType) -> str | None:
     return None
 
 
-def _order(key: str) -> tuple:
+def field_order(key: str) -> tuple:
     """Field numbers in table order: the leading fields, then the lettered parts, then S.1 to S.36."""
     part, _, rest = key.partition(".")
     if not rest:
@@ -203,23 +206,43 @@ def _language(whitepaper: Whitepaper, tags: dict[str, Any] | None) -> tuple[str,
 # --- Comparison --------------------------------------------------------------------------------------------
 
 
-def _answers(whitepaper: Whitepaper, fields: bool) -> dict[str, str]:
+@cache
+def known_sections() -> frozenset[str]:
+    """The section keys a rule reads or a loader fills. A JSON draft can name any key; the others are left out
+    of a comparison, so that a key the draft supplies is never echoed."""
+    from micar_linter.document import SECTION_PATTERNS
+    from micar_linter.rules import MARKETING_RULESETS, RULESETS
+
+    sections = {
+        rule.section for rules in (*RULESETS.values(), *MARKETING_RULESETS.values()) for rule in rules
+    }
+    return frozenset(sections | set(SECTION_PATTERNS) | set(PARTY_SECTIONS))
+
+
+def answers_of(whitepaper: Whitepaper, fields: bool) -> dict[str, str]:
+    """The answer of each field by number (numbered-field layout) or the text of each known section, in
+    document order."""
     if fields:
         return {str(key): str(value) for key, value in whitepaper.metadata["numbered_fields"].items()}
-    return {key: whitepaper.section(key) for key in whitepaper.sections}
+    return {key: whitepaper.section(key) for key in whitepaper.sections if key in known_sections()}
+
+
+def unknown_section_count(whitepaper: Whitepaper) -> int:
+    """How many sections of the draft have a key that no rule reads and no loader fills."""
+    return sum(1 for key in whitepaper.sections if key not in known_sections())
 
 
 def _compare_answers(
     loaded: list[tuple[int, Whitepaper]], regime: WhitepaperType, fields: bool
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int, int]:
-    answers = {index: _answers(whitepaper, fields) for index, whitepaper in loaded}
-    keys = sorted({key for each in answers.values() for key in each}, key=_order if fields else str)
+    answers = {index: answers_of(whitepaper, fields) for index, whitepaper in loaded}
+    keys = sorted({key for each in answers.values() for key in each}, key=field_order if fields else str)
     differences: list[dict[str, Any]] = []
     not_compared: list[dict[str, Any]] = []
     values_compared = 0
     label = "field" if fields else "section"
     for key in keys:
-        states = {str(index): _state(answers[index].get(key)) for index, _ in loaded}
+        states = {str(index): answer_state(answers[index].get(key)) for index, _ in loaded}
         if len(set(states.values())) > 1:
             differences.append({"kind": "answer_state", label: key, "states": states})
             continue
@@ -358,6 +381,13 @@ def build_parity_report(
             found, unread, compared_keys, values_compared = _compare_answers(
                 loaded, loaded[0][1].type, fields
             )
+            unknown = {str(index): unknown_section_count(whitepaper) for index, whitepaper in loaded}
+            if not fields and any(unknown.values()):
+                notes.append(
+                    "Sections whose key no rule reads were left out of the comparison: "
+                    + ", ".join(f"file {index}: {count}" for index, count in unknown.items())
+                    + "."
+                )
             differences.extend(found)
             not_compared.extend(unread)
         if len(tagged) >= 2:

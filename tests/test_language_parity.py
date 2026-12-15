@@ -315,3 +315,12 @@ def test_cli_refuses_one_file_and_other_outputs(tmp_path, capsys, extra):
     args = [paths[0]] if not extra else paths
     assert main([*args, "--type", "other", "--parity-output", str(tmp_path / "p.json"), *extra]) == 2
     assert "--parity-output" in capsys.readouterr().err
+
+
+def test_section_keys_that_no_rule_reads_are_counted_not_named(tmp_path):
+    first = _json_draft(tmp_path, "en.json", "other", {"summary": "A summary.", "secret key": "x"})
+    second = _json_draft(tmp_path, "de.json", "other", {"summary": "Eine Zusammenfassung."})
+    report = build_parity_report([first, second])
+    assert report["differences"] == []
+    assert "secret key" not in json.dumps(report)
+    assert any("file 1: 1, file 2: 0" in note for note in report["notes"])

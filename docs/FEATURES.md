@@ -105,3 +105,12 @@ This document details the functional features implemented in the MiCAR Whitepape
   - [src/micar_linter/cli.py](../src/micar_linter/cli.py)
   - `tests/test_language_parity.py`
 - **Status**: Implemented, not yet run against real language versions. Free text is compared by presence only; a translation is not checked for meaning, and a figure in free text is not compared.
+
+## 12. Modified white paper comparison
+
+- **Description**: A modified white paper keeps the order of the information of the version it modifies (Art. 12(4) MiCAR; Art. 25(2) for ARTs), is notified and published with the reasons for the modification (Art. 12(2) and (6)) and is time-stamped (Art. 12(7)). `--previous <path>` with `--modification-output <path>` compares the modified white paper with the earlier version: it lists the fields or sections that changed, are answered now or are no longer answered, and checks the regime, the type of submission (MODI), later dates of notification and publication, the order of information, unchanged predefined texts, wording on the reasons and, after ESMA Q&A 2845, the machine-readable format. The report names field numbers, section keys and submission codes, never draft text.
+- **Related Files**:
+  - [src/micar_linter/modification.py](../src/micar_linter/modification.py)
+  - [src/micar_linter/cli.py](../src/micar_linter/cli.py)
+  - `tests/test_modification.py`
+- **Status**: Implemented, not yet run against a real modified white paper. Whether a change is significant, and whether a modification is required, stays the reviewer's call.

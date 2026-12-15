@@ -23,6 +23,11 @@ from micar_linter.collaboration_workspace import (
 from micar_linter.coverage import build_coverage_matrix, render_coverage_matrix
 from micar_linter.language_parity import build_parity_report, render_parity_report, render_parity_summary
 from micar_linter.linter import lint_marketing, lint_whitepaper
+from micar_linter.modification import (
+    build_modification_report,
+    render_modification_report,
+    render_modification_summary,
+)
 from micar_linter.portfolio import build_portfolio_report, render_portfolio_report
 from micar_linter.remediation import render_remediation_report
 from micar_linter.report import render_audit_log, render_coverage_table, render_json, render_text
@@ -205,6 +210,25 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--previous",
+        type=Path,
+        help=(
+            "The version a modified white paper modifies; the input path is the modified white paper. Needs "
+            "--modification-output."
+        ),
+    )
+    parser.add_argument(
+        "--modification-output",
+        type=Path,
+        help=(
+            "Path to write a JSON comparison of a modified white paper with the version given by --previous: "
+            "changed fields and sections, and checks of the submission type, later dates, the order of "
+            "information, the predefined texts, the reasons and the machine-readable format (Art. 12, 25(2) "
+            "and 51(12) MiCAR; ESMA Q&A 2845). Holds no draft text. With --strict, exit 1 when a check is "
+            "for review."
+        ),
+    )
+    parser.add_argument(
         "--workspace-output",
         type=Path,
         help=("Path to write a local white paper vault, interactive review table and reusable playbook."),
@@ -264,6 +288,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_marketing(args, paths)
     if args.parity_output:
         return _run_parity(args, paths)
+    if args.previous or args.modification_output:
+        return _run_modification(args, paths)
 
     if args.workspace_output or args.collaboration_bundle_dir or args.workflow_action:
         try:
@@ -485,6 +511,8 @@ _MARKETING_UNSUPPORTED = (
     "batch_output",
     "portfolio_output",
     "parity_output",
+    "previous",
+    "modification_output",
     "workspace_output",
     "collaboration_bundle_dir",
     "workflow_action",
@@ -565,7 +593,51 @@ _PARITY_UNSUPPORTED = (
     "collaboration_bundle_dir",
     "workflow_action",
     "signoff",
+    "previous",
+    "modification_output",
 )
+
+
+def _run_modification(args: argparse.Namespace, paths: list[Path]) -> int:
+    """Compare a modified white paper with the version it modifies (modification.py)."""
+    names = [name for name in _PARITY_UNSUPPORTED if name not in ("previous", "modification_output")]
+    unsupported = [f"--{name.replace('_', '-')}" for name in names if getattr(args, name)]
+    if args.lang != "auto":
+        unsupported.append("--lang")
+    if unsupported:
+        print(f"error: --modification-output does not support {', '.join(unsupported)}", file=sys.stderr)
+        return 2
+    if not args.previous or not args.modification_output:
+        print("error: --previous and --modification-output go together", file=sys.stderr)
+        return 2
+    if len(paths) != 1 or paths[0].is_dir() or args.previous.is_dir():
+        print(
+            "error: --modification-output compares one modified white paper file with --previous",
+            file=sys.stderr,
+        )
+        return 2
+    regime = WhitepaperType(args.type) if args.type else None
+    try:
+        report = build_modification_report(paths[0], args.previous, whitepaper_type=regime)
+    except SystemExit as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        args.modification_output.parent.mkdir(parents=True, exist_ok=True)
+        args.modification_output.write_text(render_modification_report(report), encoding="utf-8")
+    except OSError as exc:
+        print(
+            f"error: cannot write modification comparison to {args.modification_output}: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+    if args.json:
+        print(render_modification_report(report), end="")
+    else:
+        print(render_modification_summary(report, args.modification_output), end="")
+    if args.strict and report["summary"]["checks_review"]:
+        return 1
+    return 0
 
 
 def _run_parity(args: argparse.Namespace, paths: list[Path]) -> int:
