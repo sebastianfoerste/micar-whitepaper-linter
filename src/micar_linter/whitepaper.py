@@ -104,6 +104,9 @@ _RESERVED_METADATA_KEYS = (
     # paper given with a marketing communication, which MARKETING.CONSISTENCY compares the communication with.
     "document_kind",
     "reference_text",
+    # Set only by load_explanation (ADR 0013): the type, notification date, text and party sections of the
+    # white paper given with an explanation, which EXPLANATION.WHITE_PAPER_CONSISTENCY compares it with.
+    "reference_whitepaper",
     "reserve_characterisation_reviewed_by",
     "reserve_characterisation_reviewed_on",
 )
@@ -852,3 +855,146 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
         sections={MARKETING_SECTION: text},
         metadata=metadata,
     )
+
+
+EXPLANATION_SUFFIXES = MARKETING_SUFFIXES
+
+
+def _document_text(path: Path, suffix: str) -> tuple[str, tuple[str, ...], tuple[int, ...]]:
+    """The whole text a reader sees in a Markdown, text, HTML, XHTML, DOCX or PDF file, with the PDF loader's
+    page notes and unread pages."""
+    if suffix in (".md", ".txt"):
+        return path.read_text(encoding="utf-8"), (), ()
+    if suffix == ".pdf":
+        from micar_linter.document import parse_pdf
+
+        parsed = parse_pdf(path)
+        return (
+            parsed.shown_text or parsed.document_text,
+            pdf_page_notes(parsed, sections=False),
+            unread_pdf_pages(parsed),
+        )
+    if suffix == ".docx":
+        from micar_linter.document import parse_docx
+
+        parsed = parse_docx(path)
+        return parsed.shown_text or parsed.document_text, (), ()
+    from micar_linter.xhtml_parser import document_texts
+
+    document_text, shown_text = document_texts(path)
+    return shown_text or document_text, (), ()
+
+
+def reference_whitepaper(whitepaper: Whitepaper) -> dict[str, str]:
+    """What an explanation is compared with in its white paper: the regime, the notification date section,
+    the whole text and the sections of the offeror and the operator of the trading platform."""
+    return {
+        "type": whitepaper.type.value,
+        "notification_date": whitepaper.section("notification_date"),
+        "text": reference_text(whitepaper),
+        "party_text": "\n".join(whitepaper.section(key) for key in ("offeror", "trading_platform_operator")),
+    }
+
+
+def _explanation_notes(found: tuple[str, ...], is_de: bool) -> tuple[str, ...]:
+    """The extraction note on the fields of the template that split_fields did not find, by section key."""
+    from micar_linter.explanation_fields import FIELD_KEYS, OTHER_EXCLUSION_KEYS
+
+    if not found:
+        return (
+            (
+                "Keine Feldbezeichnung des Musters in Anhang A der Leitlinien JC/GL/2024/28 wurde "
+                "erkannt; jede Prüfung meldet ihr Feld als fehlend. Verwenden Sie die Bezeichnungen des "
+                "Musters als Überschriften oder Tabellenzellen oder eine JSON-Datei mit sections.",
+            )
+            if is_de
+            else (
+                "No field label of the template in Annex A to the Joint Guidelines JC/GL/2024/28 was "
+                "recognised; every check reports its field missing. Use the template's labels as headings "
+                "or table cells, or a JSON file with sections.",
+            )
+        )
+    # The point of contact and the annexed table are optional, and so are the labels of points (d) to (j) of
+    # Art. 2(4) MiCAR where the brief explanation answers them together, and the brief explanation where each
+    # of them has its own label.
+    optional = {"contact", "persons_annex"}
+    if "other_exclusions" in found:
+        optional.update(OTHER_EXCLUSION_KEYS)
+    elif all(key in found for key in OTHER_EXCLUSION_KEYS):
+        optional.add("other_exclusions")
+    absent = [key for key in FIELD_KEYS if key not in found and key not in optional]
+    if not absent:
+        return ()
+    listed = ", ".join(absent)
+    return (
+        (f"Diese Felder des Musters wurden nicht erkannt und gelten als fehlend: {listed}.",)
+        if is_de
+        else (f"These fields of the template were not recognised and count as missing: {listed}.",)
+    )
+
+
+def load_explanation(path: Path, reference: Whitepaper | None = None) -> Whitepaper:
+    """Load an explanation under Art. 8(4) MiCAR for the rules of rules/explanation.py (ADR 0013).
+
+    A JSON file gives the answers under "sections", keyed by the fields of explanation_fields.FIELDS, with an
+    optional "title", "language" and "type" (only "other": Art. 8(4) concerns crypto-assets other than ARTs
+    and EMTs). Any other file is read as a reader sees it and split into those fields by their labels
+    (explanation_fields.split_fields). Every answer loses the template's own text. The white paper given
+    with the explanation is kept under the reserved key "reference_whitepaper"; without it,
+    EXPLANATION.WHITE_PAPER_CONSISTENCY does not run.
+    """
+    from micar_linter.explanation_fields import FIELD_KEYS, clean_answer, split_fields
+
+    suffix = path.suffix.lower()
+    if suffix not in EXPLANATION_SUFFIXES:
+        raise SystemExit(
+            f"Unsupported file format '{suffix}' for an explanation. Expected: "
+            + ", ".join(EXPLANATION_SUFFIXES)
+        )
+    if not path.exists():
+        raise SystemExit(f"File not found: {path}")
+    title = path.stem.replace("-", " ").replace("_", " ").title()
+    metadata: dict[str, Any] = {"source_file": str(path), "document_kind": "explanation"}
+    extraction_notes: tuple[str, ...] = ()
+    try:
+        if suffix == ".json":
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise SystemExit(f"Invalid JSON in {path}: {exc}") from exc
+            if not isinstance(data, dict) or not isinstance(data.get("sections"), dict):
+                raise SystemExit("Explanation JSON must be an object with a 'sections' object.")
+            if str(data.get("type", "other")).lower() != WhitepaperType.OTHER.value:
+                raise SystemExit(
+                    "The explanation checks cover crypto-assets other than ARTs and EMTs (Art. 8(4) MiCAR); "
+                    "'type' must be 'other'."
+                )
+            title = str(data.get("title", "Untitled explanation"))
+            if data.get("language") in ("en", "de"):
+                metadata["language"] = data["language"]
+            sections = {
+                str(key): clean_answer(_section_text(value)) for key, value in data["sections"].items()
+            }
+            unknown = sorted(key for key in sections if key not in FIELD_KEYS)
+            if unknown:
+                extraction_notes = (
+                    f"{len(unknown)} section key(s) of the JSON file are no field of the template and are "
+                    f"not "
+                    "read.",
+                )
+        else:
+            text, extraction_notes, unread_pages = _document_text(path, suffix)
+            if unread_pages:
+                metadata["unread_pdf_pages"] = unread_pages
+            sections, found = split_fields(text)
+            language = metadata.get("language") or _detected_language((text,))
+            extraction_notes = (*extraction_notes, *_explanation_notes(found, language == "de"))
+    except SystemExit:
+        raise
+    except Exception as exc:
+        raise SystemExit(f"Error reading document {path}: {exc}") from exc
+
+    metadata["extraction_notes"] = extraction_notes
+    if reference is not None:
+        metadata["reference_whitepaper"] = reference_whitepaper(reference)
+    return Whitepaper(title=title, type=WhitepaperType.OTHER, sections=sections, metadata=metadata)

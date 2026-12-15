@@ -58,6 +58,18 @@ uv run micar-lint examples/marketing-other.md --marketing --whitepaper examples/
 uv run micar-lint examples/marketing-incomplete.md --marketing --whitepaper examples/other-crypto-asset.json
 ```
 
+## Explanations under Art. 8(4) MiCAR
+
+`--explanation` checks the explanation that accompanies the notification of a white paper for a crypto-asset other than an ART or EMT, against the template in Annex A to the Joint Guidelines JC/GL/2024/28 ([ADR 0013](adr/0013-art-8-4-explanation.md)). The file is split into the fields of Annex A by their labels in English or German, and the template's own guidance is taken out of every answer, so a copied template with no answers gives no pass. Fifteen rules always run: the date, the issuer with contact details, the confirmation, the persons on whose behalf it is issued with contact details and LEIs, the date of the white paper, the Member States, the applicable law, the executive summary, and the detailed explanations that the token is a crypto-asset, is no e-money token and no asset-referenced token (with cross-references to the white paper), and is no financial instrument, deposit or funds (with legal sources and the ESMA Guidelines under Art. 2(5)), plus the brief explanation of Art. 2(4), points (d) to (j). With `--whitepaper` a sixteenth check compares the white paper's regime, notification date and LEIs with the explanation. The checks read wording, not the legal analysis, and have not yet been run against a real explanation.
+
+```bash
+uv run micar-lint examples/explanation-other.md --explanation --whitepaper examples/other-crypto-asset.json --strict
+```
+
+```bash
+uv run micar-lint examples/explanation-incomplete.md --explanation --whitepaper examples/other-crypto-asset.json
+```
+
 ## Strict mode with a sign-off file
 
 `COMMON.IXBRL_TAGGING` and, for ARTs, `ANNEX_II.G.DEPOSIT_FLOOR_REVIEW` never pass, so `--strict` alone fails every white paper. A reviewer who has checked them outside the linter can acknowledge them for the exact file version in a sign-off file kept outside the draft ([ADR 0010](adr/0010-strict-signoff-file.md)); `--strict` then fails only on the other open blockers. The finding stays open in every report, and any change to the draft voids the entry.

@@ -442,6 +442,9 @@ def test_the_rules_whose_pass_rests_on_finding_nothing():
         "MARKETING.MISLEADING_CLAIMS",
         "MARKETING.CONSISTENCY",
         "MARKETING.IDENTIFIABLE",
+        "EXPLANATION.CONFIRMATION",
+        "EXPLANATION.PERSONS",
+        "EXPLANATION.WHITE_PAPER_CONSISTENCY",
     }
     assert expected == UNREAD_PAGES_RULE_IDS
 

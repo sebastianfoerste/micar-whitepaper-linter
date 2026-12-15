@@ -19,6 +19,9 @@ _FILING_CITATION = (
 )
 # The provision named in the header and footer of a marketing communication report (ADR 0009).
 _MARKETING_CITATION = "Art. 7 MiCAR"
+# The provisions named in the header and footer of an explanation report (ADR 0013).
+_EXPLANATION_CITATION = "Art. 8 Abs. 4 MiCAR"
+_EXPLANATION_FILING_CITATION = "Art. 8 Abs. 1, Art. 8 Abs. 4 MiCAR"
 # Characters that start inline Markdown or HTML. The loader's notes contain none, but the title and the
 # source path come from the draft or its file name, and an unrecognised-section warning quotes a section key.
 _MARKDOWN_MARKUP = re.compile(r"[\\`*_~\[\]<>&]")
@@ -26,12 +29,18 @@ _MARKDOWN_MARKUP = re.compile(r"[\\`*_~\[\]<>&]")
 
 def render_text(report: Report, citation_style: str = "en") -> str:
     marketing = report.document_kind == "marketing_communication"
+    explanation = report.document_kind == "explanation"
     lines: list[str] = []
     lines.append(f"MiCAR Whitepaper Linter - {report.title}")
     if marketing:
         lines.append(
             "Document: marketing communication, crypto-asset other than an ART or EMT "
             f"({citations.render(_MARKETING_CITATION, citation_style)})"
+        )
+    elif explanation:
+        lines.append(
+            f"Document: explanation under {citations.render(_EXPLANATION_CITATION, citation_style)}, "
+            "crypto-asset other than an ART or EMT"
         )
     else:
         lines.append(f"Whitepaper type: {report.whitepaper_type.value.upper()}")
@@ -82,6 +91,21 @@ def render_text(report: Report, citation_style: str = "en") -> str:
             f"({citations.render(_MARKETING_CITATION, citation_style)}) until BLOCKER items are cured and a "
             "lawyer has signed off."
         )
+    elif explanation:
+        filing = citations.render(_EXPLANATION_FILING_CITATION, citation_style)
+        if report.is_clean:
+            lines.append("All checked items present. Lawyer review still required.")
+        elif report.blockers:
+            lines.append(
+                "First-pass screening only. The explanation should not accompany the white paper "
+                f"notification ({filing}) until BLOCKER items are cured and a lawyer has signed off."
+            )
+        else:
+            lines.append(
+                "First-pass screening only. No BLOCKER item is open; the open items need review before the "
+                f"explanation accompanies the white paper notification ({filing}), and a lawyer's sign-off "
+                "still applies."
+            )
     elif report.is_clean:
         lines.append("All required disclosures present. Lawyer review still required.")
     elif acknowledged and not report.open_blockers:
@@ -104,7 +128,8 @@ def render_text(report: Report, citation_style: str = "en") -> str:
 def render_json(report: Report) -> str:
     payload = {
         "title": report.title,
-        # Only a marketing communication report names its kind, so a white paper report keeps its keys.
+        # Only a marketing communication or explanation report names its kind, so a white paper report keeps
+        # its keys.
         **({"document_kind": report.document_kind} if report.document_kind != "white_paper" else {}),
         "whitepaper_type": report.whitepaper_type.value,
         "summary": {

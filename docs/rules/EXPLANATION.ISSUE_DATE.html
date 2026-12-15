@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Date on which the explanation is issued. Art. 8(4) MiCAR; Joint Guidelines JC/GL/2024/28, Annex A.">
+<title>EXPLANATION.ISSUE_DATE: MiCAR Whitepaper Linter rule</title>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">M</span><span>MiCAR <strong>Whitepaper Linter</strong></span></a>
+  <nav aria-label="Site"><a href="../">Overview</a><a href="../rules/">Rules</a><a href="../playground/">Playground</a><a href="https://github.com/sebastianfoerste/micar-whitepaper-linter">Source</a></nav>
+</header>
+<main id="main">
+<p class="eyebrow">Rule · MAJOR</p>
+<h1>EXPLANATION.ISSUE_DATE</h1>
+<p class="lede">Date on which the explanation is issued</p>
+<div class="panel"><dl class="facts">
+<dt>Citation</dt><dd>Art. 8(4) MiCAR; Joint Guidelines JC/GL/2024/28, Annex A</dd>
+<dt>Canonical form</dt><dd lang="de">Art. 8 Abs. 4 MiCAR; Gemeinsame Leitlinien JC/GL/2024/28, Anhang A</dd>
+<dt>Runs for</dt><dd>Explanations under Art. 8(4) MiCAR · crypto-assets other than ARTs and EMTs</dd>
+<dt>Severity if open</dt><dd>MAJOR</dd>
+<dt>Section key</dt><dd><code>issue_date</code></dd>
+<dt>Minimum words</dt><dd>none: checks for a calendar date</dd>
+<dt>Listed terms (English)</dt><dd>none</dd>
+<dt>Listed terms (German)</dt><dd lang="de">none</dd>
+<dt>Package version</dt><dd>1.4.0, built from source that may include unreleased changes</dd>
+<dt>Source</dt><dd><a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/src/micar_linter/rules/explanation.py">rules/explanation.py</a></dd>
+</dl></div>
+<h2>How the status is set</h2>
+<ul class="plain"><li><strong>Missing</strong>: the field's label is not found, or the field is empty, holds only placeholder text such as TBD, or holds only the template's own guidance.</li><li><strong>Review</strong>: the answer is marked N/A; the template asks for an answer.</li><li><strong>Review</strong>: the answer gives no calendar date.</li><li><strong>Pass</strong>: none of the above.</li></ul>
+<h2>Legal basis</h2>
+<p>Art. 8(4) MiCAR; Joint Guidelines JC/GL/2024/28, Annex A</p>
+<ul class="plain"><li><a href="https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng">https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng</a></li><li><a href="https://eba.europa.eu/sites/default/files/2024-12/f4d876e5-5351-4314-b45f-ac3cd702f95b/Joint%20ESA%20Final%20Report%20on%20Art%2097%20Guidelines%20MiCAR.pdf">https://eba.europa.eu/sites/default/files/2024-12/f4d876e5-5351-4314-b45f-ac3cd702f95b/Joint%20ESA%20Final%20Report%20on%20Art%2097%20Guidelines%20MiCAR.pdf</a></li></ul>
+<p class="callout">Checked on 2026-12-15 against the Official Journal text of Art. 2(4), Art. 3(1), points (5) to (7), and Art. 8(4) and (5) MiCAR in English and German (OJ L 150, 9.6.2023; CELEX 32023R1114), and against Annex A to the Joint Guidelines JC/GL/2024/28 in the ESAs&#x27; English final report of 10 December 2024 and the German text JC 2024 28, which apply from 12 May 2025. Amendments and corrigenda were not checked separately.</p>
+<h2>Synthetic examples</h2>
+<p class="small muted">Each example is linted when this page is generated. The build fails if a result differs.</p>
+<div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>Field absent</strong></div><p class="small muted">The field&#x27;s label is not found, or the field is empty; the template&#x27;s own guidance alone counts as empty.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic explanation&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;sections&quot;: {}
+}</code></pre></div><div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>Placeholder</strong></div><p class="small muted">A placeholder alone is no answer.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic explanation&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;sections&quot;: {
+    &quot;issue_date&quot;: &quot;TBD&quot;
+  }
+}</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>No date</strong></div><p class="small muted">The answer gives no calendar date.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic explanation&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;sections&quot;: {
+    &quot;issue_date&quot;: &quot;Shortly before the notification.&quot;
+  }
+}</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>A date</strong></div><p class="small muted">A calendar date in any form the check reads.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic explanation&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;sections&quot;: {
+    &quot;issue_date&quot;: &quot;2026-02-27&quot;
+  }
+}</code></pre></div>
+<h2>Limitations</h2>
+<ul class="plain"><li>Reads the explanation as its loader gives it: the <code>sections</code> of a JSON file, or the text of a Markdown, text, HTML, XHTML, DOCX or PDF file split into the fields of Annex A to the Joint Guidelines JC/GL/2024/28 by their labels at the start of a line, in English or German. The template's own guidance, notes and column headings are taken out of every answer first, also where a PDF breaks a word at a line end or a page header interrupts a sentence. A field under a heading of the drafter's own wording is not found and counts as missing, and an extraction note names it. Text converted with its table columns side by side can leave fragments of the template in an answer; they send a field to review, never to a pass.</li><li>Looks for a calendar date. It does not test whether the date is plausible.</li><li>Status and severity are fixed by the rule. A draft cannot waive or downgrade them.</li><li>The explanation checks have not yet been run against a real explanation under Art. 8(4) MiCAR. They were run on the blank template of Annex A in English and German, as PDF, which gives no pass.</li></ul>
+<p class="small muted">Disagree with this rule, or missing one? <a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/issues/new?template=rule-proposal.yml">Propose a rule change</a>.</p>
+
+</main>
+<footer><span>MiCAR Whitepaper Linter 1.4.0 · MIT licence · First-pass screening, not legal advice.</span><span>Generated from the rule set by <code>scripts/build_rule_docs.py</code>.</span></footer>
+</body>
+</html>

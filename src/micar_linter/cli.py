@@ -22,7 +22,7 @@ from micar_linter.collaboration_workspace import (
 )
 from micar_linter.coverage import build_coverage_matrix, render_coverage_matrix
 from micar_linter.language_parity import build_parity_report, render_parity_report, render_parity_summary
-from micar_linter.linter import lint_marketing, lint_whitepaper
+from micar_linter.linter import Report, lint_explanation, lint_marketing, lint_whitepaper
 from micar_linter.modification import (
     build_modification_report,
     render_modification_report,
@@ -39,7 +39,12 @@ from micar_linter.review_table import (
     render_review_table_comparison,
 )
 from micar_linter.signoff import SignoffError, apply_signoff, load_signoff
-from micar_linter.whitepaper import WhitepaperType, load_marketing_communication, load_whitepaper
+from micar_linter.whitepaper import (
+    WhitepaperType,
+    load_explanation,
+    load_marketing_communication,
+    load_whitepaper,
+)
 from micar_linter.workspace import build_whitepaper_workspace, render_whitepaper_workspace
 
 
@@ -112,11 +117,23 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--explanation",
+        action="store_true",
+        help=(
+            "Check the file as the explanation under Art. 8(4) MiCAR that accompanies the white paper of a "
+            "crypto-asset other than an ART or EMT, against the template in Annex A to the Joint Guidelines "
+            "JC/GL/2024/28: JSON with a 'sections' object, Markdown, text, HTML, XHTML, DOCX or PDF. Works "
+            "with --json, --strict, --lang, --citation-style and the CI outputs."
+        ),
+    )
+    parser.add_argument(
         "--whitepaper",
         type=Path,
         help=(
             "With --marketing: the white paper the communication must be consistent with "
-            "(Art. 7(1)(c) MiCAR). Without it, MARKETING.CONSISTENCY does not run."
+            "(Art. 7(1)(c) MiCAR). Without it, MARKETING.CONSISTENCY does not run. With --explanation: the "
+            "white paper the explanation refers to. Without it, EXPLANATION.WHITE_PAPER_CONSISTENCY does not "
+            "run."
         ),
     )
     parser.add_argument(
@@ -267,14 +284,19 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     paths: list[Path] = args.paths
 
-    if args.whitepaper and not args.marketing:
+    if args.marketing and args.explanation:
+        print("error: --marketing and --explanation exclude each other", file=sys.stderr)
+        return 2
+    if args.whitepaper and not (args.marketing or args.explanation):
         print(
-            "error: --whitepaper names the white paper of a marketing communication; it needs --marketing",
+            "error: --whitepaper names the white paper of a marketing communication or an explanation; it "
+            "needs --marketing or --explanation",
             file=sys.stderr,
         )
         return 2
     if args.signoff and (
         args.marketing
+        or args.explanation
         or args.workspace_output
         or args.collaboration_bundle_dir
         or args.workflow_action
@@ -286,6 +308,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.marketing:
         return _run_marketing(args, paths)
+    if args.explanation:
+        return _run_explanation(args, paths)
     if args.parity_output:
         return _run_parity(args, paths)
     if args.previous or args.modification_output:
@@ -498,7 +522,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 # The outputs that read a white paper report (review table, bundle, coverage and the rest) and the modes for
-# many drafts: not available for a marketing communication yet (ADR 0009).
+# many drafts: not available for a marketing communication (ADR 0009) or an explanation (ADR 0013) yet.
 _MARKETING_UNSUPPORTED = (
     "audit_log",
     "manifest_output",
@@ -551,6 +575,46 @@ def _run_marketing(args: argparse.Namespace, paths: list[Path]) -> int:
     if args.lang != "auto":
         communication.metadata["language"] = args.lang
     report = lint_marketing(communication)
+    return _finish_document_run(args, report, path)
+
+
+def _run_explanation(args: argparse.Namespace, paths: list[Path]) -> int:
+    """Lint one explanation under Art. 8(4) MiCAR, against the white paper of --whitepaper (ADR 0013)."""
+    unsupported = [f"--{name.replace('_', '-')}" for name in _MARKETING_UNSUPPORTED if getattr(args, name)]
+    if unsupported:
+        print(f"error: --explanation does not support {', '.join(unsupported)}", file=sys.stderr)
+        return 2
+    if args.type not in (None, WhitepaperType.OTHER.value):
+        print(
+            "error: --explanation covers the explanation under Art. 8(4) MiCAR, which accompanies the white "
+            "paper of a crypto-asset other than an ART or EMT; the legal opinions of Art. 17(1)(b)(ii) and "
+            "Art. 18(2)(e) MiCAR are not covered",
+            file=sys.stderr,
+        )
+        return 2
+    if len(paths) != 1 or paths[0].is_dir():
+        print("error: --explanation takes one explanation file", file=sys.stderr)
+        return 2
+    path = paths[0]
+
+    reference = None
+    if args.whitepaper:
+        # The regime the white paper states or declares (ADR 0011), so EXPLANATION.WHITE_PAPER_CONSISTENCY can
+        # name an ART or EMT white paper; a numbered-field draft that declares none is read as other.
+        try:
+            reference = load_whitepaper(args.whitepaper, WhitepaperType(args.type) if args.type else None)
+        except SystemExit:
+            reference = load_whitepaper(args.whitepaper, WhitepaperType.OTHER)
+    explanation = load_explanation(path, reference)
+    if args.lang != "auto":
+        explanation.metadata["language"] = args.lang
+    report = lint_explanation(explanation)
+    return _finish_document_run(args, report, path)
+
+
+def _finish_document_run(args: argparse.Namespace, report: Report, path: Path) -> int:
+    """Print the report of a marketing communication or an explanation, write its CI outputs and give the
+    exit code."""
     print(render_json(report) if args.json else render_text(report, args.citation_style))
 
     ci_outputs = (

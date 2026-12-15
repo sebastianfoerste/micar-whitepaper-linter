@@ -68,6 +68,7 @@ This document details the functional features implemented in the MiCAR Whitepape
   - `tests/test_marketing.py`
 - **Status**: Implemented, not yet run against a real marketing communication. The playground and the review table, bundle and other output modes do not offer it yet.
 
+
 ## 8. Sign-off file for the never-pass gates
 
 - **Description**: `--signoff` reads a JSON file kept outside the draft in which a reviewer acknowledges `COMMON.IXBRL_TAGGING` or `ANNEX_II.G.DEPOSIT_FLOOR_REVIEW` for the exact file version (by SHA-256). The finding keeps its status, the outputs mark it as acknowledged, and `--strict` stops counting it, so a strict CI gate can pass once only acknowledged gates remain open. Any change to the file voids the acknowledgement ([ADR 0010](adr/0010-strict-signoff-file.md)).
@@ -114,3 +115,14 @@ This document details the functional features implemented in the MiCAR Whitepape
   - [src/micar_linter/cli.py](../src/micar_linter/cli.py)
   - `tests/test_modification.py`
 - **Status**: Implemented, not yet run against a real modified white paper. Whether a change is significant, and whether a modification is required, stays the reviewer's call.
+
+## 13. Explanation checks under Art. 8(4) MiCAR
+
+- **Description**: Checks the explanation that accompanies the notification of a white paper for a crypto-asset other than an ART or EMT against the template in Annex A to the Joint Guidelines JC/GL/2024/28 with sixteen `EXPLANATION.*` rules: the template fields, the content Art. 8(4), points (a) to (c), requires (BLOCKER), and, with `--whitepaper`, consistency with the white paper's regime, notification date and LEIs ([ADR 0013](adr/0013-art-8-4-explanation.md)). It reads wording, not the legal analysis, and does not cover the legal opinions on ARTs of Art. 17(1)(b)(ii) and Art. 18(2)(e) MiCAR (Annex B).
+- **Files**:
+  - [src/micar_linter/rules/explanation.py](../src/micar_linter/rules/explanation.py)
+  - [src/micar_linter/explanation_fields.py](../src/micar_linter/explanation_fields.py)
+  - [src/micar_linter/linter.py](../src/micar_linter/linter.py) (`lint_explanation`)
+  - [src/micar_linter/whitepaper.py](../src/micar_linter/whitepaper.py) (`load_explanation`)
+  - `tests/test_explanation.py`
+- **Status**: Implemented, run on the blank template of Annex A in English and German, not yet run against a real explanation. The playground and the review table, bundle and other output modes do not offer it.
