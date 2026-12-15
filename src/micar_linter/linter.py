@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -193,6 +194,12 @@ class Linter:
         # Bilingual required terms
         req_terms = rule.required_terms_de if (is_de and rule.required_terms_de) else rule.required_terms
         missing_terms = [term for term in req_terms if term.lower() not in normalized]
+        if is_de and missing_terms and rule.rule_id not in NOT_APPROVED_STATEMENT_RULE_IDS:
+            # A German draft may write ä, ö, ü and ß as ae, oe, ue and ss, and a PDF may give an umlaut as a
+            # letter and a combining mark. The first-page statement is prescribed word for word, so it is not
+            # folded.
+            folded = fold_german(normalized)
+            missing_terms = [term for term in missing_terms if fold_german(term.lower()) not in folded]
 
         # Bilingual required regex patterns. A pattern with a named group stands for a listed term
         # that a plain substring would find inside other words ("fee" in "feedback"): when it does not
@@ -368,6 +375,15 @@ def _count_words(text: str) -> int:
 
 _LINE_END_HYPHEN = re.compile(r"-[ \t]*(?:\r\n|\r|\n)\s*")
 _WHITESPACE_RUN = re.compile(r"\s+")
+
+
+_GERMAN_LETTERS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+
+
+def fold_german(text: str) -> str:
+    """Lower-case text with composed umlauts (NFC) and ä, ö, ü and ß written ae, oe, ue and ss, so that a
+    German term matches either spelling."""
+    return unicodedata.normalize("NFC", text).translate(_GERMAN_LETTERS)
 
 
 def _collapse_whitespace(text: str) -> str:

@@ -2760,6 +2760,8 @@ def _status_logic(rule: Rule) -> str:
         "case-insensitive substring match, with any run of spaces and line breaks read as one space and a "
         "word broken after its hyphen at a line end joined"
     )
+    if any(re.search("[äöüß]", term) for v in groups for term in v.required_terms_de):
+        match += "; in a German draft, ä, ö, ü and ß in a listed German term also match ae, oe, ue and ss"
     if any(_named(v.required_patterns) or _named(v.required_patterns_de) for v in groups):
         match += "; a term shown with a pattern counts only where the pattern matches, so that a look-alike word does not stand in for it"
     parts = [
