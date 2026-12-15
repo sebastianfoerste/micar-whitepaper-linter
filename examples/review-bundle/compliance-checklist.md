@@ -4,13 +4,13 @@
 - **Regime/Type**: ART
 - **Source File**: examples/art-stablecoin.json
 - **SHA-256 Checksum**: `eb1fa481e730137719b20c81986c85a1a5343fc350f8e149ef1c55402df01024`
-- **Review Timestamp**: 2026-12-15 13:10:37
+- **Review Timestamp**: 2026-12-15 20:39:05
 
 ## Extraction Notes
 
 The linter recorded these notes while reading the draft. They can qualify any automated result, including a Pass, so read them before relying on the results.
 
-- Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 6 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.
+- Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 7 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.
 
 ## Rule Compliance Checklist
 

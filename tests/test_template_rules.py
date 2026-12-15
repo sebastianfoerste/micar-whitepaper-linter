@@ -265,8 +265,9 @@ def test_every_regime_runs_the_template_rules_with_stable_ids():
 
 def test_the_template_rule_ids_do_not_collide_with_other_rules():
     for regime in WhitepaperType:
-        # RTS.CLASSIFICATION_DATA has its own tests (test_classification_data.py).
-        own = (*TEMPLATE_RULE_IDS, "RTS.CLASSIFICATION_DATA")
+        # RTS.CLASSIFICATION_DATA and ITS.TAG_TEXT_CONSISTENCY have their own tests (test_classification_data.py,
+        # test_tag_text.py).
+        own = (*TEMPLATE_RULE_IDS, "RTS.CLASSIFICATION_DATA", "ITS.TAG_TEXT_CONSISTENCY")
         others = [rule.rule_id for rule in RULESETS[regime] if rule.rule_id not in own]
         assert not any(rule_id.startswith(("ITS.", "RTS.")) for rule_id in others)
 
@@ -317,7 +318,7 @@ def test_field_template_rules_do_not_run_on_a_json_draft(tmp_path, regime):
     assert "ITS.NOTIFICATION_DATE_FORMAT" in ran
     notes = [warning for warning in report.warnings if warning.startswith("Field-level checks")]
     assert len(notes) == 1
-    assert "6 template checks did not run" in notes[0]
+    assert "7 template checks did not run" in notes[0]
 
 
 def test_json_draft_without_the_sections_has_no_template_field_findings(tmp_path):
@@ -331,7 +332,7 @@ def test_german_json_draft_gets_the_note_in_german(tmp_path):
     notes = [warning for warning in report.warnings if "Feldebene" in warning]
     assert len(notes) == 1
     assert notes[0].startswith("Die Prüfungen auf Feldebene nach den Vorlagen der Durchführungsverordnung (EU) 2024/2984")
-    assert "6 Vorlagenprüfungen nicht" in notes[0]
+    assert "7 Vorlagenprüfungen nicht" in notes[0]
     assert not any(warning.startswith("Field-level checks") for warning in report.warnings)
 
 

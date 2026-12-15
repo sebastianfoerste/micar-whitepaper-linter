@@ -441,6 +441,9 @@ def extract_numbered_fields(source: Path | bytes) -> list[NumberedField]:
     labels: dict[str, str] = {}
     contents: dict[str, list[str]] = {}
     current: str | None = None
+    # The number of the last list item ("9. ...") in the answer of each field, so "10. ..." after it reads as
+    # the next item instead of field 10.
+    last_item: dict[str, int] = {}
     for node in _text_nodes(root, table_rows, _running_blocks(root)):
         if isinstance(node, _PartOpening):
             # The opening of another part ends the field before it, so an introduction between the title
@@ -457,6 +460,10 @@ def extract_numbered_fields(source: Path | bytes) -> list[NumberedField]:
             continue
         node = node.strip()
         match = _FIELD_ID.match(node)
+        if match and _list_item_number(match, current, last_item):
+            match = None
+        if current and (item := _LIST_ITEM.match(node)):
+            last_item[current] = int(item.group(1))
         if match:
             current = _field_id(match)
             # "A.1 Name: Example AG" carries its answer after the colon; otherwise the node is a label.
@@ -475,6 +482,26 @@ def extract_numbered_fields(source: Path | bytes) -> list[NumberedField]:
         NumberedField(field_id, labels.get(field_id, ""), " ".join(parts))
         for field_id, parts in contents.items()
     ]
+
+
+# A numbered list item at the start of a text block: "9. London upgrade", "10) Paris upgrade".
+_LIST_ITEM = re.compile(r"^(\d{1,2})[.)]\s")
+# The highest number of a leading field: Table 2 numbers its leading fields 00 to 10, Tables 3 and 4 theirs
+# I.00 to I.08.
+_LAST_LEADING_FIELD = 10
+
+
+def _list_item_number(match: re.Match[str], current: str | None, last_item: dict[str, int]) -> bool:
+    """Whether a two-digit number at the start of a text block numbers a list item instead of a leading
+    field: a number above 10, which no table gives a leading field, or 10 right after item 9 of a list in the
+    answer of a lettered field (the ten upgrades of a project, the risks of a part)."""
+    summary = match.group("summary")
+    if summary is None:
+        return False
+    if int(summary) > _LAST_LEADING_FIELD:
+        return True
+    lettered = current is not None and "." in current
+    return int(summary) == _LAST_LEADING_FIELD and lettered and last_item.get(current or "") == 9
 
 
 def _without_type_cells(parts: list[str]) -> list[str]:

@@ -5,7 +5,7 @@ It does not certify a white paper, approve a notification or replace legal revie
 
 - Document title: Synthetic EuroStable ART White Paper
 - White paper type: art
-- Generated at: 2026-12-15T13:10:37.017903+00:00
+- Generated at: 2026-12-15T20:39:05.399358+00:00
 - Automated status: Blocked
 - Open blocker count: 4
 
@@ -13,7 +13,7 @@ It does not certify a white paper, approve a notification or replace legal revie
 
 The linter recorded these notes while reading the draft. They can qualify any automated result, including a Pass, so read them before relying on the results.
 
-- Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 6 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.
+- Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 7 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.
 
 ## Required Review Steps
 

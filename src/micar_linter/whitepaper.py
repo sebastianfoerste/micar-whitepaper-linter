@@ -91,6 +91,9 @@ _RESERVED_METADATA_KEYS = (
     "placeholder_fields",
     "numbered_fields",
     "numbered_field_labels",
+    # Set by the XHTML loader for a numbered-field draft that is no saved viewer page: its tagged facts of the
+    # regime's table (tagged_facts.py), which ITS.TAG_TEXT_CONSISTENCY compares with the field answers.
+    "tagged_facts",
     # Set by the document loaders: the whole text of the file, headings, tables and text in no section
     # included, and the text of each section the regime drops, which COMMON.LEI_CHECK_DIGITS reads besides the
     # sections, and the whole text of the file without what a reader cannot see (DOCX, PDF, XHTML and HTML;
@@ -724,6 +727,18 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
             ixbrl_validated = True
         except Exception as exc:
             raise SystemExit(f"Error reading document {path}: {exc}") from exc
+    # The facts of a numbered-field draft, for ITS.TAG_TEXT_CONSISTENCY; None where the file cannot be read
+    # as XML, which validate_ixbrl reports, and for a saved viewer page, whose rendering is not the document.
+    tagged_facts = None
+    if is_xhtml and not script_packed and numbered_fields is not None:
+        from micar_linter.tagged_facts import read_tagged_facts
+
+        try:
+            tagged_facts = read_tagged_facts(path, wp_type)
+        except ValueError:
+            tagged_facts = None
+        except Exception as exc:
+            raise SystemExit(f"Error reading document {path}: {exc}") from exc
 
     # The sections of the other regimes are dropped. Art. 19 MiCAR prescribes no first-page statement, so
     # no ART rule reads one. COMMON.LEI_CHECK_DIGITS still reads the text of each dropped section, after
@@ -757,6 +772,8 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     if numbered_fields is not None:
         metadata["numbered_fields"] = numbered_fields
         metadata["numbered_field_labels"] = numbered_field_labels
+    if tagged_facts is not None:
+        metadata["tagged_facts"] = tagged_facts
 
     return Whitepaper(
         title=title,

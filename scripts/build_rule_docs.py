@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from micar_linter import __version__, citations, qa_references
+from micar_linter import __version__, citations, qa_references, tag_text
 from micar_linter.classification_data import AUTHORITY_ITEMS, ITEMS, LAYOUTS, UNMAPPED_FIELDS
 from micar_linter.contact import CONTACT_FIELDS
 from micar_linter.explanation_fields import clean_answer
@@ -31,6 +31,7 @@ from micar_linter.linter import (
     UNREAD_PAGES_RULE_IDS,
     Linter,
 )
+from micar_linter.mica_taxonomy import CONCEPT_FIELDS, TABLE_CONCEPTS
 from micar_linter.point_fields import (
     ANNEX_REGIMES,
     CODE,
@@ -371,6 +372,16 @@ UNTESTED_REGIMES = {
         "run on the blank template of Annex A in English and German, as PDF, which gives no pass."
     ),
 }
+# A rule whose real-file runs differ from its family's (UNTESTED_REGIMES): its own note replaces the family's.
+UNTESTED_RULES = {
+    "ITS.TAG_TEXT_CONSISTENCY": (
+        "This check was run locally on three notified white papers for crypto-assets other than ARTs and EMTs "
+        "(Table 2) from ESMA's interim register on 15 December 2026; the files are not in this repository. Two "
+        "carried no fact of Table 2, and the third, with 217 facts of the table, gave four fields for review. It "
+        "has not yet been run against a real ART or EMT white paper; for Tables 3 and 4 it follows the taxonomy "
+        "files only."
+    ),
+}
 # Why a rule runs with other terms or another minimum for some regimes. The build stops when a rule
 # ID has more than one Rule in RULESETS and no note here.
 VARIANT_NOTES = {
@@ -406,6 +417,9 @@ class Example:
     reference_whitepaper: dict | None = None
     kind: str = "white_paper"
     shows_reference: bool = False
+    # A numbered-field draft's tagged Inline XBRL facts as the loader reads them (tagged_facts.py), or None
+    # where the example has none to give.
+    facts: tuple[tag_text.TaggedFact, ...] | None = None
 
 
 def _rule_sets() -> list[tuple[WhitepaperType, tuple[Rule, ...]]]:
@@ -1063,6 +1077,13 @@ TEMPLATE_VERIFICATION = {
         "and Art. 111(1)) and the German R(04) (Art. 20(3) and the term \u201cKrypto-Dienstleistung\u201d), and "
         "neither names a provision this rule cites. The corrigenda were not reread on 2026-12-03."
     ),
+    "ITS.TAG_TEXT_CONSISTENCY": (
+        "Checked on 2026-12-15 against the English Official Journal text of Implementing Regulation (EU) "
+        "2024/2984 (OJ L, 2024/2984, 3.12.2024) as the Publications Office served it: Art. 2(1) and (2) and "
+        "recital 6. The German text was not read for this rule, and no amendment or corrigendum was searched for. "
+        "The map from taxonomy elements to field numbers was read the same day from the ESMA MiCA Taxonomy 2025 "
+        "files (mica_taxonomy.py names them)."
+    ),
     "RTS.CLASSIFICATION_DATA": (
         "Checked against the OJ on 2026-11-04: Art. 1 to 4 and items 1 to 29 of the Annex against the English and "
         "German Official Journal text of Delegated Regulation (EU) 2025/421 (OJ L, 2025/421, 24.3.2025), and the "
@@ -1079,6 +1100,7 @@ TEMPLATE_ANSWERS = {
     "RTS.SUSTAINABILITY_INDICATORS": "the indicators and their formats",
     "RTS.CLASSIFICATION_DATA": "the register data and the identifier conditions",
     "ITS.CROSS_FIELD_CONSISTENCY": "coherent dates, goals, flags and Member States",
+    "ITS.TAG_TEXT_CONSISTENCY": "tagged values that match the answers a reader sees",
 }
 _KIND_NAMES = {
     "date": "a date YYYY-MM-DD",
@@ -1220,6 +1242,104 @@ def _not_run_example(rule: Rule, regime: WhitepaperType) -> Example:
         "The report has no finding for it, neither open nor passed, and one note names how many field-level checks "
         "did not run.",
     )
+
+
+# The fields of the tag examples by regime: the date of notification, the first party's name, a flag of
+# Part A and a second name; and for Table 2 the fundraising target, a number.
+_TAG_FIELDS = {
+    WhitepaperType.OTHER: ("01", "A.1", "A.15", "D.1"),
+    WhitepaperType.ART: ("I.01", "A.1", "A.13", "B.1"),
+    WhitepaperType.EMT: ("I.01", "A.1", "A.17", "B.1"),
+}
+
+
+def _tag_concept(regime: WhitepaperType, number: str) -> str:
+    """The first element of the regime's table, by name, that the taxonomy maps to the field."""
+    return min(concept for concept in TABLE_CONCEPTS[regime] if CONCEPT_FIELDS[concept] == number)
+
+
+def _tag_text_examples(regime: WhitepaperType, no_fields: Example) -> list[Example]:
+    """ITS.TAG_TEXT_CONSISTENCY: a numbered-field draft with the facts its loader would read."""
+    date, name, flag, second = _TAG_FIELDS[regime]
+    names = FIELD_NAMES[regime]
+    party = "Meadow Labs GmbH, a fictional company"
+    token = "Meadow Ledger, a fictional crypto-asset"
+    fields = (
+        (date, names[date], "2026-03-02"),
+        (name, names[name], party),
+        (flag, names[flag], "false"),
+        (second, names[second], token),
+    )
+
+    def fact(number: str, kind: str, value: str, shown: str = "", **extra: object) -> tag_text.TaggedFact:
+        return tag_text.TaggedFact(_tag_concept(regime, number), number, kind, value, shown, not shown, **extra)
+
+    agreeing = (
+        fact(date, tag_text.DATE, "2026-03-02", "2026-03-02"),
+        fact(name, tag_text.TEXT, party, party),
+        fact(flag, tag_text.BOOLEAN, "false"),
+        fact(second, tag_text.TEXT, token, token),
+    )
+    target = (("E.3", names["E.3"], "EUR 5 million"),) if regime is WhitepaperType.OTHER else ()
+    target_fact = (
+        (tag_text.TaggedFact("FundraisingTargetExpressedInCurrency", "E.3", tag_text.NUMBER, "5000000", "5", False, scale=6),)
+        if target
+        else ()
+    )
+    found = [
+        no_fields,
+        Example(
+            "No fact of the table tagged",
+            "missing",
+            {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+            "The file holds the answers but no fact tagged with an element of the regime's table, so nothing can "
+            "be compared. A file that is no well-formed XML, whose tags cannot be read, and a saved iXBRL viewer "
+            "page are missing too.",
+            fields,
+            facts=(),
+        ),
+        Example(
+            "Hidden flag that the answer contradicts",
+            "review",
+            {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+            f"A reader sees false in {flag}; the hidden fact reports true, so the machine-readable data say the "
+            "opposite.",
+            fields,
+            facts=tuple(fact(flag, tag_text.BOOLEAN, "true") if f.field == flag else f for f in agreeing),
+        ),
+        Example(
+            "Name tagged on the answer to another field",
+            "review",
+            {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+            f"The fact of {name} tags the text of {second}'s answer, which is not in {name}'s answer.",
+            fields,
+            facts=tuple(fact(name, tag_text.TEXT, token, token) if f.field == name else f for f in agreeing),
+        ),
+    ]
+    if target:
+        found.append(
+            Example(
+                "Number scaled by a million without the word",
+                "review",
+                {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+                "The fact multiplies the 5 a reader sees by a million (@scale 6); the answer gives no word for that "
+                "magnitude, so a reader sees EUR 5 where the data report EUR 5 000 000.",
+                (*fields, ("E.3", names["E.3"], "EUR 5")),
+                facts=(*agreeing, *target_fact),
+            )
+        )
+    found.append(
+        Example(
+            "Tags that agree with the answers",
+            "pass",
+            {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+            "Each fact shows its own field's text or holds the value its answer shows, every answered field has "
+            "a fact, and a scaled number has its magnitude word.",
+            (*fields, *target),
+            facts=(*agreeing, *target_fact),
+        )
+    )
+    return found
 
 
 def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
@@ -1374,6 +1494,8 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
         ]
     if rule.rule_id == "RTS.CLASSIFICATION_DATA":
         return _classification_examples(regime, no_fields)
+    if rule.rule_id == "ITS.TAG_TEXT_CONSISTENCY":
+        return _tag_text_examples(regime, no_fields)
     if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
         return [
             no_fields,
@@ -1764,6 +1886,37 @@ def _template_status_logic(rule: Rule) -> str:
             "on 2026-12-03; the "
             "quoted German wording holds no form of that term.</p>"
         )
+    if rule.rule_id == "ITS.TAG_TEXT_CONSISTENCY":
+        return (
+            '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, no fact in the file is '
+            "tagged with an element of the regime's table (Table 2, 3 or 4) of the ESMA MiCA Taxonomy 2025; the "
+            "file is no well-formed XML, so its tags cannot be read; or the draft is a saved iXBRL viewer page, "
+            "whose tags are not read.</li>"
+            "<li><strong>Review</strong>: the finding names the fields of each case. (1) A fact a reader sees "
+            "shows text whose start (its first 60 letters and digits) is missing from the answer to its own field "
+            "and appears in the answer to another field. (2) A hidden fact (inside <code>ix:hidden</code> or an "
+            "element styled <code>display:none</code>) holds a text or LEI that neither its field nor the visible "
+            "text of the file shows; an ISO 3166-2 subdivision code is exempt, as the answer can name the region. "
+            "(3) The tagged value differs from the value the answer shows: true or false in a field of the template "
+            "that takes a flag, a date that is not among the dates written YYYY-MM-DD in the answer, the codes of a "
+            "closed list or of the Member States (for a currency field, a code the answer does not give), or the "
+            "significant digits of a hidden number; a hidden value for a field the draft does not show counts "
+            "too. (4) A number multiplied by <code>@scale</code> 3, 6, 9 or 12 whose answer has no word for that "
+            "magnitude (thousand, million, billion, trillion in English or German, or a unit prefix such as MWh). "
+            "(5) A number with <code>@sign=\"-\"</code> whose text has no minus sign or opening bracket right "
+            "before it. (6) A nil fact on a field whose answer gives a value of the field's data type, closed list "
+            "or indicator type. (7) An answered field of the table without a fact. (8) A field tagged with text "
+            "facts alone whose answer holds at least 80 letters and digits, of which the facts a reader sees "
+            "cover less than half.</li>"
+            f"{no_fields}<li><strong>Pass</strong>: at least one fact of the table was read and none of the above "
+            "holds.</li></ul><p>An answer counts as given unless it is empty, a placeholder, marked not applicable "
+            "or opens by declining the field (\u201cNot applicable, as \u2026\u201d, "
+            '<span lang="de">\u201eEntf\u00e4llt, da \u2026\u201c</span>). Each fact belongs to the field that '
+            "the taxonomy gives its element: the English terse label of an element of the ESMA MiCA Taxonomy 2025 "
+            "starts with the field number, and an element without one takes the field of the nearest element "
+            "above it in the table's presentation. The finding names field numbers and the kind of value, never "
+            "the draft's text.</p>"
+        )
     return (
         '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of fields S.1 to S.9 '
         "holds an answer other than a placeholder.</li>"
@@ -1783,6 +1936,32 @@ def _template_status_logic(rule: Rule) -> str:
 
 
 def _template_limitations(rule: Rule) -> list[str]:
+    if rule.rule_id == "ITS.TAG_TEXT_CONSISTENCY":
+        return [
+            "Runs only on a numbered-field XHTML draft and reads the facts of that file with the field answers its "
+            "layout gives. It does not run on a draft without field numbers, and a saved iXBRL viewer page stays "
+            "missing because its tags are not read.",
+            "Placement is tested by the start of the tagged text. A fact counts as misplaced only where its first 60 "
+            "letters and digits appear in the answer to another field and not in its own; a layout that moves text "
+            "out of its field can hide a misplaced tag, and a fact whose text appears in no answer is not reported.",
+            "Values are compared in the forms the linter reads: dates written YYYY-MM-DD, true or false, the codes "
+            "of the template's closed lists, Member States and currencies, and the significant digits of a hidden "
+            "number. A hidden number is compared by its digits alone, so a unit conversion or rounding that changes "
+            "the digits gives an issue, and a scale that keeps them (5 against 5 million) gives none. A date or a "
+            "true or false value in a transformation format the reader does not know is left unread without an "
+            "issue.",
+            "Enumeration facts outside the template's closed lists, the Member State fields and the currency fields, "
+            "such as an authority or a country of an address, are not compared. A hidden text counts as shown where "
+            "it appears anywhere in the visible text of the file.",
+            "A nil fact is reported only on a field with a data type, a closed list or an indicator type whose "
+            "answer gives a value of that type; a nil fact on a free-text field is not reported.",
+            "The share of an answer that text facts cover is measured only for fields tagged with text facts alone "
+            "and answers of at least 80 letters and digits. The threshold of one half is the linter's own, and no "
+            "provision sets it.",
+            "Does not check the facts against the taxonomy's data types, the Formula 1.0 assertions or the contexts "
+            'and units; <a href="COMMON.IXBRL_TAGGING.html">COMMON.IXBRL_TAGGING</a> checks the format and '
+            "names what a taxonomy validator still has to check.",
+        ]
     if rule.rule_id == "RTS.CLASSIFICATION_DATA":
         return [
             "Reads the fields of a numbered-field XHTML draft by their numbers; text elsewhere is not considered. It "
@@ -1819,8 +1998,8 @@ def _template_limitations(rule: Rule) -> list[str]:
     )
     shown = (
         "Reads the text a reader sees. An Inline XBRL document can show a tagged value in another form than the value "
-        "it reports, through a transformation; the check does not read the tags, so a reviewer confirms the tagged "
-        "value of each field it reports."
+        "it reports, through a transformation; this check does not read the tags, and "
+        '<a href="ITS.TAG_TEXT_CONSISTENCY.html">ITS.TAG_TEXT_CONSISTENCY</a> compares them with the answers.'
     )
     items = [reads]
     if rule.rule_id != "ITS.PREDEFINED_TEXT":
@@ -2888,7 +3067,16 @@ def _shown_draft(example: Example) -> str:
     table = TABLE_NUMBERS[WhitepaperType(example.draft["type"])]
     lines = [f"Numbered-field XHTML draft (Table {table}), as the loader reads its fields:"]
     lines += [f"{number} | {label} | {answer}" for number, label, answer in example.fields]
+    if example.facts is not None:
+        lines += ["", "Tagged facts of the table, as the loader reads them:"] if example.facts else ["", "No tagged fact."]
+        lines += [_fact_line(fact) for fact in example.facts]
     return "\n".join(lines)
+
+
+def _fact_line(fact: tag_text.TaggedFact) -> str:
+    scale = f", @scale {fact.scale}" if fact.scale else ""
+    where = "hidden" if fact.hidden else f"shows: {fact.shown}"
+    return f"mica:{fact.concept} | field {fact.field} | {fact.kind}{scale} | value {fact.value} | {where}"
 
 
 def lint_example(rule: Rule, example: Example) -> str:
@@ -2937,6 +3125,9 @@ def example_whitepaper(rule: Rule, example: Example) -> Whitepaper:
         # The keys the XHTML loader sets for a numbered-field draft (whitepaper.py).
         metadata["numbered_fields"] = {number: answer for number, _, answer in example.fields}
         metadata["numbered_field_labels"] = {number: label for number, label, _ in example.fields}
+    if example.facts is not None:
+        # The key the XHTML loader sets with the facts of a numbered-field draft (whitepaper.py).
+        metadata["tagged_facts"] = example.facts
     return Whitepaper(
         title=draft["title"],
         type=WhitepaperType(draft["type"]),
@@ -3438,7 +3629,9 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
         limitations = [*_marketing_limitations(rule), limitations[-1]]
     if rule.rule_id in EXPLANATION_RULE_IDS:
         limitations = [*_explanation_limitations(rule), limitations[-1]]
-    if family in UNTESTED_REGIMES:
+    if rule.rule_id in UNTESTED_RULES:
+        limitations.append(UNTESTED_RULES[rule.rule_id])
+    elif family in UNTESTED_REGIMES:
         limitations.append(UNTESTED_REGIMES[family])
     if rule.rule_id == "COMMON.LEI_CHECK_DIGITS":
         limitations.append(
@@ -3779,6 +3972,13 @@ def source_links(rule: Rule) -> str:
         return (
             f'<a href="{REPO}/blob/main/src/micar_linter/rules/templates.py">rules/templates.py</a> and '
             f'<a href="{REPO}/blob/main/src/micar_linter/classification_data.py">classification_data.py</a>'
+        )
+    if rule.rule_id == "ITS.TAG_TEXT_CONSISTENCY":
+        return (
+            f'<a href="{REPO}/blob/main/src/micar_linter/rules/templates.py">rules/templates.py</a>, '
+            f'<a href="{REPO}/blob/main/src/micar_linter/tag_text.py">tag_text.py</a>, '
+            f'<a href="{REPO}/blob/main/src/micar_linter/tagged_facts.py">tagged_facts.py</a> and '
+            f'<a href="{REPO}/blob/main/src/micar_linter/mica_taxonomy.py">mica_taxonomy.py</a>'
         )
     module = SOURCE_MODULES[rule.rule_id.split(".")[0]]
     return f'<a href="{REPO}/blob/main/src/micar_linter/rules/{module}">rules/{module}</a>'

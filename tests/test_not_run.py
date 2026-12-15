@@ -51,7 +51,7 @@ def test_a_json_draft_gets_one_note_and_no_finding_of_those_rules():
     assert not skipped & {finding.rule.rule_id for finding in report.findings}
     notes = [warning for warning in report.warnings if warning.startswith(EN_START)]
     assert notes == [
-        EN_START + " This draft has no field numbers, so 65 point checks and 6 template checks did not run. They are "
+        EN_START + " This draft has no field numbers, so 65 point checks and 7 template checks did not run. They are "
         "left out of this report and count neither as passed nor as open; check the white paper in the "
         "numbered-field layout to run them."
     ]
@@ -69,7 +69,7 @@ def test_a_german_draft_gets_the_note_in_german(tmp_path):
     report = lint_whitepaper(load_whitepaper(path))
     notes = [warning for warning in report.warnings if "Feldebene" in warning]
     assert notes == [
-        DE_START + " Dieser Entwurf hat keine Feldnummern, daher liefen 65 Prüfungen von Anhangspunkten und 6 "
+        DE_START + " Dieser Entwurf hat keine Feldnummern, daher liefen 65 Prüfungen von Anhangspunkten und 7 "
         "Vorlagenprüfungen nicht. Sie fehlen in diesem Bericht und zählen weder als bestanden noch als offen; prüfen "
         "Sie das Whitepaper im Layout mit nummerierten Feldern, um sie auszuführen."
     ]
@@ -126,7 +126,7 @@ def test_no_output_shows_a_rule_that_did_not_run(tmp_path):
     # Job summary and annotations: counted in one fixed sentence, never listed or passed.
     summary = render_summary(report, INCOMPLETE)
     assert not _ids_in(summary, skipped)
-    assert "71 field-level checks did not run" in summary
+    assert "72 field-level checks did not run" in summary
     assert render_summary(report, INCOMPLETE) == summary
     assert not _ids_in(render_annotations(report, INCOMPLETE), skipped)
 

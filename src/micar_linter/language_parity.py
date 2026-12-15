@@ -38,6 +38,7 @@ from micar_linter.lei import PARTY_SECTIONS
 from micar_linter.mica_taxonomy import CONCEPT_TYPES
 from micar_linter.placeholders import is_not_applicable, is_placeholder
 from micar_linter.template_checks import comparable_value, same_value
+from micar_linter.template_fields import field_order
 from micar_linter.template_types import FIELD_TYPES, SUSTAINABILITY_FIELDS
 from micar_linter.whitepaper import Whitepaper, WhitepaperType, load_whitepaper
 
@@ -85,19 +86,6 @@ def _field_kind(number: str, regime: WhitepaperType) -> str | None:
     if number in SUSTAINABILITY_FIELDS:
         return SUSTAINABILITY_FIELDS[number][2]
     return None
-
-
-def field_order(key: str) -> tuple:
-    """Field numbers in table order: the leading fields, then the lettered parts, then S.1 to S.36."""
-    part, _, rest = key.partition(".")
-    if not rest:
-        return (0, "", int(part) if part.isdigit() else 0, key)
-    if part == "S":
-        return (2, "", int(rest) if rest.isdigit() else 0, key)
-    if part == "I" and len(rest) == 2 and rest.startswith("0"):
-        # The leading fields of Tables 3 and 4 (I.00 to I.08); Part I of Table 2 numbers I.1, I.2 and on.
-        return (0, "", int(rest), key)
-    return (1, part, int(rest) if rest.isdigit() else 0, key)
 
 
 # --- Inline XBRL tags --------------------------------------------------------------------------------------

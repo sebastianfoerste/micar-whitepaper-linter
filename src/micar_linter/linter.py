@@ -40,6 +40,7 @@ from micar_linter.rules.marketing import (
 )
 from micar_linter.rules.points import POINT_RULE_IDS
 from micar_linter.signoff import Acknowledgement
+from micar_linter.tag_text import tag_text_issues
 from micar_linter.template_checks import (
     field_type_issues,
     is_iso_date,
@@ -1448,6 +1449,7 @@ FIELD_TEMPLATE_RULE_IDS = frozenset(
         "RTS.SUSTAINABILITY_INDICATORS",
         "RTS.CLASSIFICATION_DATA",
         "ITS.CROSS_FIELD_CONSISTENCY",
+        "ITS.TAG_TEXT_CONSISTENCY",
     }
 )
 FIELD_ONLY_RULE_IDS = POINT_RULE_IDS | FIELD_TEMPLATE_RULE_IDS
@@ -1614,6 +1616,34 @@ def _classification_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     return Finding(rule=rule, status=status, word_count=0, issues=issues)
 
 
+def _tag_text_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """The tagged facts of an Inline XBRL draft against the field answers a reader sees (tag_text.py,
+    ADR 0015). Missing where the loader read no facts: a saved viewer page, a file that is no well-formed
+    XML, or none of the regime's table."""
+    answers, labels = _fields(whitepaper)
+    is_de = whitepaper.language == "de"
+    facts = whitepaper.metadata.get("tagged_facts")
+    if not isinstance(facts, tuple):
+        if whitepaper.metadata.get("script_packed_source"):
+            msg = (
+                "Der Entwurf ist eine gespeicherte Seite eines iXBRL-Viewers; ihre Darstellung ist nicht das "
+                "XHTML-Dokument, daher wurden keine Tags gelesen. Prüfen Sie die XHTML-Datei selbst."
+                if is_de
+                else "The draft is a saved iXBRL viewer page; its rendering is not the XHTML document, so no "
+                "tags were read. Check the XHTML file itself."
+            )
+        else:
+            msg = (
+                "Die Tags der Datei konnten nicht gelesen werden; COMMON.IXBRL_TAGGING nennt den Grund."
+                if is_de
+                else "The tags of the file could not be read; COMMON.IXBRL_TAGGING names the reason."
+            )
+        return Finding(rule=rule, status="missing", word_count=0, issues=(msg,))
+    visible = str(whitepaper.metadata.get("shown_text") or whitepaper.metadata.get("document_text") or "")
+    status, issues = tag_text_issues(facts, answers, labels, whitepaper.type, is_de, visible)
+    return Finding(rule=rule, status=status, word_count=0, issues=issues)
+
+
 TEMPLATE_RULE_CHECKS: dict[str, Callable[[Rule, Whitepaper], Finding]] = {
     "ITS.NOTIFICATION_DATE_FORMAT": _notification_date_format_finding,
     "ITS.PREDEFINED_TEXT": _predefined_text_finding,
@@ -1622,6 +1652,7 @@ TEMPLATE_RULE_CHECKS: dict[str, Callable[[Rule, Whitepaper], Finding]] = {
     "RTS.SUSTAINABILITY_INDICATORS": _sustainability_finding,
     "RTS.CLASSIFICATION_DATA": _classification_finding,
     "ITS.CROSS_FIELD_CONSISTENCY": _cross_field_consistency_finding,
+    "ITS.TAG_TEXT_CONSISTENCY": _tag_text_finding,
 }
 
 

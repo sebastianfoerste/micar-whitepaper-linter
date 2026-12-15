@@ -1,6 +1,6 @@
 {
   "schema": "micar-whitepaper-linter.artifact-manifest.v1",
-  "generated_at": "2026-12-15T13:10:37.017903+00:00",
+  "generated_at": "2026-12-15T20:39:05.399358+00:00",
   "source": {
     "path": "examples/art-stablecoin.json",
     "sha256": "eb1fa481e730137719b20c81986c85a1a5343fc350f8e149ef1c55402df01024"
@@ -22,32 +22,32 @@
   "outputs": [
     {
       "path": "dist/review-bundle/compliance-checklist.md",
-      "sha256": "d4689f95aeb3a986a9713d73a9806fe95a92ab19c6970e0f9c8d418ce5a42c5f",
+      "sha256": "5786f6e8eaca8638b917f191a799a49a347530a457ee1d55fa61cbfef4415b1a",
       "role": "compliance_checklist"
     },
     {
       "path": "dist/review-bundle/remediation-checklist.json",
-      "sha256": "429b4c8733b71168083bf0ec47a59e45d5726472d69fde11566ce0ee1beac6c4",
+      "sha256": "479f19450c7118ae5a04beb7981c2f8e53b1290d0c2ab2b116e97879b042e446",
       "role": "remediation_checklist"
     },
     {
       "path": "dist/review-bundle/coverage-matrix.json",
-      "sha256": "88b23151e38d3b23c7e40af4a03c09fe567bd151456971dfc32a64f55cc20c60",
+      "sha256": "f41887e2450c239641cc1446be15c1d2b15b78e89291813500d634ad99ae9f00",
       "role": "coverage_matrix"
     },
     {
       "path": "dist/review-bundle/review-table.json",
-      "sha256": "5663c4ce21284f4dcb479ea8fc8b9d0d4c7e35ca42a9c5706d4294ae4ca29a25",
+      "sha256": "c901f757bd1c70721bb1c274e462e743a47ab4bc5ffa444edaf23001fa9649f3",
       "role": "review_table_json"
     },
     {
       "path": "dist/review-bundle/review-table.md",
-      "sha256": "3f0a69c0cb42e70b173e38030e23c99357da20a860f5263607ca65c8a7c2874f",
+      "sha256": "0533cfc15b2cfd670a7cf2056682ab99f7db804d8e8241bd5577177adc152385",
       "role": "review_table_markdown"
     },
     {
       "path": "dist/review-bundle/reviewer-signoff.md",
-      "sha256": "ea54db0b8ca50927df0917cb19b09650d83b6e30a4502dee75f6437c9fad37a2",
+      "sha256": "3a215c8bd462b3d4df72f8c6e415d3a13f218422c5f0d083c4f5a078e96eb4aa",
       "role": "lawyer_signoff"
     }
   ],
@@ -64,6 +64,6 @@
     "notice": "Automated linter output requires substantive lawyer review before external use."
   },
   "review_notice": "Manifest proves local artifact integrity only. It is not a legal opinion, signature, notification, or filing approval.",
-  "overall_digest": "44c9113ac76363a1cc86fed1f7d3d4fe50aaaa563d406cf39b22b8891b3098f1",
+  "overall_digest": "27c5e6e5dae9812d2157b5c9f66ea206786bbf0e9b8abf2ead6a694768ba1b6a",
   "bundle_schema": "micar-whitepaper-linter.review-bundle.v1"
 }

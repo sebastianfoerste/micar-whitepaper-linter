@@ -135,3 +135,13 @@ This document details the functional features implemented in the MiCAR Whitepape
   - [src/micar_linter/report.py](../src/micar_linter/report.py)
   - `tests/test_qa_references.py`
 - **Status**: Implemented. The map is kept by hand, and no watch reads the Q&A tools for new entries.
+
+## 15. Tagged facts compared with the answers
+
+- **Description**: `ITS.TAG_TEXT_CONSISTENCY` (MAJOR) compares the Inline XBRL facts of a numbered-field XHTML white paper with the field answers a reader sees, under Art. 2(1) and (2) of Implementing Regulation (EU) 2024/2984 ([ADR 0015](adr/0015-tag-text-consistency.md)). Each fact belongs to the field the ESMA MiCA Taxonomy 2025 gives its element. The finding names fields with a misplaced tag, a hidden text the page does not show, a value that differs from the answer, a scale or sign the answer does not show, a nil fact on a typed answer, no fact, or text facts covering less than half of a long answer.
+- **Files**:
+  - [src/micar_linter/tagged_facts.py](../src/micar_linter/tagged_facts.py)
+  - [src/micar_linter/tag_text.py](../src/micar_linter/tag_text.py)
+  - [src/micar_linter/mica_taxonomy.py](../src/micar_linter/mica_taxonomy.py) (`CONCEPT_FIELDS`, `ENUMERATION_CODES`)
+  - `tests/test_tag_text.py`
+- **Status**: Implemented. Run locally on three white papers from ESMA's interim register (not committed): two carried no fact of Table 2, and the third gave four fields for review. Not yet run on an ART or EMT white paper.
