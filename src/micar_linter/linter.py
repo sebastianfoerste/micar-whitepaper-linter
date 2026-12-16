@@ -6,7 +6,6 @@ import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import date
 from functools import partial
 
 from micar_linter import explanation_fields, marketing_checks
@@ -40,9 +39,12 @@ from micar_linter.rules.marketing import (
 )
 from micar_linter.rules.points import POINT_RULE_IDS
 from micar_linter.signoff import Acknowledgement
-from micar_linter.tag_text import tag_text_issues
+from micar_linter.tag_text import tag_text_issues, tagged_values
 from micar_linter.template_checks import (
+    TAGGED_VALUE_NOTE,
+    calendar_dates_in,
     field_type_issues,
+    has_calendar_date,
     is_iso_date,
     iso_dates_in,
     predefined_text_issues,
@@ -988,83 +990,6 @@ def _future_value_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     return Finding(rule=rule, status="review", word_count=0, issues=(msg,))
 
 
-# Since 23 December 2025, Implementing Regulation (EU) 2024/2984 has white papers report the date of
-# notification as YYYY-MM-DD (field 01 of Table 2, I.01 of Tables 3 and 4). Drafts also write 02.03.2026,
-# 2 March 2026 or 2. März 2026.
-_MONTH_NAMES: dict[int, tuple[str, ...]] = {
-    1: ("january", "januar", "jänner", "jan", "jän"),
-    2: ("february", "februar", "feber", "feb"),
-    3: ("march", "märz", "maerz", "mar", "mär", "mrz"),
-    4: ("april", "apr"),
-    5: ("may", "mai"),
-    6: ("june", "juni", "jun"),
-    7: ("july", "juli", "jul"),
-    8: ("august", "aug"),
-    9: ("september", "sept", "sep"),
-    10: ("october", "oktober", "oct", "okt"),
-    11: ("november", "nov"),
-    12: ("december", "dezember", "dec", "dez"),
-}
-_MONTHS = {name: number for number, names in _MONTH_NAMES.items() for name in names}
-_MONTH = "(?P<name>" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\.?"
-_YEAR = r"(?P<year>(?:19|20)\d{2})(?!\d)"
-_ISO_DATE = re.compile(
-    r"(?<![\w.])(?P<year>(?:19|20)\d{2})(?P<sep>[-/])(?P<month>\d{1,2})(?P=sep)(?P<day>\d{1,2})(?!\d)"
-)
-_NUMERIC_DATE = re.compile(r"(?<![\w./-])(?P<day>\d{1,2})(?P<sep>[./-])(?P<month>\d{1,2})(?P=sep)" + _YEAR)
-_WRITTEN_DATES = (
-    # 2 March 2026, 2nd of March 2026, 2. März 2026, 2 Mar. 2026
-    re.compile(
-        r"(?<![\w.])(?P<day>\d{1,2})(?:st|nd|rd|th)?\.?\s*(?:of\s+)?" + _MONTH + r",?\s+" + _YEAR, re.I
-    ),
-    # March 2, 2026
-    re.compile(r"\b" + _MONTH + r"\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?,?\s+" + _YEAR, re.I),
-)
-
-
-def has_calendar_date(text: str) -> bool:
-    """True if the text names a day, month and year that exist: 2026-03-02, 02.03.2026 or 2 March 2026.
-
-    A numeric date reads day first, and month first where only that order exists (03/31/2026). A month
-    without a day ("March 2026") or a two-digit year ("02.03.26") is no calendar date.
-    """
-    candidates = [(int(m["year"]), int(m["month"]), int(m["day"])) for m in _ISO_DATE.finditer(text)]
-    for m in _NUMERIC_DATE.finditer(text):
-        day, month, year = int(m["day"]), int(m["month"]), int(m["year"])
-        candidates += [(year, month, day), (year, day, month)]
-    for pattern in _WRITTEN_DATES:
-        candidates += [
-            (int(m["year"]), _MONTHS[m["name"].lower()], int(m["day"])) for m in pattern.finditer(text)
-        ]
-    return any(_exists(*candidate) for candidate in candidates)
-
-
-def _exists(year: int, month: int, day: int) -> bool:
-    try:
-        date(year, month, day)
-    except ValueError:
-        return False
-    return True
-
-
-def calendar_dates_in(text: str) -> list[date]:
-    """Every calendar date the text names, in the forms has_calendar_date reads: a numeric date day first, and
-    month first only where the day-first reading does not exist."""
-    found: list[tuple[int, int, int]] = []
-    for m in _ISO_DATE.finditer(text):
-        found.append((int(m["year"]), int(m["month"]), int(m["day"])))
-    for m in _NUMERIC_DATE.finditer(text):
-        day, month, year = int(m["day"]), int(m["month"]), int(m["year"])
-        found.append((year, month, day) if _exists(year, month, day) else (year, day, month))
-    for pattern in _WRITTEN_DATES:
-        found += [(int(m["year"]), _MONTHS[m["name"].lower()], int(m["day"])) for m in pattern.finditer(text)]
-    dates: list[date] = []
-    for year, month, day in found:
-        if _exists(year, month, day) and date(year, month, day) not in dates:
-            dates.append(date(year, month, day))
-    return dates
-
-
 # The official languages of the Union, by English and German name, as Art. 1 of Council Regulation No 1
 # lists them. The template of Implementing Regulation (EU) 2024/2984 has each language of the white paper
 # reported from a closed list of EU languages, which it does not spell out.
@@ -1521,9 +1446,18 @@ def _fields(whitepaper: Whitepaper) -> tuple[dict[str, str], dict[str, str]]:
     return numbered
 
 
+def _tagged(whitepaper: Whitepaper, answers: dict[str, str]) -> dict[str, str]:
+    """The values that the Inline XBRL facts of a numbered-field draft report for its typed fields, which the
+    format checks read in place of the answers (tag_text.tagged_values, owner decision of 2026-12-16); none
+    where the loader read no facts."""
+    facts = whitepaper.metadata.get("tagged_facts")
+    return tagged_values(facts, answers, whitepaper.type) if isinstance(facts, tuple) else {}
+
+
 def _notification_date_format_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
-    """Field 01 of Table 2 (I.01 of Tables 3 and 4) holds exactly a date written YYYY-MM-DD. A draft without
-    field numbers passes once its notification_date section holds a date in that form."""
+    """Field 01 of Table 2 (I.01 of Tables 3 and 4) holds exactly a date written YYYY-MM-DD, read from its
+    Inline XBRL fact where one reports it. A draft without field numbers passes once its notification_date
+    section holds a date in that form."""
     is_de = whitepaper.language == "de"
     numbered = _numbered(whitepaper)
     if numbered is None:
@@ -1544,6 +1478,7 @@ def _notification_date_format_finding(rule: Rule, whitepaper: Whitepaper) -> Fin
     number = NOTIFICATION_DATE_FIELDS[whitepaper.type]
     answer = strip_name(str(answers.get(number, "")), NOTIFICATION_DATE_NAMES)
     name = number if is_de else f"{number} (Date of notification)"
+    tagged = _tagged(whitepaper, answers).get(number)
     if not answer.strip() or is_placeholder(answer):
         msg = (
             f"Feld {name} ist leer, fehlt oder enthält nur einen Platzhalter."
@@ -1551,13 +1486,14 @@ def _notification_date_format_finding(rule: Rule, whitepaper: Whitepaper) -> Fin
             else f"Field {name} is empty, not in the draft or holds only a placeholder."
         )
         return Finding(rule=rule, status="missing", word_count=0, issues=(msg,))
-    if is_iso_date(answer):
+    if is_iso_date(answer if tagged is None else tagged):
         return Finding(rule=rule, status="pass", word_count=_count_words(answer))
+    note = "" if tagged is None else TAGGED_VALUE_NOTE[1 if is_de else 0]
     msg = (
-        f"Feld {name} enthält nicht genau ein gültiges Datum in der Form JJJJ-MM-TT (etwa 2026-03-02)."
+        f"Feld {name} enthält nicht genau ein gültiges Datum in der Form JJJJ-MM-TT (etwa 2026-03-02).{note}"
         if is_de
         else f"Field {name} does not hold exactly one valid date written YYYY-MM-DD (for example "
-        "2026-03-02)."
+        f"2026-03-02).{note}"
     )
     return Finding(rule=rule, status="review", word_count=_count_words(answer), issues=(msg,))
 
@@ -1573,11 +1509,14 @@ def _predefined_text_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
 
 def _field_types_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     """The typed fields of the regime's table: data formats (ITS.FIELD_FORMATS) or code lists
-    (ITS.CODE_LISTS). Missing when the draft carries none of them under its number and template name."""
+    (ITS.CODE_LISTS), each read from its Inline XBRL facts where they report it. Missing when the draft
+    carries none of them under its number and template name."""
     answers, labels = _fields(whitepaper)
     is_de = whitepaper.language == "de"
     code_lists = rule.rule_id == "ITS.CODE_LISTS"
-    issues, present = field_type_issues(answers, labels, whitepaper.type, is_de, code_lists=code_lists)
+    issues, present = field_type_issues(
+        answers, labels, whitepaper.type, is_de, code_lists=code_lists, tagged=_tagged(whitepaper, answers)
+    )
     if not present:
         what = ("Codelisten", "code lists") if code_lists else ("Datentypen", "data types")
         msg = (
@@ -1592,10 +1531,11 @@ def _field_types_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
 
 
 def _sustainability_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
-    """Fields S.1 to S.36 of Delegated Regulation (EU) 2025/422 (template_checks.py). Missing when none of
-    S.1 to S.9 holds an answer."""
+    """Fields S.1 to S.36 of Delegated Regulation (EU) 2025/422 (template_checks.py), each value read from its
+    Inline XBRL facts where they report it. Missing when none of S.1 to S.9 holds an answer."""
     answers, _ = _fields(whitepaper)
-    issues, answered = sustainability_issues(answers, whitepaper.language == "de")
+    is_de = whitepaper.language == "de"
+    issues, answered = sustainability_issues(answers, is_de, _tagged(whitepaper, answers))
     status = "missing" if not answered else "review" if issues else "pass"
     return Finding(rule=rule, status=status, word_count=0, issues=tuple(issues))
 

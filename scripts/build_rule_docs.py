@@ -1775,7 +1775,8 @@ def _template_status_logic(rule: Rule) -> str:
             f"{section} is absent or empty or holds only a placeholder.</li>"
             "<li><strong>Review</strong>: the field holds anything but one valid calendar date written YYYY-MM-DD, "
             "such as <code>02.03.2026</code>, <code>2 March 2026</code>, <code>2026-02-30</code>, N/A or a date with "
-            "words around it; in any other draft, the section holds no valid date written YYYY-MM-DD.</li>"
+            "words around it, unless its Inline XBRL fact reports a valid date, which is then read in place of the "
+            "answer; in any other draft, the section holds no valid date written YYYY-MM-DD.</li>"
             "<li><strong>Pass</strong>: the field holds exactly such a date (quotation marks and a final full stop "
             "aside, and the template's field name where it runs into the answer), or the section of a draft without "
             "field numbers holds one anywhere. <code>COMMON.NOTIFICATION_DATE</code> checks that a date is given at "
@@ -1809,7 +1810,9 @@ def _template_status_logic(rule: Rule) -> str:
         return (
             f'<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, no field {what} is '
             "present under its number with the template's English or German name as its label, or with no label.</li>"
-            "<li><strong>Review</strong>: such a field holds an answer that is not of its type (below). An empty field, "
+            "<li><strong>Review</strong>: such a field holds an answer that is not of its type (below), read from "
+            "the value its Inline XBRL facts report where they report one of a date, flag, code or number. An "
+            "empty field, "
             "a placeholder and an answer marked not applicable, also with a reason after the mark (\u201cN/A \u2013 "
             "no cap\u201d, \u201cThis field does not apply.\u201d, \u201cNot available.\u201d), are not checked here; "
             "the other rules report missing answers. The finding names the field and the expected type, never the "
@@ -1910,9 +1913,14 @@ def _template_status_logic(rule: Rule) -> str:
             "text of the file shows; an ISO 3166-2 subdivision code is exempt, as the answer can name the region. "
             "(3) The tagged value differs from the value the answer shows: true or false in a field of the template "
             "that takes a flag, a date that is not among the dates written YYYY-MM-DD in the answer, the codes of a "
-            "closed list or of the Member States (for a currency field, a code the answer does not give), or the "
-            "significant digits of a hidden number; a hidden value for a field the draft does not show counts "
-            "too. (4) A number multiplied by <code>@scale</code> 3, 6, 9 or 12 whose answer has no word for that "
+            "closed list or of the Member States (for a currency field, a code the answer does not give), the "
+            "significant digits of a hidden number, or the value of a number a reader sees, its text read as the "
+            "draft writes it and multiplied by ten to its <code>@scale</code> (a transformation format that takes "
+            "the full stop of <code>0.05</code> for a thousands separator reports another value). A hidden true or "
+            "false value, date or code also differs where the answer shows none in a form the linter reads (a "
+            "hidden date counts as shown in any written form, such as <code>02.03.2026</code> or "
+            "<code>2 March 2026</code>), since the format checks read its value; a hidden value for a field the "
+            "draft does not show counts too. (4) A number multiplied by <code>@scale</code> 3, 6, 9 or 12 whose answer has no word for that "
             "magnitude (thousand, million, billion, trillion in English or German, or a unit prefix such as MWh). "
             "(5) A number with <code>@sign=\"-\"</code> whose text has no minus sign or opening bracket right "
             "before it. (6) A nil fact on a field whose answer gives a value of the field's data type, closed list "
@@ -1935,7 +1943,9 @@ def _template_status_logic(rule: Rule) -> str:
         "applicable (Art. 4(1)); S.6 or S.7 is not one date written YYYY-MM-DD, or S.6 is later than S.7; S.8 is not "
         "one number in kWh of up to 18 digits with up to 5 decimals and a full stop as decimal separator "
         "({DECIMAL-18/5}; “per year” may follow); S.8 exceeds 500 000 kWh and one of S.10 to S.16 is empty, absent, "
-        "a placeholder or marked not applicable (Art. 4(2)); S.8 cannot be read and one of S.10 to S.16 is not "
+        "a placeholder or marked not applicable (Art. 4(2)), where the tagged value of S.8 and the amount its "
+        "answer shows lie on different sides of 500 000 kWh, either counts, and the finding says which; S.8 "
+        "cannot be read and one of S.10 to S.16 is not "
         "answered; at or below 500 000 kWh a voluntarily disclosed indicator of S.10 to S.11 or S.12 to S.14 lacks "
         "S.15 or S.16 (Art. 4(2), second subparagraph); an answered S.10 or Table 4 S.17/S.23/S.26/S.32 is not a "
         "percentage {DECIMAL-11/10}, an answered S.18 is neither kWh {DECIMAL-18/5} nor a percentage "
@@ -1944,6 +1954,13 @@ def _template_status_logic(rule: Rule) -> str:
         "(Art. 4(3)). An amount in MWh, GWh or TWh is converted for the threshold and still goes to review.</li>"
         f"{no_fields}<li><strong>Pass</strong>: none of the above.</li></ul>"
     )
+
+
+# The template rules whose forms are read from a field's Inline XBRL facts where they report a value
+# (tag_text.tagged_values).
+TAGGED_VALUE_RULES = frozenset(
+    {"ITS.FIELD_FORMATS", "ITS.CODE_LISTS", "ITS.NOTIFICATION_DATE_FORMAT", "RTS.SUSTAINABILITY_INDICATORS"}
+)
 
 
 def _template_limitations(rule: Rule) -> list[str]:
@@ -1955,9 +1972,12 @@ def _template_limitations(rule: Rule) -> list[str]:
             "Placement is tested by the start of the tagged text. A fact counts as misplaced only where its first 60 "
             "letters and digits appear in the answer to another field and not in its own; a layout that moves text "
             "out of its field can hide a misplaced tag, and a fact whose text appears in no answer is not reported.",
-            "Values are compared in the forms the linter reads: dates written YYYY-MM-DD, true or false, the codes "
-            "of the template's closed lists, Member States and currencies, and the significant digits of a hidden "
-            "number. A hidden number is compared by its digits alone, so a unit conversion or rounding that changes "
+            "Values are compared in the forms the linter reads: dates written YYYY-MM-DD (any written date for a "
+            "hidden fact), true or false, the codes of the template's closed lists, Member States and currencies, "
+            "the significant digits of a hidden number and the value of a shown number. A hidden true or false "
+            "value, date or code whose answer gives that value in another form (a flag in a sentence, a code "
+            "described in words) is reported, since the format checks pass its value; the reviewer confirms that "
+            "the page shows it. A hidden number is compared by its digits alone, so a unit conversion or rounding that changes "
             "the digits gives an issue, and a scale that keeps them (5 against 5 million) gives none. A date or a "
             "true or false value in a transformation format the reader does not know is left unread without an "
             "issue.",
@@ -2012,8 +2032,23 @@ def _template_limitations(rule: Rule) -> list[str]:
         "it reports, through a transformation; this check does not read the tags, and "
         '<a href="ITS.TAG_TEXT_CONSISTENCY.html">ITS.TAG_TEXT_CONSISTENCY</a> compares them with the answers.'
     )
+    tagged = (
+        "Reads the value that a field's Inline XBRL facts report, where the loader read them (owner decision of "
+        "16 December 2026): a date, true or false, the codes of a closed list or the Member States, or a number "
+        "with its <code>@scale</code> and <code>@sign</code> applied, so a date written out, a flag shown as Yes, "
+        "a code shown by its label or a number with a comma as decimal separator passes when its fact reports "
+        "the template's form. The text a reader sees is read where no fact fits the field's type, a fact is "
+        "unread or nil, the facts report different values, or the field is a text field (a DTI, a MIC, an LEI); "
+        "an answer that is empty, a placeholder or marked not applicable is never replaced by its facts. An "
+        "issue on a value read from the facts says so. "
+        '<a href="ITS.TAG_TEXT_CONSISTENCY.html">ITS.TAG_TEXT_CONSISTENCY</a> reports a hidden value the answer '
+        "does not show and a shown number whose fact reports another value, so a tagged value that passes here "
+        "but differs from the page is reported there, as a MAJOR finding."
+    )
     items = [reads]
-    if rule.rule_id != "ITS.PREDEFINED_TEXT":
+    if rule.rule_id in TAGGED_VALUE_RULES:
+        items.append(tagged)
+    elif rule.rule_id != "ITS.PREDEFINED_TEXT":
         items.append(shown)
     if rule.rule_id == "ITS.NOTIFICATION_DATE_FORMAT":
         items.append("Checks the form only. It does not confirm that the date is the date of notification.")
