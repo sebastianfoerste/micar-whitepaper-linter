@@ -433,13 +433,20 @@ def _check_timelines(
                 "requires publication before that starting date. The check follows the English text; the "
                 "German text reads differently for admission to trading (see the rule page)."
             )
-        elif regime is WhitepaperType.EMT and pub_date >= start_date:
+        elif regime is WhitepaperType.EMT and pub_date > start_date:
+            # Art. 51(13) asks for publication "Before offering the e-money token to the public in the Union
+            # or seeking an admission to trading", a sequence of acts that one day can hold: a publication on
+            # the starting date can still precede the offer, so only a later date is reported.
             issues.append(
-                f"Das Datum der Veröffentlichung ({pub_lbl}) muss gemäß Art. 51 Abs. 13 MiCAR vor dem Beginn "
-                f"des öffentlichen Angebots oder der Zulassung zum Handel ({start_lbl}) liegen."
+                f"Das Datum der Veröffentlichung ({pub_lbl}) liegt nach dem Beginn des öffentlichen Angebots "
+                f"oder der Zulassung zum Handel ({start_lbl}). Nach Art. 51 Abs. 13 MiCAR muss der "
+                "Emittent das Kryptowerte-Whitepaper veröffentlichen, bevor der E-Geld-Token öffentlich "
+                "angeboten oder seine Zulassung zum Handel beantragt wird."
                 if is_de
-                else f"The publication date ({pub_lbl}) must precede the starting date of the offer to "
-                f"the public or admission to trading ({start_lbl}) under Art. 51(13) MiCAR."
+                else f"The publication date ({pub_lbl}) is later than the starting date of the offer to the "
+                f"public or admission to trading ({start_lbl}). Art. 51(13) MiCAR requires the issuer to "
+                "publish the crypto-asset white paper before offering the e-money token to the public or "
+                "seeking its admission to trading."
             )
         elif regime is WhitepaperType.ART and pub_date > start_date:
             issues.append(

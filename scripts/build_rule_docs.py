@@ -353,18 +353,23 @@ STATEMENT_CLAUSE_DE = "trägt die alleinige Verantwortung für den Inhalt dieses
 NEVER_PASS = {"COMMON.IXBRL_TAGGING", "ANNEX_II.G.DEPOSIT_FLOOR_REVIEW"}
 UNTESTED_REGIMES = {
     "ANNEX_II": "The Annex II rules have not yet been run against a real ART white paper.",
-    "ANNEX_III": "The Annex III rules have not yet been run against a real EMT white paper.",
+    "ANNEX_III": (
+        "The Annex III rules were run locally on eleven EMT white papers from ESMA's interim register on 16 "
+        "December 2026; the files are not in this repository."
+    ),
     "ITS": (
         "The template checks were run locally on ten notified white papers for crypto-assets other than ARTs and "
-        "EMTs (Table 2) from ESMA's interim register, on 25 November and 5 December 2026; the files are not in this "
-        "repository. They have not yet been run against a real ART or EMT white paper; for Tables 3 and 4 they "
-        "follow the Official Journal text only."
+        "EMTs (Table 2) from ESMA's interim register, on 25 November and 5 December 2026, and on eleven EMT white "
+        "papers (Table 4) from the same register on 16 December 2026; the files are not in this repository. They "
+        "have not yet been run against a real ART white paper, as the register listed none that day; for Table 3 "
+        "they follow the Official Journal text only."
     ),
     "RTS": (
         "The checks of the Delegated Regulations (sustainability indicators, register classification data) were run "
         "locally on ten notified white papers for crypto-assets other than ARTs and EMTs (Table 2) from ESMA's "
-        "interim register, on 25 November and 5 December 2026; the files are not in this repository. They have not "
-        "yet been run against a real ART or EMT white paper."
+        "interim register, on 25 November and 5 December 2026, and on eleven EMT white papers (Table 4) from the "
+        "same register on 16 December 2026; the files are not in this repository. They have not yet been run "
+        "against a real ART white paper, as the register listed none that day."
     ),
     "MARKETING": "The marketing communication checks have not yet been run against a real marketing communication.",
     "EXPLANATION": (
@@ -376,10 +381,13 @@ UNTESTED_REGIMES = {
 UNTESTED_RULES = {
     "ITS.TAG_TEXT_CONSISTENCY": (
         "This check was run locally on three notified white papers for crypto-assets other than ARTs and EMTs "
-        "(Table 2) from ESMA's interim register on 15 December 2026; the files are not in this repository. Two "
-        "carried no fact of Table 2, and the third, with 217 facts of the table, gave four fields for review. It "
-        "has not yet been run against a real ART or EMT white paper; for Tables 3 and 4 it follows the taxonomy "
-        "files only."
+        "(Table 2) from ESMA's interim register on 15 December 2026, and on eleven EMT white papers (Table 4) from "
+        "the same register on 16 December 2026; the files are not in this repository. Of the Table 2 files, two "
+        "carried no fact of Table 2, and the third, with 217 facts of the table, gave four fields for review. Six "
+        "of the EMT files carried 115 to 141 facts of Table 4 each; of the other five, one tagged its facts in a "
+        "namespace that is not the taxonomy's, one used a draft of the taxonomy from 2023 and three were HTML "
+        "that is no well-formed XML. It has not yet been run against a real ART white paper, as the register "
+        "listed none that day; for Table 3 it follows the taxonomy files only."
     ),
 }
 # Why a rule runs with other terms or another minimum for some regimes. The build stops when a rule
@@ -1802,8 +1810,10 @@ def _template_status_logic(rule: Rule) -> str:
             f'<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, no field {what} is '
             "present under its number with the template's English or German name as its label, or with no label.</li>"
             "<li><strong>Review</strong>: such a field holds an answer that is not of its type (below). An empty field, "
-            "a placeholder and an answer marked not applicable are not checked here; the other rules report missing "
-            "answers. The finding names the field and the expected type, never the answer.</li>"
+            "a placeholder and an answer marked not applicable, also with a reason after the mark (\u201cN/A \u2013 "
+            "no cap\u201d, \u201cThis field does not apply.\u201d, \u201cNot available.\u201d), are not checked here; "
+            "the other rules report missing answers. The finding names the field and the expected type, never the "
+            "answer.</li>"
             f"{no_fields}<li><strong>Pass</strong>: every such field the draft carries holds its type.</li></ul>"
             f"<p>The fields {what}, from the form column of each table:</p>{_typed_fields_html(code_lists)}"
         )
@@ -1854,9 +1864,10 @@ def _template_status_logic(rule: Rule) -> str:
             "where the draft gives no submission type, where the linter cannot read it (two codes without a "
             "comma, for example) and where <code>CORR</code> or <code>EROR</code> comes with <code>NEWT</code> or "
             "<code>MODI</code>. (2) Publication on or after the starting date of the "
-            "offer to the public or admission to trading for Title II (Art. 9(1)) and e-money tokens "
-            "(Art. 51(13)), or after it for ARTs (Art. 28), skipped for <code>MODI</code>, <code>CORR</code> and "
-            "<code>EROR</code>. (3) A registration date after the date of notification. (4) A subscription period "
+            "offer to the public or admission to trading for Title II (Art. 9(1)), or after it for ARTs (Art. 28) "
+            "and e-money tokens (Art. 51(13)), skipped for <code>MODI</code>, <code>CORR</code> and "
+            "<code>EROR</code>, also where the draft writes the template's name of the code (\u201cModify\u201d). "
+            "(3) A registration date after the date of notification. (4) A subscription period "
             "that starts after it ends, or a time-limited offer flag that is false while a subscription date is "
             "given. (5) Subscription goals out of order (minimum &lt;= target &lt;= maximum), compared only in "
             "the same unit. (6) Utility-token flags <code>D.6</code> and <code>G.6</code> that disagree, or field "
@@ -2042,14 +2053,21 @@ def _template_limitations(rule: Rule) -> list[str]:
             "to review.",
             "A DTI counts as nine letters or digits; its check character and the DTI registry are not checked. A DTI, "
             "MIC or currency code may be followed by a description in brackets or after a spaced dash (“EUR (Euro)”); "
-            "each code of a list is read. LEI check digits are verified offline. The ISO 4217 list was compiled "
-            "offline and may miss a recent change.",
+            "each code of a list is read. Several DTIs may also stand with the names of their networks before or "
+            "after them (“Examplechain: SYNTH0001 Second Net: SYNTH0002”), as white papers in ESMA's register list "
+            "them for a token on several networks, where each code is nine capital letters or digits and the text "
+            "between the codes holds no more than five words or a list of names set apart by commas. LEI check "
+            "digits are verified offline. The ISO 4217 list was compiled offline and may miss a recent change.",
         ]
     if rule.rule_id == "ITS.CODE_LISTS":
         items += [
             "A code counts in any case at the start of the field, before a description after a dash, colon or "
             "bracket; several codes joined by commas or “and” pass. The German Official Journal writes the "
             "submission code EROR as ERROR; both pass.",
+            "A code also counts when written as the description that the form column prints beside it in the "
+            "English or German Official Journal text (“New”, “Modify”, “offer to the public”, “Kleinanleger”), or as "
+            "the English label that the ESMA MiCA taxonomy gives its member (“Offer to public”, “E-money token white "
+            "paper”), which ESMA's Excel show case export prints in place of the code. Other wordings go to review.",
             "A Member State counts by its English or German name, its ISO 3166-1 alpha-2 code or EL, also with a "
             "description in brackets or after a spaced dash (“FI (Finland)”); Iceland, Liechtenstein and Norway "
             "count too, and so do phrases such as “all EU Member States”. The taxonomy's closed list itself is "
@@ -2101,7 +2119,8 @@ def _template_limitations(rule: Rule) -> list[str]:
             "shall publish a crypto-asset white paper on its website.\u201d The template "
             "has no field for the date on which admission to trading is sought, so the check compares the "
             "publication date with the starting date only, and a pass does not show publication before the "
-            "application.",
+            "application. A publication on the starting date passes: the paragraph orders the publication before "
+            "the act of offering, which one day can hold, and the template gives dates without a time.",
             "The checks of registration dates, utility-token flags and B.1 against Part B compare answers for "
             "coherence and cite no provision.",
         ]

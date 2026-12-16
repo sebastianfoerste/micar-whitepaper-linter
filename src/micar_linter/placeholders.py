@@ -51,3 +51,22 @@ def is_placeholder(text: str) -> bool:
 def is_not_applicable(text: str) -> bool:
     """True if the text is empty or says only that the item does not apply: "N/A", "none", "-", "entfällt"."""
     return bool(_NOT_APPLICABLE.match(text.strip()))
+
+
+# An answer that opens by saying the item does not apply and may give the reason after it: "N/A - no cap",
+# "Not applicable as the supply is not limited", "This field does not apply.", "Not available." (for a field
+# the template asks for "where available"), "Entfällt, da ...", "Nicht verfügbar". A word that runs on
+# ("Nash", "nicht anwendbare Regeln") does not count.
+_OPENS_NOT_APPLICABLE = re.compile(
+    r"^(?:(?:this\s+(?:field|item)\s+)?does\s+not\s+apply"
+    r"|n\s*/\s*a|n\.\s?a\.|not\s+(?:applicable|available)"
+    r"|entf(?:ä|ae)llt|nicht\s+(?:anwendbar|zutreffend|verf(?:ü|ue)gbar))(?![\w/])",
+    re.I,
+)
+
+
+def opens_not_applicable(text: str) -> bool:
+    """True if the text is not applicable (is_not_applicable) or opens by saying so before a reason: "N/A -
+    no cap", "This field does not apply.", "Not available.". The type checks of the template fields skip
+    such an answer as they skip "N/A"; the other checks read it as written."""
+    return is_not_applicable(text) or bool(_OPENS_NOT_APPLICABLE.match(text.strip()))

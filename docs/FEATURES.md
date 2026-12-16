@@ -144,4 +144,4 @@ This document details the functional features implemented in the MiCAR Whitepape
   - [src/micar_linter/tag_text.py](../src/micar_linter/tag_text.py)
   - [src/micar_linter/mica_taxonomy.py](../src/micar_linter/mica_taxonomy.py) (`CONCEPT_FIELDS`, `ENUMERATION_CODES`)
   - `tests/test_tag_text.py`
-- **Status**: Implemented. Run locally on three white papers from ESMA's interim register (not committed): two carried no fact of Table 2, and the third gave four fields for review. Not yet run on an ART or EMT white paper.
+- **Status**: Implemented. Run locally on three white papers from ESMA's interim register (not committed): two carried no fact of Table 2, and the third gave four fields for review. Run locally on eleven EMT white papers from the register on 2026-12-16: six carry 115 to 141 facts of Table 4 and are read; the other five use a namespace that is not the taxonomy's, the draft taxonomy of 2023, or HTML that is no well-formed XML, and give Missing. Not yet run on an ART white paper, as the register listed none.

@@ -267,6 +267,8 @@ def test_a_nil_fact_on_a_typed_answer_is_reported(tmp_path: Path):
 def test_a_field_declined_in_prose_needs_no_fact(tmp_path: Path):
     rows = {**AGREEING, "C.1": "Not applicable, as the offeror operates no trading platform."}
     assert _finding(tmp_path, rows).status == "pass"
+    for declined in ("This field does not apply.", "Not available."):
+        assert _finding(tmp_path, {**AGREEING, "C.1": declined}).status == "pass", declined
     rows["C.1"] = "Synthetic Exchange Europe S.A. (fictional)"
     finding = _finding(tmp_path, rows)
     assert any("Field C.1: The field is answered, but no fact tags the answer." in issue for issue in finding.issues)

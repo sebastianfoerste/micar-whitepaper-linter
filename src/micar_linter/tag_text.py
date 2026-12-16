@@ -28,7 +28,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from micar_linter.mica_taxonomy import CONCEPT_FIELDS, TABLE_CONCEPTS
-from micar_linter.placeholders import is_not_applicable, is_placeholder
+from micar_linter.placeholders import is_placeholder, opens_not_applicable
 from micar_linter.predefined_texts import UTILITY_FIELD
 from micar_linter.template_checks import comparable_value, field_codes, field_flag, iso_dates_in
 from micar_linter.template_fields import FIELD_NAMES, field_order
@@ -105,15 +105,16 @@ def _squeezed(text: str) -> str:
     return "".join(char for char in text if char.isalnum())
 
 
-# An answer that opens by declining the field ("Not applicable, as ...", "Entfällt, da ...") gives no value.
+# An answer that opens by declining the field ("Not applicable, as ...", "Entfällt, da ...", "This field does
+# not apply.", opens_not_applicable) gives no value.
 _DECLINES = re.compile(r"^\W*(?:not\s+applicable|n/?a|nicht\s+anwendbar|entf(?:ä|ae)llt|none)\b", re.I)
 
 
 def _answered(answer: str) -> bool:
     text = " ".join(answer.split())
-    return (
-        bool(text) and not is_placeholder(text) and not is_not_applicable(text) and not _DECLINES.match(text)
-    )
+    if not text or is_placeholder(text):
+        return False
+    return not opens_not_applicable(text) and not _DECLINES.match(text)
 
 
 def _digits(number: str) -> str:

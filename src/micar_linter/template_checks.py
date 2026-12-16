@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 from functools import cache
 
 from micar_linter.lei import has_valid_check_digits
-from micar_linter.placeholders import is_not_applicable, is_placeholder
+from micar_linter.placeholders import is_not_applicable, is_placeholder, opens_not_applicable
 from micar_linter.predefined_texts import (
     HEADINGS,
     PREDEFINED_TEXTS,
@@ -31,6 +31,7 @@ from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.template_types import (
     AMOUNT,
     CODE_LIST_KINDS,
+    CODE_NAMES,
     CODES,
     CURRENCY,
     CURRENCY_OR_DTI,
@@ -479,19 +480,67 @@ def _described_items(answer: str) -> list[str]:
     return [item for segment in segments for item in _items(_SPACED_DASH.split(segment, maxsplit=1)[0])]
 
 
+# Several DTIs, each with the name of the network that carries the token before or after it, as an issuer
+# lists them for a token on several networks: "Ethereum: 81PTSP744 Polygon: JVM0S87GB", "Ethereum G8GJ8R47H
+# Polygon DRVJRN9WZ", "Flow (deprecated) P7H2X1B9H", "8F9FV1RW0 Ethereum, Polygon, Base 4T8Q7PXDR Stellar".
+# Here a code is nine capital letters or digits, and the text before, between and after the codes holds
+# network names only: up to _NETWORK_WORDS words, or a list of names of up to _NAME_WORDS words each, set
+# apart by commas or semicolons, so a sentence with a code in it is no such list. White papers notified to
+# ESMA's register and read on 2026-12-16 list DTIs this way; the template asks for the code of "each of the
+# several crypto assets". An answer that describes a code after a spaced dash ("SYNTH0001 - token") is a list
+# of described codes (_described_items), whose every item must be a code.
+_LISTED_DTI = re.compile(r"(?<![\w-])[A-Z0-9]{9}(?![\w-])")
+_NETWORK_WORDS = 5
+_NAME_WORDS = 3
+
+
+def _network_names(text: str) -> bool:
+    """Whether a text between the codes of a DTI list holds network names only (_LISTED_DTI)."""
+    text = _BRACKETED.sub(" ", text)
+    if len(re.findall(r"[^\W_]+", text)) <= _NETWORK_WORDS:
+        return True
+    return all(len(re.findall(r"[^\W_]+", name)) <= _NAME_WORDS for name in re.split(r"[,;]", text))
+
+
+def _network_dtis(answer: str) -> tuple[str, ...]:
+    """The DTIs of an answer that lists them with the names of their networks (_LISTED_DTI), or ()."""
+    codes = _LISTED_DTI.findall(answer)
+    if not codes or _SPACED_DASH.search(answer):
+        return ()
+    if not all(_network_names(text) for text in _LISTED_DTI.split(answer)):
+        return ()
+    return tuple(codes)
+
+
 def extract_dti_codes(answer: str) -> tuple[str, ...]:
-    """Return normalized 9-character ISO 24165 DTI codes parsed from a DTI field answer."""
+    """Return normalized 9-character ISO 24165 DTI codes parsed from a DTI field answer, also from a list
+    that names each code's network (_network_dtis)."""
     bare = _bare(answer)
     if not bare:
         return ()
     items = _described_items(_LABEL_WORDS.sub("", bare))
-    return tuple(item.upper() for item in items if _DTI.match(item))
+    return tuple(item.upper() for item in items if _DTI.match(item)) or _network_dtis(bare)
 
 
 def _code_head(answer: str) -> list[str]:
     """The codes an answer opens with, before a description: "ATTR - admission to trading" gives ["ATTR"]."""
     head = re.split(r"\s[-\u2013\u2014]\s|\s?[:(\u2013\u2014]", _bare(answer), maxsplit=1)[0]
     return _items(head)
+
+
+@cache
+def _codes_by_name() -> dict[str, str]:
+    """Each name of a code (CODE_NAMES), as its words, with the code it stands for."""
+    return {" ".join(_words(name)): code for code, names in CODE_NAMES.items() for name in names}
+
+
+def _code_of(item: str, allowed: set[str]) -> str | None:
+    """The code of the closed list that an item gives, written as the code or as one of its names ("Modify",
+    "offer to the public"), in capitals; None for any other item."""
+    if item.upper() in allowed:
+        return item.upper()
+    code = _codes_by_name().get(" ".join(_words(item)))
+    return code if code in allowed else None
 
 
 def type_issue(field: FieldType, answer: str) -> str | None:
@@ -516,7 +565,8 @@ def type_issue(field: FieldType, answer: str) -> str | None:
         return None
     if kind == DTI:
         items = _described_items(_LABEL_WORDS.sub("", bare))
-        return None if items and all(_DTI.match(item) for item in items) else "dti"
+        listed = items and all(_DTI.match(item) for item in items)
+        return None if listed or _network_dtis(bare) else "dti"
     if kind == CURRENCY:
         items = _described_items(bare)
         return None if items and all(item in ISO_4217 for item in items) else "currency"
@@ -537,7 +587,7 @@ def type_issue(field: FieldType, answer: str) -> str | None:
         if {"TRUE", "FALSE"} <= allowed:
             allowed |= {"RICHTIG", "FALSCH"}
         items = _code_head(answer)
-        return None if items and all(item.upper() in allowed for item in items) else "codes"
+        return None if items and all(_code_of(item, allowed) for item in items) else "codes"
     if kind == MEMBER_STATES:
         if _ALL_STATES.match(bare):
             return None
@@ -618,8 +668,9 @@ def field_type_issues(
     and how many such fields the draft carries under their number and template name.
 
     A field whose label is not the template's name for its number is skipped: the draft numbers its fields
-    otherwise. A field that is empty, holds only a placeholder or is marked not applicable is not checked;
-    the other checks report a missing answer.
+    otherwise. A field that is empty, holds only a placeholder or is marked not applicable, also where it
+    gives the reason after the mark ("N/A - no cap", "This field does not apply.", "Not available.";
+    opens_not_applicable), is not checked; the other checks report a missing answer.
     """
     names = FIELD_NAMES[regime]
     issues: list[str] = []
@@ -633,7 +684,7 @@ def field_type_issues(
         present += 1
         for line in str(answers[number]).split("\n"):
             answer = strip_name(line, own_names)
-            if _blank(answer) or is_not_applicable(answer):
+            if _blank(answer) or opens_not_applicable(answer):
                 continue
             reason = type_issue(field, answer)
             if reason is None:
@@ -701,13 +752,14 @@ def field_flag(number: str, answer: str, regime: WhitepaperType) -> bool | None:
 
 
 def field_codes(number: str, answer: str, regime: WhitepaperType) -> set[str]:
-    """The codes of the field's closed list that its answer opens with, in capitals."""
+    """The codes of the field's closed list that its answer opens with, in capitals, each written as the code
+    or as one of its names (CODE_NAMES)."""
     allowed = {code.upper() for code in FIELD_TYPES[regime][number].codes}
     return {
-        item.upper()
+        code
         for line in _own_lines(number, answer, regime)
         for item in _code_head(line)
-        if item.upper() in allowed
+        if (code := _code_of(item, allowed))
     }
 
 

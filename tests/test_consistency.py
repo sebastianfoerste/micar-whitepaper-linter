@@ -210,11 +210,24 @@ def test_publication_vs_offer_start_dates():
     )
     assert "Die Prüfung folgt der englischen Fassung" in issues[0]
 
-    # EMT Art. 51(13): pub >= start fails
+    # EMT Art. 51(13) asks for publication before offering the token, which one day can hold: a publication on
+    # the starting date passes, a later one goes to review.
+    assert cross_field_issues(
+        {"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-04-15", "B.8": "2026-04-15"}, EMT, True
+    )[0] == "pass"
     status, issues, _ = _issues_and_note(
-        cross_field_issues({"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-04-15", "B.8": "2026-04-15"}, EMT, True)
+        cross_field_issues({"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-04-16", "B.8": "2026-04-15"}, EMT, True)
     )
     assert status == "review" and len(issues) == 1 and "Art. 51 Abs. 13" in issues[0]
+    assert "bevor der E-Geld-Token öffentlich angeboten" in issues[0]
+    status, issues, _ = _issues_and_note(
+        cross_field_issues({"I.01": "2026-03-02", "B.5": "NEWT", "B.9": "2026-04-16", "B.8": "2026-04-15"}, EMT, False)
+    )
+    assert "is later than the starting date" in issues[0] and "Art. 51(13) MiCAR" in issues[0]
+    # A modification written as the template's name of its code ("Modify") skips the comparison like MODI.
+    assert cross_field_issues(
+        {"I.01": "2026-03-02", "B.5": "Modify", "B.9": "2026-04-16", "B.8": "2025-04-15"}, EMT, False
+    )[0] == "pass"
 
     # ART Art. 28: pub == start passes; pub > start fails
     assert cross_field_issues({"B.8": "NEWT", "B.12": "2026-04-01", "B.11": "2026-04-01"}, ART, False)[0] == "pass"

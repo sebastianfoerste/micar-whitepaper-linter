@@ -64,7 +64,7 @@ Ranked by impact, evidence and effort as in the [adaptation plan](https://github
 | 12 | **Word drafts in the browser, then a Word add-in** | Workflow | Inferred; START and DataTracks sell collaborative drafting (Observed) | M, then L | Browser DOCX import is specified as H5 in the adaptation plan. A Word add-in would run the same Pyodide engine inside Word, without upload |
 | 13 | **UK QCDD rule set** | FCA PS26/9 | Observed (FCA page) | L | A second jurisdiction before 25 October 2027. Needs a reading of the FCA rule text and its own namespace |
 
-**Evidence before surface.** The template and point rules have not yet been run against a real notified white paper (`CHANGELOG.md`, 1.3.0). iXBRL white papers have been required since 23 December 2025, so ESMA's register now links real ones. A new study arm that runs the field-level rules on them, committing only hashes, metadata and aggregate counts as the Title II study does, would test the 179 field-only rules (`FIELD_ONLY_RULE_IDS` in `linter.py`) before more rules are added. It needs the owner's manifest decisions (AGENTS.md, section 6). Section 7 records the local run of 25 November 2026 and its re-run of 5 December, with nothing committed but counts.
+**Evidence before surface.** The template and point rules have not yet been run against a real notified white paper (`CHANGELOG.md`, 1.3.0). iXBRL white papers have been required since 23 December 2025, so ESMA's register now links real ones. A new study arm that runs the field-level rules on them, committing only hashes, metadata and aggregate counts as the Title II study does, would test the 179 field-only rules (`FIELD_ONLY_RULE_IDS` in `linter.py`) before more rules are added. It needs the owner's manifest decisions (AGENTS.md, section 6). Section 7 records the local run of 25 November 2026 and its re-run of 5 December, and section 8 the run on eleven EMT white papers of 16 December 2026, with nothing committed but counts.
 
 ## 5. Not recommended
 
@@ -116,6 +116,36 @@ A local run, nothing committed: twelve Title II entries of ESMA's interim regist
 - **Still flagged without a defect behind it:** labels where the template has a code (E.1, E.13, E.32, F.4, F.5 in the 3 show case files, whose hidden facts hold the taxonomy's enumeration member); amounts that the export sets out in rows for currency, units and DTI, read as one answer (E.3, E.4, E.5, E.10; the same 3 files); and in one file each, display dates written DD.MM.YYYY with "Yes" for a flag, a comma as decimal separator, the next heading joined to field 01, a balance-sheet row read as field C.1, and Czech labels that the code-list check does not recognise. Reading the tagged fact (rank 11) would remove most of them.
 - **Candidate defects for a lawyer's reading:** a wrong type code, a ticker in the DTI field and a venue name before the MIC (one file each); no functionally fungible group DTI in F.14 where F.13 is filled (4 files); the home Member State among the host Member States (2 files, one of them found only after the fixes); 8 weekdays between notification and publication where Art. 8(5) MiCAR asks for at least 20 working days, and contradictory utility-token classifications in D.6 and G.6 (one file each, both found only after the fixes). A starting date of offer or admission before the publication date (4 files) needs a reading where the token was already admitted to trading. Answers with explanatory text where the template types a number or a date (E.10 or E.12 on 4 files, E.28 on 3) may be real deviations from the template's data type.
 
+## 8. Validation run on real EMT white papers (2026-12-16)
+
+A local run, nothing committed. ESMA's interim register held no ART white paper on 16 December 2026 (`ARTZZ.csv` has its header row only), so the Table 3 checks and the Annex II rules still have not run on a real file. `EMTWP.csv` held 51 rows for 26 issuers. From those rows, eleven white papers of eight issuers were found as iXBRL or HTML files, linked directly, in a ZIP archive on the register or on the issuer's page, and linted with `--type emt` in process at 4083536 (before) and with the fixes below (after). All eleven are in the numbered-field layout and run all 45 field-level findings (495 in all).
+
+| Field-level result | Before | After |
+|---|---|---|
+| Findings pass / review / missing (495 in all) | 417 / 67 / 11 | 433 / 51 / 11 |
+| `ITS.CODE_LISTS` issue lines (files) | 21 (9) | 3 (3) |
+| `ITS.FIELD_FORMATS` issue lines (files) | 33 (11) | 7 (5) |
+| `RTS.SUSTAINABILITY_INDICATORS` issue lines (files) | 166 (11) | 61 (10) |
+| `ITS.TAG_TEXT_CONSISTENCY` issue lines (files) | 14 (11) | 9 (9) |
+| `ITS.CROSS_FIELD_CONSISTENCY` issue lines (files) | 21 (9) | 16 (8) |
+| `ITS.PREDEFINED_TEXT` issue lines (files) | 18 (11) | 18 (11) |
+| `RTS.CLASSIFICATION_DATA` issue lines (files) | 11 (2) | 11 (2) |
+| `ITS.NOTIFICATION_DATE_FORMAT` issue lines (files) | 2 (2) | 2 (2) |
+| Point-rule findings other than pass (files) | 12 (6) | 12 (6) |
+
+Issue lines count every line of a finding, the closing note that names the compared field groups included.
+
+- **Five linter bugs, fixed with synthetic tests** (`CHANGELOG.md`, Unreleased):
+  1. Answers that give the name of a code ("Admission to trading", "Modify", "E-money token white paper") in place of the code. The form column of the Implementing Regulation names each code, and the ESMA MiCA Taxonomy 2025 gives the same names as the members' standard labels. `CODE_NAMES` in `template_types.py` now maps them.
+  2. In the show case export's layout, heading rows, empty sub-rows and the cells that print a unit or the data type "LEI" joined the answer before them: a flag read "true E-money token issuer and DLT business association", an amount carried the next part's heading, an indicator ended in "percent". `_export_structure_rows` in `numbered_fields.py` leaves them out, and the unit cells join `_DATA_TYPE_CELLS`.
+  3. A DTI field that gives one DTI per network, each after the network's name, read as malformed.
+  4. Answers such as "This field does not apply.", "N/A, no cap" and "Not available." failed the format and code checks and needed a fact under the tag check. `opens_not_applicable` in `placeholders.py` reads them as not applicable; presence stays with the point and template rules. On the Table 2 files of section 7 this removes 14 `ITS.FIELD_FORMATS` issues and one `ITS.CODE_LISTS` issue in one file, all on answers of this kind.
+  5. Two EMT white papers published on the starting date of the offer and got Review under Art. 51(13) MiCAR, which asks for publication "before offering the e-money token to the public … or seeking an admission to trading". A publication on the same day can meet that, so only a later publication date gives Review now (ADR 0012, amended).
+- **Tags.** Six files carry 115 to 141 facts of Table 4. Two pass the tag check; four give review because S.8, or S.8 and S.11, are tagged with `@scale` by a thousand or more while the answer gives no word for that magnitude. One file binds its facts to a namespace and entry point that are not the taxonomy's, one uses the draft taxonomy of 2023 and was notified before the Implementing Regulation applied, and three are HTML that is no well-formed XML: two saved from an interactive iXBRL viewer and one web page that embeds the table. Those five give Missing, as designed (ADR 0015).
+- **Candidate defects for a lawyer's reading:** the predefined text of field I.07 reworded (9 files); the publication date B.9 earlier than the date of notification in two modified white papers, which give the original white paper's publication date where B.9 asks for that of the modified white paper; the home Member State among the host Member States (3 files); B.17 written as a sentence (3 files); a token standard in B.13 where the template asks for a DTI (2 files); dates and a MIC in prose and the summary texts of I.02, I.04 and I.05 reworded (2 files of one issuer); more decimals than the indicator's format allows (2 files); sustainability indicators given per network with a total (3 files) and the energy mix S.17 as a breakdown, while the taxonomy has one element for it (1 file); S.8 and S.11 tagged with a scale of a thousand that the answer does not state (4 files).
+- **Within the review margin by design:** a lead time of 21 or 22 weekdays from notification to publication (3 files), inside the margin of 20 to 24 that ADR 0012 leaves to the reviewer.
+- **Open question:** three files write S.10 to S.14 with a comma as decimal separator, and two give dates in prose, while the tagged facts hold the values in the form the template asks for. Whether `ITS.FIELD_FORMATS` should judge the tagged value where a fact exists, and the text a reader sees only where none does, is the owner's decision (rank 11 already proposed reading the fact).
+
 ## Sources
 
 All accessed 2026-11-25.
@@ -130,6 +160,8 @@ All accessed 2026-11-25.
 - ESAs' final report on guidelines under Art. 97 MiCAR: https://eba.europa.eu/sites/default/files/2024-12/f4d876e5-5351-4314-b45f-ac3cd702f95b/Joint%20ESA%20Final%20Report%20on%20Art%2097%20Guidelines%20MiCAR.pdf
 - FMA, Elektronische Übermittlung von Kryptowerte-Whitepaper iSd Titel II MiCAR, version 1.0: https://webhost.fma.gv.at/epass2/documents/Einreichung_Whitepaper_Titel%20II_MiCAR.pdf
 - CSSF, white papers: https://www.cssf.lu/en/white-papers/
+- ESMA interim MiCA register, EMT and ART white paper files (accessed 2026-12-16, section 8): https://www.esma.europa.eu/sites/default/files/2024-12/EMTWP.csv and https://www.esma.europa.eu/sites/default/files/2024-12/ARTZZ.csv
+- MiCAR Art. 51(13), Official Journal text in English and German (read 2026-12-16, section 8): http://publications.europa.eu/resource/celex/32023R1114
 - FCA, cryptoasset regime policy statements: https://www.fca.org.uk/publications/policy-statements/cryptoasset-regime
 - PwC Legal, START flyer (June 2026): https://legal.pwc.de/content/services/pwc-legal-flyer-micar-start-platform-june-2026.pdf; article of 12 May 2026: https://legal.pwc.de/en/news/articles/a-recap-on-micar-white-paper-machine-readability-requirements; client alert (May 2026): https://legal.pwc.de/content/services/regcore-client-alert/micar-white-paper-machine-readability-requirements-may-2026.pdf
 - Bluprynt MiCA Checker docs: https://bluprynt.gitbook.io/bluprynt-docs/mica-checker

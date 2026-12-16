@@ -597,6 +597,14 @@ def _formats(tmp_path, rows, regime=OTHER, **kwargs):
         ("F.13", "DTI: S9NTH0DT1", "pass"),
         ("F.13", "applied for", "review"),
         ("F.13", "N/A", "pass"),
+        # An answer that opens by saying the item does not apply, with or without its reason (opens_not_applicable).
+        ("F.13", "Not available.", "pass"),
+        ("E.12", "N/A \u2013 no cap", "pass"),
+        ("E.12", "Not applicable as the supply of the synthetic token is not limited", "pass"),
+        ("A.6", "This field does not apply.", "pass"),
+        ("E.12", "Unlimited, see the terms of the offer", "review"),
+        # Several DTIs with the names of their networks (validation run of 2026-12-16).
+        ("F.13", "Examplechain: S9NTH0DT1 Second Net: S9NTH0DT2", "pass"),
         ("F.13", "TBD", "pass"),
     ],
 )
@@ -658,13 +666,22 @@ def _codes(tmp_path, rows, regime=OTHER, **kwargs):
     [
         ("E.1", "ATTR - admission to trading", "pass"),
         ("E.1", "OTPC, ATTR", "pass"),
-        ("E.1", "Admission to trading", "review"),
+        # The template's description of a code, or the taxonomy label of its member, stands for the code.
+        ("E.1", "Admission to trading", "pass"),
+        ("E.1", "offer to the public and admission to trading", "pass"),
+        ("E.1", "Admission", "review"),
         ("E.13", "ALL", "pass"),
-        ("E.13", "retail investors", "review"),
+        ("E.13", "retail investors", "pass"),
+        ("E.13", "Kleinanleger", "pass"),
+        ("E.13", "retail clients", "review"),
         ("E.32", "NTAV", "pass"),
         ("F.4", "ARTW", "review"),
         ("F.5", "ERROR", "pass"),
-        ("F.5", "New", "review"),
+        ("F.5", "New", "pass"),
+        ("F.5", "Änderung", "pass"),
+        ("F.5", "Modified", "review"),
+        ("F.4", "Other crypto-asset token white paper", "pass"),
+        ("F.4", "E-money token white paper", "review"),
         ("F.18", "DE", "pass"),
         ("F.18", "Deutschland", "pass"),
         ("F.18", "Switzerland", "review"),
@@ -679,7 +696,7 @@ def test_code_lists_of_table_2(tmp_path, field, answer, status):
 
 
 def test_code_list_issue_lists_the_codes(tmp_path):
-    finding = _codes(tmp_path, _with(TABLE_2_TYPED, "E.13", "retail investors"))
+    finding = _codes(tmp_path, _with(TABLE_2_TYPED, "E.13", "retail clients"))
     assert finding.issues == (
         "Field E.13 (Targeted holders) does not hold a code of the template's list (RETL, PROF, ALL).",
     )
@@ -694,7 +711,14 @@ def test_code_list_issue_lists_the_codes(tmp_path):
         (ART, TABLE_3_TYPED, "B.7", "OTHR", "review"),
         (EMT, TABLE_4_TYPED, "B.4", "EMTW", "pass"),
         (EMT, TABLE_4_TYPED, "B.4", "ARTW", "review"),
-        (EMT, TABLE_4_TYPED, "C.1", "Offer to the public", "review"),
+        (EMT, TABLE_4_TYPED, "C.1", "Offer to the public", "pass"),
+        (EMT, TABLE_4_TYPED, "C.1", "Offer to public", "pass"),
+        (EMT, TABLE_4_TYPED, "C.1", "Public offer", "review"),
+        (EMT, TABLE_4_TYPED, "B.4", "E-money token white paper", "pass"),
+        (EMT, TABLE_4_TYPED, "B.4", "Asset-referenced token white paper", "review"),
+        (EMT, TABLE_4_TYPED, "B.5", "Modify", "pass"),
+        (ART, TABLE_3_TYPED, "A.17", "Exemption in accordance with Article 17", "pass"),
+        (ART, TABLE_3_TYPED, "C.23", "With a firm commitment basis", "pass"),
     ],
 )
 def test_code_lists_of_tables_3_and_4(tmp_path, regime, rows, field, answer, status):
