@@ -12,6 +12,10 @@ The bundled examples are fictional synthetic fixtures. Do not use real issuer na
 
 The core linter runs locally and does not require external LLM or network processing.
 
+## Hosted checker
+
+The app in `web/` sends the draft to its own server so the same linter can run there. The check does not call a language model, and the draft is not sent to another service. An anonymous check is not stored. A signed-in viewer's check is stored in that app's database for that viewer. The GitHub Pages playground is separate and still runs in the browser.
+
 ## Generated Artifacts
 
 Audit logs, remediation reports, coverage matrices, batch packs and manifests can reveal sensitive draft content or file provenance. Keep artifacts from real documents outside the repository.

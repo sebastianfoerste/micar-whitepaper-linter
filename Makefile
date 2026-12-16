@@ -1,8 +1,8 @@
 UV ?= uv
 
-.PHONY: check install demo demo-image lint test smoke review-bundle playground-check playground-samples sample-reports template-check template-export dist
+.PHONY: check install demo demo-image lint test smoke review-bundle playground-check playground-samples sample-reports template-check template-export dist web-check
 
-check: lint test smoke review-bundle playground-check template-check
+check: lint test smoke review-bundle playground-check template-check web-check
 
 install:
 	$(UV) sync --extra dev
@@ -39,6 +39,10 @@ sample-reports:
 
 template-check:
 	python3 scripts/check_whitepaper_starter.py
+
+web-check:
+	npm --prefix web ci
+	npm --prefix web test
 
 template-export:
 	scripts/export-whitepaper-starter.sh
