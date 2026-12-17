@@ -30,7 +30,7 @@ The linter was run on `examples/art-stablecoin.json` with the default English ci
 MiCAR Whitepaper Linter - Synthetic EuroStable ART White Paper
 Whitepaper type: ART
 ==============================================================================
-Pass: 17  |  Review: 3  |  Missing: 1  |  Blockers: 4
+Pass: 18  |  Review: 3  |  Missing: 1  |  Blockers: 4
 
 [REVIEW] [BLOCKER] COMMON.SUMMARY  Plain-language summary
            Cite:  Art. 6(7), Art. 19(6), Art. 51(6) MiCAR
@@ -62,6 +62,7 @@ Pass: 17  |  Review: 3  |  Missing: 1  |  Blockers: 4
 [MISS  ] [BLOCKER] COMMON.IXBRL_TAGGING  Inline XBRL (iXBRL) compliance and ESMA metadata tagging
            Cite:  Art. 2 Regulation (EU) 2024/2984
            Text:  https://eur-lex.europa.eu/eli/reg_impl/2024/2984/oj/eng
+           Q&A:   ESMA Q&A 2845 (2026-05-12): https://www.esma.europa.eu/publications-data/questions-answers/2845
            Section: 'ixbrl_tagging'  (0 words)
            -  Draft format: notification requires XHTML with Inline XBRL tagging. This format cannot satisfy that requirement; the content checks still apply.
 
@@ -74,6 +75,11 @@ Pass: 17  |  Review: 3  |  Missing: 1  |  Blockers: 4
            Cite:  Annex I, Part A, point 5, Part B, point 5, Part C, point 5, Annex II, Part A, point 5, Annex III, Part A, point 5 MiCAR
            Text:  https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng
            Section: 'issuer'  (0 words)
+
+[PASS  ] [MAJOR  ] ANNEX_II.FUTURE_VALUE  No assertions on the future value of the crypto-asset other than the loss-of-value statement of Art. 19(4) (listed wording only; every section)
+           Cite:  Art. 19(3) MiCAR
+           Text:  https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng
+           Section: 'summary'  (0 words)
 
 [PASS  ] [BLOCKER] ANNEX_II.A  Information about the issuer of the ART (identity, management body, governance arrangements)
            Cite:  Annex II, Part A MiCAR
@@ -144,8 +150,14 @@ Pass: 17  |  Review: 3  |  Missing: 1  |  Blockers: 4
            Text:  https://eur-lex.europa.eu/eli/reg_impl/2024/2984/oj/eng
            Section: 'notification_date'  (15 words)
 
+Q&As on when this document is required and who is responsible for it (no rule checks this):
+  -  ESMA Q&A 2404 (2025-01-17): https://www.esma.europa.eu/publications-data/questions-answers/2404
+     Who may offer an ART or EMT to the public or seek its admission to trading, and which crypto-asset services amount to doing so.
+  -  EBA Q&A 2024_7166 (2026-05-08): https://www.eba.europa.eu/single-rule-book-qa/qna/view/publicId/2024_7166
+     Whether Art. 28 MiCAR on publishing the white paper applies to an issuer exempted from authorisation under Art. 16(2) MiCAR.
+
 Warnings:
-  -  Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 6 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.
+  -  Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 7 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them.
 
 ==============================================================================
 First-pass screening only. The draft is not package-ready. The white paper notification or submission for approval (Art. 8(1), Art. 16(2), second subparagraph, Art. 17(1), point (a), Art. 18(2), point (k), Art. 51(11) MiCAR) should not enter an external review or filing workflow until BLOCKER items are cured and a lawyer has signed off.
@@ -156,12 +168,12 @@ This tool is not legal advice.
 
 ## Coverage Statistics
 
-- **Total Checked Rules**: 21
-- **Passed Rules**: 17
+- **Total Checked Rules**: 22
+- **Passed Rules**: 18
 - **Rules Requiring Review**: 3 (the summary without the predefined warning and the redemption statement, the fact-dependent deposit floor, and custody under Annex II, Part G)
 - **Missing Sections**: 1 (format: a JSON draft cannot satisfy the XHTML/iXBRL notification format)
 - **Open Blockers**: 4 (`COMMON.SUMMARY`, `COMMON.IXBRL_TAGGING`, `ANNEX_II.G.DEPOSIT_FLOOR_REVIEW`, `ANNEX_II.G.CUSTODY`)
-- **Not Run**: 71 field-level checks (the 65 point rules `ANNEX_II.A.P1` to `ANNEX_II.G.P5` and the template rules `ITS.PREDEFINED_TEXT`, `ITS.FIELD_FORMATS`, `ITS.CODE_LISTS`, `RTS.SUSTAINABILITY_INDICATORS`, `ITS.CROSS_FIELD_CONSISTENCY`, `RTS.CLASSIFICATION_DATA`). They run only on drafts in the numbered-field layout; the JSON draft has no field numbers, so the report has no finding for them, neither open nor passed, and one note says so.
+- **Not Run**: 72 field-level checks (the 65 point rules `ANNEX_II.A.P1` to `ANNEX_II.G.P5` and the template rules `ITS.PREDEFINED_TEXT`, `ITS.FIELD_FORMATS`, `ITS.CODE_LISTS`, `RTS.SUSTAINABILITY_INDICATORS`, `ITS.CROSS_FIELD_CONSISTENCY`, `ITS.TAG_TEXT_CONSISTENCY`, `RTS.CLASSIFICATION_DATA`). They run only on drafts in the numbered-field layout; the JSON draft has no field numbers, so the report has no finding for them, neither open nor passed, and one note says so.
 
 ---
 

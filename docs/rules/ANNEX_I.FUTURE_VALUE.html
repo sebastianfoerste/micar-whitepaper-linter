@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="No assertions on the future value of the crypto-asset other than the loss-of-value statement of Art. 6(5) (listed wording only; every section). Art. 6(4) MiCAR.">
+<title>ANNEX_I.FUTURE_VALUE: MiCAR Whitepaper Linter rule</title>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">M</span><span>MiCAR <strong>Whitepaper Linter</strong></span></a>
+  <nav aria-label="Site"><a href="../">Overview</a><a href="../rules/">Rules</a><a href="../playground/">Playground</a><a href="https://github.com/sebastianfoerste/micar-whitepaper-linter">Source</a></nav>
+</header>
+<main id="main">
+<p class="eyebrow">Rule · MAJOR</p>
+<h1>ANNEX_I.FUTURE_VALUE</h1>
+<p class="lede">No assertions on the future value of the crypto-asset other than the loss-of-value statement of Art. 6(5) (listed wording only; every section)</p>
+<div class="panel"><dl class="facts">
+<dt>Citation</dt><dd>Art. 6(4) MiCAR</dd>
+<dt>Canonical form</dt><dd lang="de">Art. 6 Abs. 4 MiCAR</dd>
+<dt>Runs for</dt><dd>Annex I · other crypto-assets</dd>
+<dt>Severity if open</dt><dd>MAJOR</dd>
+<dt>Section key</dt><dd>all sections; anchored to <code>summary</code></dd>
+<dt>Minimum words</dt><dd>0</dd>
+<dt>Listed terms (English)</dt><dd>none</dd>
+<dt>Listed terms (German)</dt><dd lang="de">none</dd>
+<dt>Wording sent to review (English)</dt><dd><code>rising value</code> (pattern <code>(?P&lt;rising_value&gt;(?&lt;!\boffer )(?&lt;!\bissue )(?&lt;!\bissuance )(?&lt;!\bsubscription )(?&lt;!\bsale )(?&lt;!\bsales )(?&lt;!\bpurchase )(?&lt;!\bredemption )(?&lt;!\bticket )(?&lt;!\bunit )(?&lt;!\bnominal )(?&lt;!\benergy )(?&lt;!\belectricity )(?&lt;!\bpower )(?&lt;!\bgas )(?&lt;!\bfuel )(?&lt;!\bservice )\b(?:price|value|worth|valuation)s?\s+(?:of\s+(?!(?:the\s+)?reserves?\b)(?:[\w$-]+\s+){1,3})?(?:will|shall|is\s+(?:going|set|expected|projected|anticipated|forecast|predicted|likely|bound)\s+to|are\s+(?:going|set|expected|projected|anticipated|forecast|predicted|likely|bound)\s+to)\s+(?:(?!not\b|never\b|no\b|hardly\b)\w+\s+)?(?:rise|increase|grow|climb|double|triple|multiply|skyrocket|soar|go\s+up|appreciate)\b|\bwill\s+(?:(?!not\b|never\b|no\b|hardly\b)\w+\s+)?(?:rise|increase|grow|climb|soar|skyrocket|gain)\s+in\s+(?:value|price)\b|\b(?:tokens?|crypto-assets?|coins?|units?)\s+(?:will|are\s+expected\s+to|is\s+expected\s+to)\s+(?:(?!not\b|never\b|no\b|hardly\b)\w+\s+)?(?:appreciate|gain\s+value|increase\s+in\s+value|rise\s+in\s+value)\b)</code>), <code>price forecast</code> (pattern <code>(?P&lt;price_forecast&gt;\b(?:price|value|valuation)\s+(?:targets?|forecasts?|projections?|predictions?)\b|\b(?:target|projected|forecast|predicted|anticipated)\s+(?:token\s+|market\s+)?(?:prices?|values?|valuations?)\b|(?&lt;!\boffer )(?&lt;!\bissue )(?&lt;!\bissuance )(?&lt;!\bsubscription )(?&lt;!\bsale )(?&lt;!\bsales )(?&lt;!\bpurchase )(?&lt;!\bredemption )(?&lt;!\bticket )(?&lt;!\bunit )(?&lt;!\bnominal )(?&lt;!\benergy )(?&lt;!\belectricity )(?&lt;!\bpower )(?&lt;!\bgas )(?&lt;!\bfuel )(?&lt;!\bservice )\b(?:price|value|tokens?|crypto-assets?|coins?)\s+(?:will|is\s+expected\s+to|are\s+expected\s+to)\s+(?:be\s+worth|trade\s+at|reach)\b)</code>), <code>guaranteed value</code> (pattern <code>(?P&lt;guaranteed_value&gt;(?&lt;!\bno )(?&lt;!\bnot )(?&lt;!\bwithout )\b(?:guaranteed|assured|secured)\s+(?:minimum\s+|future\s+)?(?:value|price|appreciation|value\s+increase)\b|\b(?:value|price)\s+(?:is|are|will\s+be)\s+(?:guaranteed|assured)\b|\bcannot\s+lose\s+(?:its\s+|their\s+)?value\b|\bwill\s+(?:never|not)\s+lose\s+(?:its\s+|their\s+|any\s+)?value\b)</code>), <code>multiple return</code> (pattern <code>(?P&lt;multiple_return&gt;\b\d+\s*x\s+(?:returns?|gains?|profits?|increase|growth)\b|\b\d+-fold\s+(?:returns?|gains?|increase|growth)\b|\bto\s+the\s+moon\b)</code>)</dd>
+<dt>Wording sent to review (German)</dt><dd lang="de"><code>steigender wert</code> (pattern <code>(?P&lt;steigender_wert&gt;\b(?:preis|kurs|wert)\w*\s+(?:\w+\s+){0,3}?(?:wird|werden|soll|sollen)\s+(?:(?!nicht\b|nie\b|niemals\b|kaum\b)\w+\s+){0,2}?(?:steigen|zulegen|wachsen|anziehen|sich\s+verdoppeln|sich\s+vervielfachen|explodieren)\b|\b(?:preis|kurs|wert)\w*\s+(?:\w+\s+){0,2}?(?:steigen|zulegen|wachsen|anziehen|sich\s+verdoppeln|sich\s+vervielfachen|explodieren)\s+(?:wird|werden)\b|\bwird\s+(?:(?!nicht\b|nie\b)\w+\s+){0,2}?(?:im\s+(?:wert|preis|kurs)\s+steigen|an\s+wert\s+gewinnen)\b|\bwertsteigerung\s+(?:ist|wird)\s+(?:\w+\s+)?(?:erwartet|sicher|gewiss|garantiert)\b)</code>), <code>kursprognose</code> (pattern <code>(?P&lt;kursprognose&gt;\b(?:kurs|preis|wert)(?:ziel|prognose|erwartung|vorhersage)\w*|\b(?:erwartete|prognostizierte|angestrebte)[nrs]?\s+(?:kurs|preis|wert|marktwert|wertentwicklung)\w*\b)</code>), <code>garantierter wert</code> (pattern <code>(?P&lt;garantierter_wert&gt;(?&lt;!\bkeine )(?&lt;!\bkeinen )(?&lt;!\bnicht )(?&lt;!\bohne )\bgarantierte[nrs]?\s+(?:mindest)?(?:wert|preis|kurs|wertsteigerung|wertzuwachs)\w*\b|\b(?:wert|preis|kurs)\s+(?:ist|wird)\s+garantiert\b|\bkann\s+(?:seinen\s+|ihren\s+)?wert\s+nicht\s+verlieren\b|\bwird\s+(?:seinen\s+|ihren\s+)?wert\s+(?:nie|niemals|nicht)\s+verlieren\b)</code>), <code>vielfache rendite</code> (pattern <code>(?P&lt;vielfache_rendite&gt;\b\d+\s*x\s+(?:rendite|gewinn|wertsteigerung)\w*|\b\d+-fache[nrs]?\s+(?:rendite|gewinn|wertsteigerung|wertzuwachs)\w*)</code>)</dd>
+<dt>Package version</dt><dd>1.4.0, built from source that may include unreleased changes</dd>
+<dt>Source</dt><dd><a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/src/micar_linter/rules/annex_i.py">rules/annex_i.py</a></dd>
+</dl></div>
+<h2>How the status is set</h2>
+<ul class="plain"><li><strong>Missing</strong>: no section of the draft holds text other than a placeholder such as TBD, so there is nothing to search.</li><li><strong>Review</strong>: a section, or for a PDF, DOCX, Markdown, XHTML or HTML file the text outside the sections (headings, tables, headers and footers, text in no section), uses one of the wordings shown above as sent to review, in English or German, whichever language the draft is in: a firm statement that the price or value will rise, a price target, forecast or projection, a value that is guaranteed or cannot be lost, or a multiple return. Prices that the offer or another market sets (offer, issue, subscription, energy prices) and the value of the reserve are not read as the value of the crypto-asset. A match does not count where a negation earlier in its sentence governs it (“there is no guarantee that”, “it cannot be assured that”, “es kann nicht garantiert werden, dass”, a sentence that calls the matter uncertain), nor, where “that”, “whether”, “dass” or “ob” opens its clause, where such a negation follows in the sentence. The finding names each wording and where it was found: a section by its key where a rule of the regime reads that key, “a section that no rule reads” otherwise, or the text outside the sections. It never quotes the draft text.</li><li><strong>Pass</strong>: none of the above. A pass means that none of the listed wordings was found outside a negation, nothing more. Hedged wording (“may increase”) and the statement of Art. 6(5) are not matched.</li><li><strong>Review in place of a Pass</strong>: the draft is a PDF of which pypdf could not read all the text, because it read no text of a page or left out a form XObject on one. An extraction note names those pages, and so does the finding, which quotes no text of the draft. That text may hold what this check looks for, so the check does not pass on the text that was read.</li></ul>
+<h2>Legal basis</h2>
+<p>Art. 6(4) MiCAR</p>
+<ul class="plain"><li><a href="https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng">https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng</a></li></ul>
+<p class="callout">Checked on 2026-12-15 against the Official Journal text in English and German (OJ L 150, 9.6.2023, CELEX 32023R1114) as the Publications Office Cellar served it that day: Art. 6(4) and Art. 19(3) MiCAR bar “any assertions as regards the future value of the crypto-asset(s)”, other than the statement of Art. 6(5) or Art. 19(4) (“keine Aussagen über den künftigen Wert”). Title IV has no such paragraph for e-money tokens. The patterns are this repository&#x27;s own reading of what such an assertion looks like.</p>
+<h2>Synthetic examples</h2>
+<p class="small muted">Each example is linted when this page is generated. The build fails if a result differs.</p>
+<div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>No section with text</strong></div><p class="small muted">Every section is empty or holds only a placeholder, so there is nothing to search and the rule fails closed.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic rule example&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;sections&quot;: {
+    &quot;summary&quot;: &quot;TBD&quot;,
+    &quot;risk_warning&quot;: &quot;&quot;
+  }
+}</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>Loss-of-value statement and hedged wording</strong></div><p class="small muted">The statement of Art. 6(5) is the one statement on value that Art. 6(4) allows, and wording that the value may rise or fall is not one of the listed wordings.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic rule example&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;sections&quot;: {
+    &quot;summary&quot;: &quot;Synthetic summary of a fictional token. Its value may increase or decrease.&quot;,
+    &quot;risk_warning&quot;: &quot;The crypto-asset may lose its value in part or in full, may not always be transferable and may not be liquid.&quot;
+  }
+}</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>A negated forecast</strong></div><p class="small muted">A negation earlier in the sentence governs the wording, so it is not sent to review.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic rule example&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;sections&quot;: {
+    &quot;summary&quot;: &quot;There is no guarantee that the price of the fictional token will rise.&quot;,
+    &quot;risk_warning&quot;: &quot;The crypto-asset may lose its value in part or in full, may not always be transferable and may not be liquid.&quot;
+  }
+}</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>A rising price and a price target</strong></div><p class="small muted">The finding names the wordings found, rising value and price forecast, and the sections that hold them, never the draft text.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic rule example&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;sections&quot;: {
+    &quot;summary&quot;: &quot;The price of the fictional token will rise after listing.&quot;,
+    &quot;risks&quot;: &quot;Our price target for the fictional token is EUR 5.&quot;,
+    &quot;risk_warning&quot;: &quot;The crypto-asset may lose its value in part or in full, may not always be transferable and may not be liquid.&quot;
+  }
+}</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>German wording in an English draft</strong></div><p class="small muted">The English and German wordings are read in a draft of either language.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic rule example&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;sections&quot;: {
+    &quot;summary&quot;: &quot;Der Kurs des fiktiven Tokens wird voraussichtlich steigen.&quot;,
+    &quot;risk_warning&quot;: &quot;The crypto-asset may lose its value in part or in full, may not always be transferable and may not be liquid.&quot;
+  }
+}</code></pre></div>
+<h2>Limitations</h2>
+<ul class="plain"><li>Reads every section of the draft; findings are anchored to the <code>summary</code> section.</li><li>Matches the listed English and German wordings only. An assertion on the future value worded otherwise, in a third language, or spread over two sentences passes; whether a sentence that is found asserts the future value of the crypto-asset, and not, for example, of another asset, stays the reviewer's call. A negation is recognised only by its words before the match in the same sentence, or after it where “that”, “whether”, “dass” or “ob” opens the clause, so “the price will rise, but this is not guaranteed” passes, and a negation that governs another part of the sentence also stops a match. An abbreviation with a full stop, such as “Art. 6”, ends the sentence for this reading. The rule has not yet been run against a real white paper.</li><li>Status and severity are fixed by the rule. A draft cannot waive or downgrade them.</li><li>On a PDF, the check reads only the text pypdf can read. Where pypdf reads no text of a page or leaves out a form XObject, the check reports Review in place of a Pass and cannot tell what that text holds, so those pages need checking in the PDF itself.</li></ul>
+<p class="small muted">Disagree with this rule, or missing one? <a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/issues/new?template=rule-proposal.yml">Propose a rule change</a>.</p>
+
+</main>
+<footer><span>MiCAR Whitepaper Linter 1.4.0 · MIT licence · First-pass screening, not legal advice.</span><span>Generated from the rule set by <code>scripts/build_rule_docs.py</code>.</span></footer>
+</body>
+</html>

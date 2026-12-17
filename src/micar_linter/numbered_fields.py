@@ -73,8 +73,10 @@ _SKIPPED_TAGS = {"head", "script", "style", "noscript", "ix:header", "nav", "foo
 
 # The data types that ESMA's Excel show case for iXBRL white papers prints in a column of their own between a
 # field's label and its answer, as notified white papers read on 2026-11-25 show them ("enumeration", "boolean
-# true" for a field that only takes true). A cell that holds nothing but one of them is no answer. The same
-# export ends a row answered "N/A" with a cell holding a lone full stop.
+# true" for a field that only takes true). EMT white papers notified to ESMA's register and read on 2026-12-16
+# add "LEI" for an LEI field and the units of the sustainability indicators ("percent", "energy (kWh)"). A
+# cell that holds nothing but one of them is no answer. The same export ends a row answered "N/A" with a cell
+# holding a lone full stop.
 _DATA_TYPE_CELLS = frozenset(
     {
         "text",
@@ -89,6 +91,12 @@ _DATA_TYPE_CELLS = frozenset(
         "monetary",
         "decimal",
         "integer",
+        "LEI",
+        "percent",
+        "energy (kWh)",
+        "GHG emissions (tCO2e)",
+        "mass (tonnes)",
+        "volume (m3)",
     }
 )
 _ROW_END_MARK = "."
@@ -437,11 +445,50 @@ def extract_numbered_fields(source: Path | bytes) -> list[NumberedField]:
     if root is None:
         return []
     table_rows = {row: field for row in root.iter("tr") if (field := _table_field(row))}
+    running = _running_blocks(root)
+    labels, contents = _collect(root, table_rows, running)
+    if _prints_data_types(contents):
+        if structure := _export_structure_rows(root):
+            labels, contents = _collect(root, table_rows, running | structure)
+        contents = {field_id: _without_type_cells(parts) for field_id, parts in contents.items()}
+    return [
+        NumberedField(field_id, labels.get(field_id, ""), " ".join(parts))
+        for field_id, parts in contents.items()
+    ]
 
+
+def _export_structure_rows(root: etree._Element) -> set[etree._Element]:
+    """The rows of a layout that prints data types (_prints_data_types) that hold no answer: the headings of
+    the table's own structure ("Mandatory key indicator", "Trading platforms characteristics"), which hold
+    text in one cell and no field number, part title, data type or tagged fact, and the sub-rows of a field
+    whose data type cell has only empty cells after it ("Energy use reduction target (percentage) | percent
+    |"). ESMA's show case export sets both between the fields, where their text would run into the answer of
+    the field before them."""
+    rows: set[etree._Element] = set()
+    for row in root.iter("tr"):
+        texts = [element_text(cell).strip() for cell in row.xpath("./td | ./th")]
+        filled = [text for text in texts if text]
+        if not filled or _holds_fact(row) or any(_structural_text(text) for text in filled):
+            continue
+        typed = [index for index, text in enumerate(texts) if text in _DATA_TYPE_CELLS]
+        if (typed and not any(texts[typed[0] + 1 :])) or (not typed and len(filled) == 1):
+            rows.add(row)
+    return rows
+
+
+def _collect(
+    root: etree._Element,
+    table_rows: dict[etree._Element, NumberedField],
+    skipped: set[etree._Element],
+) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """The label and the text blocks of each field number, leaving out the blocks in ``skipped``."""
     labels: dict[str, str] = {}
     contents: dict[str, list[str]] = {}
     current: str | None = None
-    for node in _text_nodes(root, table_rows, _running_blocks(root)):
+    # The number of the last list item ("9. ...") in the answer of each field, so "10. ..." after it reads as
+    # the next item instead of field 10.
+    last_item: dict[str, int] = {}
+    for node in _text_nodes(root, table_rows, skipped):
         if isinstance(node, _PartOpening):
             # The opening of another part ends the field before it, so an introduction between the title
             # and the part's first field does not answer that field. The title of the field's own part, a
@@ -457,6 +504,10 @@ def extract_numbered_fields(source: Path | bytes) -> list[NumberedField]:
             continue
         node = node.strip()
         match = _FIELD_ID.match(node)
+        if match and _list_item_number(match, current, last_item):
+            match = None
+        if current and (item := _LIST_ITEM.match(node)):
+            last_item[current] = int(item.group(1))
         if match:
             current = _field_id(match)
             # "A.1 Name: Example AG" carries its answer after the colon; otherwise the node is a label.
@@ -468,13 +519,27 @@ def extract_numbered_fields(source: Path | bytes) -> list[NumberedField]:
                 contents[current].append(inline.strip())
         elif current and not _is_part_heading(node):
             contents[current].append(node)
+    return labels, contents
 
-    if _prints_data_types(contents):
-        contents = {field_id: _without_type_cells(parts) for field_id, parts in contents.items()}
-    return [
-        NumberedField(field_id, labels.get(field_id, ""), " ".join(parts))
-        for field_id, parts in contents.items()
-    ]
+
+# A numbered list item at the start of a text block: "9. London upgrade", "10) Paris upgrade".
+_LIST_ITEM = re.compile(r"^(\d{1,2})[.)]\s")
+# The highest number of a leading field: Table 2 numbers its leading fields 00 to 10, Tables 3 and 4 theirs
+# I.00 to I.08.
+_LAST_LEADING_FIELD = 10
+
+
+def _list_item_number(match: re.Match[str], current: str | None, last_item: dict[str, int]) -> bool:
+    """Whether a two-digit number at the start of a text block numbers a list item instead of a leading
+    field: a number above 10, which no table gives a leading field, or 10 right after item 9 of a list in the
+    answer of a lettered field (the ten upgrades of a project, the risks of a part)."""
+    summary = match.group("summary")
+    if summary is None:
+        return False
+    if int(summary) > _LAST_LEADING_FIELD:
+        return True
+    lettered = current is not None and "." in current
+    return int(summary) == _LAST_LEADING_FIELD and lettered and last_item.get(current or "") == 9
 
 
 def _without_type_cells(parts: list[str]) -> list[str]:

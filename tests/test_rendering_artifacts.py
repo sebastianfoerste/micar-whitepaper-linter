@@ -13,9 +13,17 @@ import pytest
 
 from micar_linter.linter import lint_whitepaper
 from micar_linter.numbered_fields import extract_numbered_fields
-from micar_linter.template_checks import type_issue
+from micar_linter.template_checks import extract_dti_codes, type_issue
 from micar_linter.template_fields import FIELD_NAMES
-from micar_linter.template_types import CURRENCY, DTI, FLAG, MEMBER_STATES, MIC, FieldType
+from micar_linter.template_types import (
+    CURRENCY,
+    DTI,
+    FLAG,
+    MEMBER_STATES,
+    MIC,
+    SUSTAINABILITY_FIELDS,
+    FieldType,
+)
 from micar_linter.whitepaper import WhitepaperType, load_whitepaper
 
 NAMES = FIELD_NAMES[WhitepaperType.OTHER]
@@ -236,6 +244,10 @@ def test_repeated_answers_without_a_page_number_or_header_class_stay(tmp_path: P
         (MIC, "XSYN - Synthetic venue"),
         (MIC, "MIC - XSYN"),
         (DTI, "DTI - SYNTH0001"),
+        # Several DTIs with the names of their networks before or after them (validation run of 2026-12-16).
+        (DTI, "Examplechain: SYNTH0001 Second Net: SYNTH0002"),
+        (DTI, "Examplechain SYNTH0001 Second Net SYNTH0002 Third (legacy) SYNTH0003."),
+        (DTI, "SYNTH0001 Examplechain, Second Net, Third Net, Fourth Net, Fifth Net, Sixth Net SYNTH0002 Seventh"),
         (CURRENCY, "EUR (Euro)"),
         (CURRENCY, "EUR (Euro), USD - US dollar"),
         (MEMBER_STATES, "FI (Finland)"),
@@ -260,9 +272,113 @@ def test_a_description_after_a_code_or_flag_is_accepted(kind, answer):
         (MEMBER_STATES, "XX (Finland)"),
         # Every code of a list is read, also one after another code's description.
         (DTI, "SYNTH0001 - token, SYNT - group"),
+        # A network name is no DTI, and a sentence around a code is no list of networks.
+        (DTI, "Examplechain ERC-20 Example Standard Asset (ESA"),
+        (DTI, "The code SYNTH0001 will be assigned after the listing on the synthetic venue next year"),
         (CURRENCY, "EUR (Euro), Dollar"),
         (MEMBER_STATES, "AT - Austria, XX - Synthetia"),
     ],
 )
 def test_codes_and_flags_that_do_not_open_the_answer_still_fail(kind, answer):
     assert type_issue(FieldType(kind, ""), answer) is not None
+
+
+def test_a_dti_list_with_network_names_gives_each_code():
+    assert extract_dti_codes("Examplechain: SYNTH0001 Second Net: SYNTH0002") == ("SYNTH0001", "SYNTH0002")
+    assert extract_dti_codes("Examplechain ERC-20 Example Standard Asset (ESA") == ()
+
+
+# --- ESMA's show case export for Table 4 (validation run of 2026-12-16) ---------------------------------------
+#
+# EMT white papers in the export print "LEI" and the units of the sustainability indicators as data types, set
+# headings of the taxonomy's structure in rows of their own between the fields, give the sub-rows of S.18 a type
+# cell each, and write the taxonomy's label of a code ("Modify", "Offer to public") in place of the code.
+
+EMT = WhitepaperType.EMT
+
+
+def _emt_name(number: str) -> str:
+    return FIELD_NAMES[EMT].get(number) or SUSTAINABILITY_FIELDS[number][0]
+
+
+def _emt_row(number: str, kind: str, value: str) -> str:
+    return (
+        f"<tr><td></td><td>{number} {_emt_name(number)}</td><td></td><td>{kind}</td>"
+        f"<td><div>{value}</div></td><td></td></tr>"
+    )
+
+
+def _export_heading(text: str) -> str:
+    return f'<tr><td></td><td>{text}</td><td colspan="2"></td><td></td><td></td></tr>'
+
+
+def _export_sub_row(label: str, kind: str, value: str = "") -> str:
+    return f"<tr><td></td><td>{label}</td><td></td><td>{kind}</td><td>{value}</td><td></td></tr>"
+
+
+EMT_SHOWCASE = "<table>{}</table>".format(
+    "".join(
+        [
+            _emt_row("I.01", "date", "2026-03-02"),
+            _emt_row("A.18", "boolean", "true"),
+            _export_heading("E-money token issuer and DLT business association"),
+            _emt_row("A.19", "boolean", "false"),
+            _emt_row("A.27", "LEI", ""),
+            _emt_row("B.4", "enumeration", "E-money token white paper"),
+            _emt_row("B.5", "enumeration", "New"),
+            _emt_row("B.12", "text", "Examplechain: SYNTH0001 Second Net: SYNTH0002"),
+            _emt_row("C.1", "enumeration", "Offer to public"),
+            _emt_row("C.2", "integer", "15000000"),
+            _export_heading("Trading platforms characteristics"),
+            _emt_row("C.3", "text", "Not applicable."),
+            _emt_row("S.7", "date", "2026-12-31"),
+            _export_heading("Mandatory key indicator"),
+            _emt_row("S.8", "energy (kWh)", "0.05"),
+            _export_heading("Sources and methodologies"),
+            '<tr><td></td><td>S.18 Energy use reduction</td><td colspan="2"></td><td></td><td></td></tr>',
+            _export_sub_row("Energy use reduction target (absolute value)", "energy (kWh)"),
+            _export_sub_row("Energy use reduction target (percentage)", "percent"),
+            _emt_row("S.20", "GHG emissions (tCO2e)", ""),
+        ]
+    )
+)
+
+
+def test_export_headings_units_and_empty_sub_rows_are_no_answer(tmp_path: Path):
+    fields = {field.field_id: field.content for field in extract_numbered_fields(_write(tmp_path, EMT_SHOWCASE))}
+    assert fields["A.18"] == "true"
+    assert fields["C.2"] == "15000000"
+    assert fields["S.7"] == "2026-12-31"
+    assert fields["S.8"] == "0.05"
+    for empty in ("A.27", "S.18", "S.20"):
+        assert fields[empty] == "", (empty, fields[empty])
+    assert fields["C.3"] == "Not applicable."
+
+
+def test_export_answers_pass_the_format_and_code_checks(tmp_path: Path):
+    whitepaper = load_whitepaper(_write(tmp_path, EMT_SHOWCASE), EMT)
+    findings = {f.rule.rule_id: f for f in lint_whitepaper(whitepaper).findings}
+    named = " ".join(findings["ITS.CODE_LISTS"].issues + findings["ITS.FIELD_FORMATS"].issues)
+    for number in ("A.18", "A.27", "B.4", "B.5", "B.12", "C.1", "C.2"):
+        assert f"Field {number} " not in named, (number, named)
+    sustainability = " ".join(findings["RTS.SUSTAINABILITY_INDICATORS"].issues)
+    for number in ("S.7", "S.8"):
+        assert f"Field {number} " not in sustainability, (number, sustainability)
+
+
+def test_a_heading_row_holding_a_tagged_fact_stays(tmp_path: Path):
+    tagged = _export_heading('<ix:nonNumeric name="mica:Synthetic" contextRef="c">tagged words</ix:nonNumeric>')
+    body = EMT_SHOWCASE.replace(_export_heading("Trading platforms characteristics"), tagged)
+    fields = {field.field_id: field.content for field in extract_numbered_fields(_write(tmp_path, body))}
+    assert fields["C.2"] == "15000000 tagged words"
+
+
+def test_a_one_cell_row_stays_where_the_layout_prints_no_type_column(tmp_path: Path):
+    # The same cells as the export, without its type column: a row of one cell continues the answer above.
+    body = (
+        f"<table><tr><td></td><td>A.1 {NAMES['A.1']}</td><td>Synthetic Offeror GmbH</td></tr>"
+        "<tr><td></td><td>Second paragraph of the answer</td><td></td></tr>"
+        f"<tr><td></td><td>A.2 {NAMES['A.2']}</td><td>GmbH</td></tr></table>"
+    )
+    fields = {field.field_id: field.content for field in extract_numbered_fields(_write(tmp_path, body))}
+    assert fields["A.1"].endswith("Second paragraph of the answer")

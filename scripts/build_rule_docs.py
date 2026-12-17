@@ -18,9 +18,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from micar_linter import __version__, citations
+from micar_linter import __version__, citations, qa_references, tag_text
 from micar_linter.classification_data import AUTHORITY_ITEMS, ITEMS, LAYOUTS, UNMAPPED_FIELDS
 from micar_linter.contact import CONTACT_FIELDS
+from micar_linter.explanation_fields import clean_answer
 from micar_linter.lei import check_digits_for
 from micar_linter.linter import (
     CONTACT_POINT_RULE_IDS,
@@ -30,6 +31,7 @@ from micar_linter.linter import (
     UNREAD_PAGES_RULE_IDS,
     Linter,
 )
+from micar_linter.mica_taxonomy import CONCEPT_FIELDS, TABLE_CONCEPTS
 from micar_linter.point_fields import (
     ANNEX_REGIMES,
     CODE,
@@ -43,8 +45,10 @@ from micar_linter.point_fields import (
     PointField,
     fields_text,
 )
-from micar_linter.rules import MARKETING_RULESETS, RULESETS
+from micar_linter.rules import EXPLANATION_RULESETS, MARKETING_RULESETS, RULESETS
 from micar_linter.rules.base import Rule
+from micar_linter.rules.explanation import EXPLANATION_RULE_IDS
+from micar_linter.rules.future_value import FUTURE_VALUE_RULE_IDS
 from micar_linter.rules.marketing import MARKETING_RULE_IDS, MARKETING_SECTION
 from micar_linter.rules.points import POINT_RULE_IDS
 from micar_linter.template_fields import FIELD_NAMES
@@ -78,6 +82,8 @@ REGIME_NAMES = {
 }
 # The marketing communication rules (ADR 0009) run on a second kind of document, not on a white paper.
 MARKETING_NAME = "Marketing communications · crypto-assets other than ARTs and EMTs (Art. 7 MiCAR)"
+# The explanation rules (ADR 0013) run on a third kind of document.
+EXPLANATION_NAME = "Explanations under Art. 8(4) MiCAR · crypto-assets other than ARTs and EMTs"
 SOURCE_MODULES = {
     "COMMON": "common.py",
     "ANNEX_I": "annex_i.py",
@@ -86,6 +92,7 @@ SOURCE_MODULES = {
     "ITS": "templates.py",
     "RTS": "templates.py",
     "MARKETING": "marketing.py",
+    "EXPLANATION": "explanation.py",
 }
 # The stated status of an example on which the rule gives no finding: a field-level rule on a draft without
 # field numbers (linter.runs_on).
@@ -239,6 +246,14 @@ OJ_CHECKED = {
         "technical standards that EBA drafts"
     ),
     "ANNEX_II.G.CUSTODY": _oj_checked_2026_10_31("Art. 36(2) or Art. 37"),
+    **dict.fromkeys(
+        FUTURE_VALUE_RULE_IDS,
+        "Checked on 2026-12-15 against the Official Journal text in English and German (OJ L 150, 9.6.2023, "
+        "CELEX 32023R1114) as the Publications Office Cellar served it that day: Art. 6(4) and Art. 19(3) MiCAR "
+        "bar “any assertions as regards the future value of the crypto-asset(s)”, other than the statement of "
+        "Art. 6(5) or Art. 19(4) (“keine Aussagen über den künftigen Wert”). Title IV has no such paragraph for "
+        "e-money tokens. The patterns are this repository's own reading of what such an assertion looks like.",
+    ),
 }
 # Rules that pass when the section holds a value of the right kind, a date, a language or contact details, at
 # any length (linter.py).
@@ -299,6 +314,8 @@ EMT_REDEMPTION = (
 FILLER_DE = "Dieser synthetische Satz dient nur der Länge und trifft keine Aussage über einen Emittenten oder Token."
 FORMAT_GATE = {"COMMON.IXBRL_TAGGING"}
 LEI_RULES = {"COMMON.LEI_CHECK_DIGITS", "COMMON.LEI_CONSISTENCY"}
+# The rules that read every section, with the section their findings are anchored to (Rule.section).
+ALL_SECTION_RULES = {**dict.fromkeys(LEI_RULES, "issuer"), **dict.fromkeys(FUTURE_VALUE_RULE_IDS, "summary")}
 # Synthetic LEIs: an obviously fictitious 18-character base completed with computed check digits.
 SYNTHETIC_LEI = "9999SYNTH0000ZZQ01" + check_digits_for("9999SYNTH0000ZZQ01")
 OTHER_SYNTHETIC_LEI = "9999SYNTH0000ZZQ02" + check_digits_for("9999SYNTH0000ZZQ02")
@@ -336,20 +353,42 @@ STATEMENT_CLAUSE_DE = "trägt die alleinige Verantwortung für den Inhalt dieses
 NEVER_PASS = {"COMMON.IXBRL_TAGGING", "ANNEX_II.G.DEPOSIT_FLOOR_REVIEW"}
 UNTESTED_REGIMES = {
     "ANNEX_II": "The Annex II rules have not yet been run against a real ART white paper.",
-    "ANNEX_III": "The Annex III rules have not yet been run against a real EMT white paper.",
+    "ANNEX_III": (
+        "The Annex III rules were run locally on eleven EMT white papers from ESMA's interim register on 16 "
+        "December 2026; the files are not in this repository."
+    ),
     "ITS": (
         "The template checks were run locally on ten notified white papers for crypto-assets other than ARTs and "
-        "EMTs (Table 2) from ESMA's interim register, on 25 November and 5 December 2026; the files are not in this "
-        "repository. They have not yet been run against a real ART or EMT white paper; for Tables 3 and 4 they "
-        "follow the Official Journal text only."
+        "EMTs (Table 2) from ESMA's interim register, on 25 November and 5 December 2026, and on eleven EMT white "
+        "papers (Table 4) from the same register on 16 December 2026; the files are not in this repository. They "
+        "have not yet been run against a real ART white paper, as the register listed none that day; for Table 3 "
+        "they follow the Official Journal text only."
     ),
     "RTS": (
         "The checks of the Delegated Regulations (sustainability indicators, register classification data) were run "
         "locally on ten notified white papers for crypto-assets other than ARTs and EMTs (Table 2) from ESMA's "
-        "interim register, on 25 November and 5 December 2026; the files are not in this repository. They have not "
-        "yet been run against a real ART or EMT white paper."
+        "interim register, on 25 November and 5 December 2026, and on eleven EMT white papers (Table 4) from the "
+        "same register on 16 December 2026; the files are not in this repository. They have not yet been run "
+        "against a real ART white paper, as the register listed none that day."
     ),
     "MARKETING": "The marketing communication checks have not yet been run against a real marketing communication.",
+    "EXPLANATION": (
+        "The explanation checks have not yet been run against a real explanation under Art. 8(4) MiCAR. They were "
+        "run on the blank template of Annex A in English and German, as PDF, which gives no pass."
+    ),
+}
+# A rule whose real-file runs differ from its family's (UNTESTED_REGIMES): its own note replaces the family's.
+UNTESTED_RULES = {
+    "ITS.TAG_TEXT_CONSISTENCY": (
+        "This check was run locally on three notified white papers for crypto-assets other than ARTs and EMTs "
+        "(Table 2) from ESMA's interim register on 15 December 2026, and on eleven EMT white papers (Table 4) from "
+        "the same register on 16 December 2026; the files are not in this repository. Of the Table 2 files, two "
+        "carried no fact of Table 2, and the third, with 217 facts of the table, gave four fields for review. Six "
+        "of the EMT files carried 115 to 141 facts of Table 4 each; of the other five, one tagged its facts in a "
+        "namespace that is not the taxonomy's, one used a draft of the taxonomy from 2023 and three were HTML "
+        "that is no well-formed XML. It has not yet been run against a real ART white paper, as the register "
+        "listed none that day; for Table 3 it follows the taxonomy files only."
+    ),
 }
 # Why a rule runs with other terms or another minimum for some regimes. The build stops when a rule
 # ID has more than one Rule in RULESETS and no note here.
@@ -381,11 +420,20 @@ class Example:
     fields: tuple[tuple[str, str, str], ...] = ()
     # A marketing communication example: the text of the white paper given with --whitepaper, or None for none.
     reference: str | None = None
+    # An explanation example (kind "explanation"): what the white paper given with --whitepaper offers the
+    # consistency check (whitepaper.reference_whitepaper), or None for none, and whether the page shows it.
+    reference_whitepaper: dict | None = None
+    kind: str = "white_paper"
+    shows_reference: bool = False
+    # A numbered-field draft's tagged Inline XBRL facts as the loader reads them (tagged_facts.py), or None
+    # where the example has none to give.
+    facts: tuple[tag_text.TaggedFact, ...] | None = None
 
 
 def _rule_sets() -> list[tuple[WhitepaperType, tuple[Rule, ...]]]:
-    """The white paper rule sets, then the marketing communication rule sets (ADR 0009)."""
-    return [*RULESETS.items(), *MARKETING_RULESETS.items()]
+    """The white paper rule sets, then the marketing communication (ADR 0009) and explanation (ADR 0013) rule
+    sets."""
+    return [*RULESETS.items(), *MARKETING_RULESETS.items(), *EXPLANATION_RULESETS.items()]
 
 
 def regimes_by_rule() -> dict[str, list[WhitepaperType]]:
@@ -453,6 +501,8 @@ def _responsibility(person: str) -> str:
 def examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
     if rule.rule_id in MARKETING_RULE_IDS:
         return _marketing_examples(rule)
+    if rule.rule_id in EXPLANATION_RULE_IDS:
+        return _explanation_examples(rule)
     if rule.rule_id in POINT_RULE_IDS:
         return _point_examples(rule, regime)
     if rule.rule_id in TEMPLATE_RULES:
@@ -470,6 +520,8 @@ def examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                 "page stays Missing: its text is unpacked for the content checks, and its format is not checked.",
             )
         ]
+    if rule.rule_id in FUTURE_VALUE_RULE_IDS:
+        return _future_value_examples(rule, regime)
     if rule.rule_id in LEI_RULES:
         base = {"title": "Synthetic rule example", "type": regime.value}
         issuer = f"Synthetic Issuer AG, a fictional company. LEI: {SYNTHETIC_LEI}."
@@ -786,6 +838,75 @@ def examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
     return result
 
 
+def _future_value_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
+    base = {"title": "Synthetic rule example", "type": regime.value}
+    paragraph, statement = ("6(4)", "6(5)") if rule.rule_id == "ANNEX_I.FUTURE_VALUE" else ("19(3)", "19(4)")
+    loss = (
+        "The crypto-asset may lose its value in part or in full, may not always be transferable and may not be "
+        "liquid."
+    )
+    return [
+        Example(
+            "No section with text",
+            "missing",
+            {**base, "sections": {"summary": "TBD", "risk_warning": ""}},
+            "Every section is empty or holds only a placeholder, so there is nothing to search and the rule fails "
+            "closed.",
+        ),
+        Example(
+            "Loss-of-value statement and hedged wording",
+            "pass",
+            {
+                **base,
+                "sections": {
+                    "summary": "Synthetic summary of a fictional token. Its value may increase or decrease.",
+                    "risk_warning": loss,
+                },
+            },
+            f"The statement of Art. {statement} is the one statement on value that Art. {paragraph} allows, and "
+            "wording that the value may rise or fall is not one of the listed wordings.",
+        ),
+        Example(
+            "A negated forecast",
+            "pass",
+            {
+                **base,
+                "sections": {
+                    "summary": "There is no guarantee that the price of the fictional token will rise.",
+                    "risk_warning": loss,
+                },
+            },
+            "A negation earlier in the sentence governs the wording, so it is not sent to review.",
+        ),
+        Example(
+            "A rising price and a price target",
+            "review",
+            {
+                **base,
+                "sections": {
+                    "summary": "The price of the fictional token will rise after listing.",
+                    "risks": "Our price target for the fictional token is EUR 5.",
+                    "risk_warning": loss,
+                },
+            },
+            "The finding names the wordings found, rising value and price forecast, and the sections that hold "
+            "them, never the draft text.",
+        ),
+        Example(
+            "German wording in an English draft",
+            "review",
+            {
+                **base,
+                "sections": {
+                    "summary": "Der Kurs des fiktiven Tokens wird voraussichtlich steigen.",
+                    "risk_warning": loss,
+                },
+            },
+            "The English and German wordings are read in a draft of either language.",
+        ),
+    ]
+
+
 def _summary_examples(rule: Rule) -> list[Example]:
     """COMMON.SUMMARY: the listed terms and length, the warning's four points and the redemption statement."""
     other, art, emt = WhitepaperType.OTHER, WhitepaperType.ART, WhitepaperType.EMT
@@ -964,6 +1085,13 @@ TEMPLATE_VERIFICATION = {
         "and Art. 111(1)) and the German R(04) (Art. 20(3) and the term \u201cKrypto-Dienstleistung\u201d), and "
         "neither names a provision this rule cites. The corrigenda were not reread on 2026-12-03."
     ),
+    "ITS.TAG_TEXT_CONSISTENCY": (
+        "Checked on 2026-12-15 against the English Official Journal text of Implementing Regulation (EU) "
+        "2024/2984 (OJ L, 2024/2984, 3.12.2024) as the Publications Office served it: Art. 2(1) and (2) and "
+        "recital 6. The German text was not read for this rule, and no amendment or corrigendum was searched for. "
+        "The map from taxonomy elements to field numbers was read the same day from the ESMA MiCA Taxonomy 2025 "
+        "files (mica_taxonomy.py names them)."
+    ),
     "RTS.CLASSIFICATION_DATA": (
         "Checked against the OJ on 2026-11-04: Art. 1 to 4 and items 1 to 29 of the Annex against the English and "
         "German Official Journal text of Delegated Regulation (EU) 2025/421 (OJ L, 2025/421, 24.3.2025), and the "
@@ -980,6 +1108,7 @@ TEMPLATE_ANSWERS = {
     "RTS.SUSTAINABILITY_INDICATORS": "the indicators and their formats",
     "RTS.CLASSIFICATION_DATA": "the register data and the identifier conditions",
     "ITS.CROSS_FIELD_CONSISTENCY": "coherent dates, goals, flags and Member States",
+    "ITS.TAG_TEXT_CONSISTENCY": "tagged values that match the answers a reader sees",
 }
 _KIND_NAMES = {
     "date": "a date YYYY-MM-DD",
@@ -1121,6 +1250,104 @@ def _not_run_example(rule: Rule, regime: WhitepaperType) -> Example:
         "The report has no finding for it, neither open nor passed, and one note names how many field-level checks "
         "did not run.",
     )
+
+
+# The fields of the tag examples by regime: the date of notification, the first party's name, a flag of
+# Part A and a second name; and for Table 2 the fundraising target, a number.
+_TAG_FIELDS = {
+    WhitepaperType.OTHER: ("01", "A.1", "A.15", "D.1"),
+    WhitepaperType.ART: ("I.01", "A.1", "A.13", "B.1"),
+    WhitepaperType.EMT: ("I.01", "A.1", "A.17", "B.1"),
+}
+
+
+def _tag_concept(regime: WhitepaperType, number: str) -> str:
+    """The first element of the regime's table, by name, that the taxonomy maps to the field."""
+    return min(concept for concept in TABLE_CONCEPTS[regime] if CONCEPT_FIELDS[concept] == number)
+
+
+def _tag_text_examples(regime: WhitepaperType, no_fields: Example) -> list[Example]:
+    """ITS.TAG_TEXT_CONSISTENCY: a numbered-field draft with the facts its loader would read."""
+    date, name, flag, second = _TAG_FIELDS[regime]
+    names = FIELD_NAMES[regime]
+    party = "Meadow Labs GmbH, a fictional company"
+    token = "Meadow Ledger, a fictional crypto-asset"
+    fields = (
+        (date, names[date], "2026-03-02"),
+        (name, names[name], party),
+        (flag, names[flag], "false"),
+        (second, names[second], token),
+    )
+
+    def fact(number: str, kind: str, value: str, shown: str = "", **extra: object) -> tag_text.TaggedFact:
+        return tag_text.TaggedFact(_tag_concept(regime, number), number, kind, value, shown, not shown, **extra)
+
+    agreeing = (
+        fact(date, tag_text.DATE, "2026-03-02", "2026-03-02"),
+        fact(name, tag_text.TEXT, party, party),
+        fact(flag, tag_text.BOOLEAN, "false"),
+        fact(second, tag_text.TEXT, token, token),
+    )
+    target = (("E.3", names["E.3"], "EUR 5 million"),) if regime is WhitepaperType.OTHER else ()
+    target_fact = (
+        (tag_text.TaggedFact("FundraisingTargetExpressedInCurrency", "E.3", tag_text.NUMBER, "5000000", "5", False, scale=6),)
+        if target
+        else ()
+    )
+    found = [
+        no_fields,
+        Example(
+            "No fact of the table tagged",
+            "missing",
+            {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+            "The file holds the answers but no fact tagged with an element of the regime's table, so nothing can "
+            "be compared. A file that is no well-formed XML, whose tags cannot be read, and a saved iXBRL viewer "
+            "page are missing too.",
+            fields,
+            facts=(),
+        ),
+        Example(
+            "Hidden flag that the answer contradicts",
+            "review",
+            {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+            f"A reader sees false in {flag}; the hidden fact reports true, so the machine-readable data say the "
+            "opposite.",
+            fields,
+            facts=tuple(fact(flag, tag_text.BOOLEAN, "true") if f.field == flag else f for f in agreeing),
+        ),
+        Example(
+            "Name tagged on the answer to another field",
+            "review",
+            {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+            f"The fact of {name} tags the text of {second}'s answer, which is not in {name}'s answer.",
+            fields,
+            facts=tuple(fact(name, tag_text.TEXT, token, token) if f.field == name else f for f in agreeing),
+        ),
+    ]
+    if target:
+        found.append(
+            Example(
+                "Number scaled by a million without the word",
+                "review",
+                {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+                "The fact multiplies the 5 a reader sees by a million (@scale 6); the answer gives no word for that "
+                "magnitude, so a reader sees EUR 5 where the data report EUR 5 000 000.",
+                (*fields, ("E.3", names["E.3"], "EUR 5")),
+                facts=(*agreeing, *target_fact),
+            )
+        )
+    found.append(
+        Example(
+            "Tags that agree with the answers",
+            "pass",
+            {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+            "Each fact shows its own field's text or holds the value its answer shows, every answered field has "
+            "a fact, and a scaled number has its magnitude word.",
+            (*fields, *target),
+            facts=(*agreeing, *target_fact),
+        )
+    )
+    return found
 
 
 def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
@@ -1275,6 +1502,8 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
         ]
     if rule.rule_id == "RTS.CLASSIFICATION_DATA":
         return _classification_examples(regime, no_fields)
+    if rule.rule_id == "ITS.TAG_TEXT_CONSISTENCY":
+        return _tag_text_examples(regime, no_fields)
     if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
         return [
             no_fields,
@@ -1546,7 +1775,8 @@ def _template_status_logic(rule: Rule) -> str:
             f"{section} is absent or empty or holds only a placeholder.</li>"
             "<li><strong>Review</strong>: the field holds anything but one valid calendar date written YYYY-MM-DD, "
             "such as <code>02.03.2026</code>, <code>2 March 2026</code>, <code>2026-02-30</code>, N/A or a date with "
-            "words around it; in any other draft, the section holds no valid date written YYYY-MM-DD.</li>"
+            "words around it, unless its Inline XBRL fact reports a valid date, which is then read in place of the "
+            "answer; in any other draft, the section holds no valid date written YYYY-MM-DD.</li>"
             "<li><strong>Pass</strong>: the field holds exactly such a date (quotation marks and a final full stop "
             "aside, and the template's field name where it runs into the answer), or the section of a draft without "
             "field numbers holds one anywhere. <code>COMMON.NOTIFICATION_DATE</code> checks that a date is given at "
@@ -1580,9 +1810,13 @@ def _template_status_logic(rule: Rule) -> str:
         return (
             f'<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, no field {what} is '
             "present under its number with the template's English or German name as its label, or with no label.</li>"
-            "<li><strong>Review</strong>: such a field holds an answer that is not of its type (below). An empty field, "
-            "a placeholder and an answer marked not applicable are not checked here; the other rules report missing "
-            "answers. The finding names the field and the expected type, never the answer.</li>"
+            "<li><strong>Review</strong>: such a field holds an answer that is not of its type (below), read from "
+            "the value its Inline XBRL facts report where they report one of a date, flag, code or number. An "
+            "empty field, "
+            "a placeholder and an answer marked not applicable, also with a reason after the mark (\u201cN/A \u2013 "
+            "no cap\u201d, \u201cThis field does not apply.\u201d, \u201cNot available.\u201d), are not checked here; "
+            "the other rules report missing answers. The finding names the field and the expected type, never the "
+            "answer.</li>"
             f"{no_fields}<li><strong>Pass</strong>: every such field the draft carries holds its type.</li></ul>"
             f"<p>The fields {what}, from the form column of each table:</p>{_typed_fields_html(code_lists)}"
         )
@@ -1610,6 +1844,11 @@ def _template_status_logic(rule: Rule) -> str:
             "report those defects again. The items of the Annex and the fields that carry them:</p>"
             f"{_classification_table()}"
         )
+    if rule.rule_id in FUTURE_VALUE_RULE_IDS:
+        return (
+            f'<a href="{REPO}/blob/main/src/micar_linter/rules/future_value.py">rules/future_value.py</a> and '
+            f'<a href="{REPO}/blob/main/src/micar_linter/value_assertions.py">value_assertions.py</a>'
+        )
     if rule.rule_id == "ITS.CROSS_FIELD_CONSISTENCY":
         return (
             '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of the field '
@@ -1628,9 +1867,10 @@ def _template_status_logic(rule: Rule) -> str:
             "where the draft gives no submission type, where the linter cannot read it (two codes without a "
             "comma, for example) and where <code>CORR</code> or <code>EROR</code> comes with <code>NEWT</code> or "
             "<code>MODI</code>. (2) Publication on or after the starting date of the "
-            "offer to the public or admission to trading for Title II (Art. 9(1)) and e-money tokens "
-            "(Art. 51(13)), or after it for ARTs (Art. 28), skipped for <code>MODI</code>, <code>CORR</code> and "
-            "<code>EROR</code>. (3) A registration date after the date of notification. (4) A subscription period "
+            "offer to the public or admission to trading for Title II (Art. 9(1)), or after it for ARTs (Art. 28) "
+            "and e-money tokens (Art. 51(13)), skipped for <code>MODI</code>, <code>CORR</code> and "
+            "<code>EROR</code>, also where the draft writes the template's name of the code (\u201cModify\u201d). "
+            "(3) A registration date after the date of notification. (4) A subscription period "
             "that starts after it ends, or a time-limited offer flag that is false while a subscription date is "
             "given. (5) Subscription goals out of order (minimum &lt;= target &lt;= maximum), compared only in "
             "the same unit. (6) Utility-token flags <code>D.6</code> and <code>G.6</code> that disagree, or field "
@@ -1660,6 +1900,42 @@ def _template_status_logic(rule: Rule) -> str:
             "on 2026-12-03; the "
             "quoted German wording holds no form of that term.</p>"
         )
+    if rule.rule_id == "ITS.TAG_TEXT_CONSISTENCY":
+        return (
+            '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, no fact in the file is '
+            "tagged with an element of the regime's table (Table 2, 3 or 4) of the ESMA MiCA Taxonomy 2025; the "
+            "file is no well-formed XML, so its tags cannot be read; or the draft is a saved iXBRL viewer page, "
+            "whose tags are not read.</li>"
+            "<li><strong>Review</strong>: the finding names the fields of each case. (1) A fact a reader sees "
+            "shows text whose start (its first 60 letters and digits) is missing from the answer to its own field "
+            "and appears in the answer to another field. (2) A hidden fact (inside <code>ix:hidden</code> or an "
+            "element styled <code>display:none</code>) holds a text or LEI that neither its field nor the visible "
+            "text of the file shows; an ISO 3166-2 subdivision code is exempt, as the answer can name the region. "
+            "(3) The tagged value differs from the value the answer shows: true or false in a field of the template "
+            "that takes a flag, a date that is not among the dates written YYYY-MM-DD in the answer, the codes of a "
+            "closed list or of the Member States (for a currency field, a code the answer does not give), the "
+            "significant digits of a hidden number, or the value of a number a reader sees, its text read as the "
+            "draft writes it and multiplied by ten to its <code>@scale</code> (a transformation format that takes "
+            "the full stop of <code>0.05</code> for a thousands separator reports another value). A hidden true or "
+            "false value, date or code also differs where the answer shows none in a form the linter reads (a "
+            "hidden date counts as shown in any written form, such as <code>02.03.2026</code> or "
+            "<code>2 March 2026</code>), since the format checks read its value; a hidden value for a field the "
+            "draft does not show counts too. (4) A number multiplied by <code>@scale</code> 3, 6, 9 or 12 whose answer has no word for that "
+            "magnitude (thousand, million, billion, trillion in English or German, or a unit prefix such as MWh). "
+            "(5) A number with <code>@sign=\"-\"</code> whose text has no minus sign or opening bracket right "
+            "before it. (6) A nil fact on a field whose answer gives a value of the field's data type, closed list "
+            "or indicator type. (7) An answered field of the table without a fact. (8) A field tagged with text "
+            "facts alone whose answer holds at least 80 letters and digits, of which the facts a reader sees "
+            "cover less than half.</li>"
+            f"{no_fields}<li><strong>Pass</strong>: at least one fact of the table was read and none of the above "
+            "holds.</li></ul><p>An answer counts as given unless it is empty, a placeholder, marked not applicable "
+            "or opens by declining the field (\u201cNot applicable, as \u2026\u201d, "
+            '<span lang="de">\u201eEntf\u00e4llt, da \u2026\u201c</span>). Each fact belongs to the field that '
+            "the taxonomy gives its element: the English terse label of an element of the ESMA MiCA Taxonomy 2025 "
+            "starts with the field number, and an element without one takes the field of the nearest element "
+            "above it in the table's presentation. The finding names field numbers and the kind of value, never "
+            "the draft's text.</p>"
+        )
     return (
         '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of fields S.1 to S.9 '
         "holds an answer other than a placeholder.</li>"
@@ -1667,7 +1943,9 @@ def _template_status_logic(rule: Rule) -> str:
         "applicable (Art. 4(1)); S.6 or S.7 is not one date written YYYY-MM-DD, or S.6 is later than S.7; S.8 is not "
         "one number in kWh of up to 18 digits with up to 5 decimals and a full stop as decimal separator "
         "({DECIMAL-18/5}; “per year” may follow); S.8 exceeds 500 000 kWh and one of S.10 to S.16 is empty, absent, "
-        "a placeholder or marked not applicable (Art. 4(2)); S.8 cannot be read and one of S.10 to S.16 is not "
+        "a placeholder or marked not applicable (Art. 4(2)), where the tagged value of S.8 and the amount its "
+        "answer shows lie on different sides of 500 000 kWh, either counts, and the finding says which; S.8 "
+        "cannot be read and one of S.10 to S.16 is not "
         "answered; at or below 500 000 kWh a voluntarily disclosed indicator of S.10 to S.11 or S.12 to S.14 lacks "
         "S.15 or S.16 (Art. 4(2), second subparagraph); an answered S.10 or Table 4 S.17/S.23/S.26/S.32 is not a "
         "percentage {DECIMAL-11/10}, an answered S.18 is neither kWh {DECIMAL-18/5} nor a percentage "
@@ -1678,7 +1956,43 @@ def _template_status_logic(rule: Rule) -> str:
     )
 
 
+# The template rules whose forms are read from a field's Inline XBRL facts where they report a value
+# (tag_text.tagged_values).
+TAGGED_VALUE_RULES = frozenset(
+    {"ITS.FIELD_FORMATS", "ITS.CODE_LISTS", "ITS.NOTIFICATION_DATE_FORMAT", "RTS.SUSTAINABILITY_INDICATORS"}
+)
+
+
 def _template_limitations(rule: Rule) -> list[str]:
+    if rule.rule_id == "ITS.TAG_TEXT_CONSISTENCY":
+        return [
+            "Runs only on a numbered-field XHTML draft and reads the facts of that file with the field answers its "
+            "layout gives. It does not run on a draft without field numbers, and a saved iXBRL viewer page stays "
+            "missing because its tags are not read.",
+            "Placement is tested by the start of the tagged text. A fact counts as misplaced only where its first 60 "
+            "letters and digits appear in the answer to another field and not in its own; a layout that moves text "
+            "out of its field can hide a misplaced tag, and a fact whose text appears in no answer is not reported.",
+            "Values are compared in the forms the linter reads: dates written YYYY-MM-DD (any written date for a "
+            "hidden fact), true or false, the codes of the template's closed lists, Member States and currencies, "
+            "the significant digits of a hidden number and the value of a shown number. A hidden true or false "
+            "value, date or code whose answer gives that value in another form (a flag in a sentence, a code "
+            "described in words) is reported, since the format checks pass its value; the reviewer confirms that "
+            "the page shows it. A hidden number is compared by its digits alone, so a unit conversion or rounding that changes "
+            "the digits gives an issue, and a scale that keeps them (5 against 5 million) gives none. A date or a "
+            "true or false value in a transformation format the reader does not know is left unread without an "
+            "issue.",
+            "Enumeration facts outside the template's closed lists, the Member State fields and the currency fields, "
+            "such as an authority or a country of an address, are not compared. A hidden text counts as shown where "
+            "it appears anywhere in the visible text of the file.",
+            "A nil fact is reported only on a field with a data type, a closed list or an indicator type whose "
+            "answer gives a value of that type; a nil fact on a free-text field is not reported.",
+            "The share of an answer that text facts cover is measured only for fields tagged with text facts alone "
+            "and answers of at least 80 letters and digits. The threshold of one half is the linter's own, and no "
+            "provision sets it.",
+            "Does not check the facts against the taxonomy's data types, the Formula 1.0 assertions or the contexts "
+            'and units; <a href="COMMON.IXBRL_TAGGING.html">COMMON.IXBRL_TAGGING</a> checks the format and '
+            "names what a taxonomy validator still has to check.",
+        ]
     if rule.rule_id == "RTS.CLASSIFICATION_DATA":
         return [
             "Reads the fields of a numbered-field XHTML draft by their numbers; text elsewhere is not considered. It "
@@ -1715,11 +2029,26 @@ def _template_limitations(rule: Rule) -> list[str]:
     )
     shown = (
         "Reads the text a reader sees. An Inline XBRL document can show a tagged value in another form than the value "
-        "it reports, through a transformation; the check does not read the tags, so a reviewer confirms the tagged "
-        "value of each field it reports."
+        "it reports, through a transformation; this check does not read the tags, and "
+        '<a href="ITS.TAG_TEXT_CONSISTENCY.html">ITS.TAG_TEXT_CONSISTENCY</a> compares them with the answers.'
+    )
+    tagged = (
+        "Reads the value that a field's Inline XBRL facts report, where the loader read them (owner decision of "
+        "16 December 2026): a date, true or false, the codes of a closed list or the Member States, or a number "
+        "with its <code>@scale</code> and <code>@sign</code> applied, so a date written out, a flag shown as Yes, "
+        "a code shown by its label or a number with a comma as decimal separator passes when its fact reports "
+        "the template's form. The text a reader sees is read where no fact fits the field's type, a fact is "
+        "unread or nil, the facts report different values, or the field is a text field (a DTI, a MIC, an LEI); "
+        "an answer that is empty, a placeholder or marked not applicable is never replaced by its facts. An "
+        "issue on a value read from the facts says so. "
+        '<a href="ITS.TAG_TEXT_CONSISTENCY.html">ITS.TAG_TEXT_CONSISTENCY</a> reports a hidden value the answer '
+        "does not show and a shown number whose fact reports another value, so a tagged value that passes here "
+        "but differs from the page is reported there, as a MAJOR finding."
     )
     items = [reads]
-    if rule.rule_id != "ITS.PREDEFINED_TEXT":
+    if rule.rule_id in TAGGED_VALUE_RULES:
+        items.append(tagged)
+    elif rule.rule_id != "ITS.PREDEFINED_TEXT":
         items.append(shown)
     if rule.rule_id == "ITS.NOTIFICATION_DATE_FORMAT":
         items.append("Checks the form only. It does not confirm that the date is the date of notification.")
@@ -1759,14 +2088,21 @@ def _template_limitations(rule: Rule) -> list[str]:
             "to review.",
             "A DTI counts as nine letters or digits; its check character and the DTI registry are not checked. A DTI, "
             "MIC or currency code may be followed by a description in brackets or after a spaced dash (“EUR (Euro)”); "
-            "each code of a list is read. LEI check digits are verified offline. The ISO 4217 list was compiled "
-            "offline and may miss a recent change.",
+            "each code of a list is read. Several DTIs may also stand with the names of their networks before or "
+            "after them (“Examplechain: SYNTH0001 Second Net: SYNTH0002”), as white papers in ESMA's register list "
+            "them for a token on several networks, where each code is nine capital letters or digits and the text "
+            "between the codes holds no more than five words or a list of names set apart by commas. LEI check "
+            "digits are verified offline. The ISO 4217 list was compiled offline and may miss a recent change.",
         ]
     if rule.rule_id == "ITS.CODE_LISTS":
         items += [
             "A code counts in any case at the start of the field, before a description after a dash, colon or "
             "bracket; several codes joined by commas or “and” pass. The German Official Journal writes the "
             "submission code EROR as ERROR; both pass.",
+            "A code also counts when written as the description that the form column prints beside it in the "
+            "English or German Official Journal text (“New”, “Modify”, “offer to the public”, “Kleinanleger”), or as "
+            "the English label that the ESMA MiCA taxonomy gives its member (“Offer to public”, “E-money token white "
+            "paper”), which ESMA's Excel show case export prints in place of the code. Other wordings go to review.",
             "A Member State counts by its English or German name, its ISO 3166-1 alpha-2 code or EL, also with a "
             "description in brackets or after a spaced dash (“FI (Finland)”); Iceland, Liechtenstein and Norway "
             "count too, and so do phrases such as “all EU Member States”. The taxonomy's closed list itself is "
@@ -1818,7 +2154,8 @@ def _template_limitations(rule: Rule) -> list[str]:
             "shall publish a crypto-asset white paper on its website.\u201d The template "
             "has no field for the date on which admission to trading is sought, so the check compares the "
             "publication date with the starting date only, and a pass does not show publication before the "
-            "application.",
+            "application. A publication on the starting date passes: the paragraph orders the publication before "
+            "the act of offering, which one day can hold, and the template gives dates without a time.",
             "The checks of registration dates, utility-token flags and B.1 against Part B compare answers for "
             "coherence and cite no provision.",
         ]
@@ -2328,9 +2665,452 @@ def _marketing_limitations(rule: Rule) -> list[str]:
     return [reads, specific[rule.rule_id]]
 
 
+# Explanations under Art. 8(4) MiCAR (rules/explanation.py, ADR 0013). Every value below is synthetic.
+EXPLANATION_VERIFICATION = (
+    "Checked on 2026-12-15 against the Official Journal text of Art. 2(4), Art. 3(1), points (5) to (7), and "
+    "Art. 8(4) and (5) MiCAR in English and German (OJ L 150, 9.6.2023; CELEX 32023R1114), and against Annex A "
+    "to the Joint Guidelines JC/GL/2024/28 in the ESAs' English final report of 10 December 2024 and the German "
+    "text JC 2024 28, which apply from 12 May 2025. Amendments and corrigenda were not checked separately."
+)
+OJ_CHECKED.update(dict.fromkeys(sorted(EXPLANATION_RULE_IDS), EXPLANATION_VERIFICATION))
+# What a rule without a minimum length checks for, on its page.
+EXPLANATION_ANSWERS = {
+    "EXPLANATION.ISSUE_DATE": "a calendar date",
+    "EXPLANATION.ISSUER": "an e-mail address and a telephone number",
+    "EXPLANATION.CONFIRMATION": "an affirmative answer without a negation",
+    "EXPLANATION.PERSONS": "an e-mail address, a telephone number and well-formed LEIs",
+    "EXPLANATION.WHITE_PAPER_DATE": "a calendar date",
+    "EXPLANATION.MEMBER_STATES": "a Member State",
+    "EXPLANATION.APPLICABLE_LAW": "a law or a Member State",
+    "EXPLANATION.EXECUTIVE_SUMMARY": "the purported classification",
+    "EXPLANATION.OTHER_EXCLUSIONS": "each of points (d) to (j) of Art. 2(4) MiCAR",
+    "EXPLANATION.WHITE_PAPER_CONSISTENCY": "the type, the notification date and the LEIs of the white paper",
+}
+EXPLANATION_CONTACT = "E-mail legal@synthetic-offeror.example, telephone +49 30 0000 0000."
+EXPLANATION_ISSUER = f"Synthetic Labs GmbH, Example Street 1, 10115 Berlin, Germany. {EXPLANATION_CONTACT}"
+EXPLANATION_PERSONS = (
+    f"Synthetic Labs GmbH, offeror, LEI {SYNTHETIC_LEI}, established in Germany, no regulated status. Point of "
+    f"contact: legal team. {EXPLANATION_CONTACT}"
+)
+EXPLANATION_REFERENCE = {
+    "type": "other",
+    "notification_date": "2026-03-02",
+    "text": f"Synthetic white paper. Offeror Synthetic Labs GmbH, LEI {SYNTHETIC_LEI}. Date of notification: "
+    "2026-03-02.",
+    "party_text": f"Synthetic Labs GmbH, LEI {SYNTHETIC_LEI}",
+}
+EXPLANATION_ANSWERS_TEXT = {
+    "EXPLANATION.CRYPTO_ASSET": (
+        "The token is a digital representation of a right: it gives its holder access to compute services that "
+        "the offeror provides. It is issued on the Ethereum network, a distributed ledger, on which holders "
+        "transfer it between addresses and store it in wallets they control. Part D of the white paper describes "
+        "the right and Part H the technology."
+    ),
+    "EXPLANATION.NOT_EMT": (
+        "The token does not purport to maintain a stable value by reference to an official currency. Its price "
+        "follows supply and demand, the offeror holds no reserve of funds for it and holders have no claim to "
+        "redeem it at par value in euro or any other currency. Part D of the white paper sets out the rights of "
+        "holders and states that no redemption right exists."
+    ),
+    "EXPLANATION.NOT_ART": (
+        "The token does not purport to maintain a stable value by reference to another value or right or a "
+        "combination of them. No basket of assets, commodity or other crypto-asset backs it, no stabilisation "
+        "mechanism exists and the offeror does not manage its supply to hold its price. Part D of the white paper "
+        "describes the fixed supply and Part F names the price volatility as a risk."
+    ),
+    "EXPLANATION.NOT_FINANCIAL_INSTRUMENT": (
+        "Sources: Article 4(1), point (15), of Directive 2014/65/EU and Section C of its Annex I. Guidance relied "
+        "on: the ESMA Guidelines under Article 2(5) MiCAR. The token is not a transferable security: it carries no "
+        "right to profits, no voting right and no claim against the offeror's assets. It is no money-market "
+        "instrument, no unit in a collective investment undertaking and no derivative, because its value depends "
+        "on no underlying."
+    ),
+    "EXPLANATION.NOT_DEPOSIT": (
+        "Source: Article 2(1), point (3), of Directive 2014/49/EU. The token is not a deposit: the offeror receives "
+        "no funds that it must repay, holds no credit balance for holders and is not a credit institution, and the "
+        "token carries no claim to repayment at par."
+    ),
+    "EXPLANATION.NOT_FUNDS": (
+        "Source: Article 4, point (25), of Directive (EU) 2015/2366. The token is not funds: it is no banknote or "
+        "coin, no scriptural money and no electronic money, because it gives no claim on the offeror for a "
+        "monetary amount and is not issued on receipt of funds."
+    ),
+}
+EXPLANATION_EXCLUSIONS_TEXT = (
+    "The token is no securitisation position, no insurance product, reinsurance or retrocession contract, no "
+    "pension product, no occupational pension scheme, no individual pension product, no pan-European personal "
+    "pension product and no social security scheme. It covers no risk and provides no income in retirement."
+)
+
+
+def _explanation(sections: dict[str, str], language: str | None = None) -> dict:
+    draft: dict = {"title": "Synthetic explanation", "type": "other"}
+    if language:
+        draft["language"] = language
+    draft["sections"] = sections
+    return draft
+
+
+def _explanation_examples(rule: Rule) -> list[Example]:
+    rid = rule.rule_id
+    empty = Example(
+        "Field absent",
+        "missing",
+        _explanation({}),
+        "The field's label is not found, or the field is empty; the template's own guidance alone counts as empty.",
+        kind="explanation",
+    )
+    placeholder = Example(
+        "Placeholder",
+        "missing",
+        _explanation({rule.section: "TBD"}),
+        "A placeholder alone is no answer.",
+        kind="explanation",
+    )
+
+    def ex(title: str, expected: str, sections: dict[str, str], note: str, language: str | None = None) -> Example:
+        return Example(title, expected, _explanation(sections, language), note, kind="explanation")
+
+    if rid in ("EXPLANATION.ISSUE_DATE", "EXPLANATION.WHITE_PAPER_DATE"):
+        key = rule.section
+        undated = "Shortly before the notification." if key == "issue_date" else "The final version, as notified."
+        dated = "2026-02-27" if key == "issue_date" else "The final version, notified on 2 March 2026."
+        return [
+            empty,
+            placeholder,
+            ex("No date", "review", {key: undated}, "The answer gives no calendar date."),
+            ex("A date", "pass", {key: dated}, "A calendar date in any form the check reads."),
+        ]
+    if rid == "EXPLANATION.ISSUER":
+        return [
+            empty,
+            ex("Name only", "review", {"issuer": "Synthetic Labs GmbH, Berlin."}, "No e-mail address and no telephone "
+               "number."),
+            ex("Name and contact details", "pass", {"issuer": EXPLANATION_ISSUER}, "Both contact details are there."),
+            ex(
+                "Contact details in the point of contact",
+                "pass",
+                {"issuer": "Synthetic Labs GmbH, Berlin.", "contact": EXPLANATION_CONTACT},
+                "Field 3, the point of contact if different, counts with field 2.",
+            ),
+        ]
+    if rid == "EXPLANATION.CONFIRMATION":
+        return [
+            empty,
+            ex("Negated", "review", {"confirmation": "Not confirmed."}, "A negation sends the answer to review."),
+            ex("Confirmed", "pass", {"confirmation": "Confirmed."}, "An affirmative answer."),
+            ex("German", "pass", {"confirmation": "Bestätigt."}, "The German wording counts too.", language="de"),
+        ]
+    if rid == "EXPLANATION.PERSONS":
+        broken = EXPLANATION_PERSONS.replace(SYNTHETIC_LEI, BROKEN_LEI)
+        return [
+            empty,
+            ex(
+                "LEI with wrong check digits",
+                "review",
+                {"persons": broken},
+                "The finding counts the codes that fail ISO 17442 and never quotes them.",
+            ),
+            ex("Persons and point of contact", "pass", {"persons": EXPLANATION_PERSONS}, "An answer with contact "
+               "details and a valid LEI."),
+            ex(
+                "Answer in the annexed table only",
+                "pass",
+                {"persons": "Please use the Annex to this template for the provision of this information.",
+                 "persons_annex": EXPLANATION_PERSONS},
+                "Field 5 keeps the template's pointer to the annexed table, which clean_answer takes out; the table "
+                "holds the answer.",
+            ),
+        ]
+    if rid == "EXPLANATION.MEMBER_STATES":
+        return [
+            empty,
+            placeholder,
+            ex("No Member State", "review", {"member_states": "Throughout the Union, as the white paper states."},
+               "No Member State is named."),
+            ex("Named Member States", "pass", {"member_states": "Germany and Austria."}, "Names or codes such as DE."),
+        ]
+    if rid == "EXPLANATION.APPLICABLE_LAW":
+        return [
+            empty,
+            placeholder,
+            ex("No law named", "review", {"applicable_law": "As stated in the white paper."}, "Neither a law nor a "
+               "Member State."),
+            ex("A law named", "pass", {"applicable_law": "German law."}, "The answer names the law."),
+        ]
+    if rid == "EXPLANATION.EXECUTIVE_SUMMARY":
+        return [
+            empty,
+            ex(
+                "No classification",
+                "review",
+                {"executive_summary": "The token gives access to compute services."},
+                "The summary does not say how the crypto-asset is classified.",
+            ),
+            ex(
+                "Classification stated",
+                "pass",
+                {"executive_summary": "The token is a crypto-asset other than an asset-referenced token or an e-money "
+                 "token, to which Title II of MiCAR applies."},
+                "The purported classification is there.",
+            ),
+        ]
+    if rid in EXPLANATION_ANSWERS_TEXT:
+        answer = EXPLANATION_ANSWERS_TEXT[rid]
+        examples = [
+            empty,
+            ex("Thin answer", "review", {rule.section: "The token is out of scope."}, "Below the minimum length, and "
+               "without the elements the template asks for."),
+        ]
+        if rid in ("EXPLANATION.NOT_EMT", "EXPLANATION.NOT_ART"):
+            examples.append(
+                ex(
+                    "No cross-reference",
+                    "review",
+                    {rule.section: re.sub(r" Part D of the white paper.*", "", answer) + " " + FILLER + " " + FILLER},
+                    "Long enough and with the elements, but no part, section or field of the white paper is named.",
+                )
+            )
+        examples.append(ex("Full answer", "pass", {rule.section: answer}, "The minimum length and every element."))
+        return examples
+    if rid == "EXPLANATION.OTHER_EXCLUSIONS":
+        return [
+            empty,
+            ex(
+                "Items left out",
+                "review",
+                {"other_exclusions": "The token is no securitisation position and no insurance product."},
+                "The finding names the items of points (f) to (j) that the brief explanation does not address.",
+            ),
+            ex("Brief explanation", "pass", {"other_exclusions": EXPLANATION_EXCLUSIONS_TEXT}, "Each item is named."),
+            ex(
+                "Answers under the item labels",
+                "pass",
+                {
+                    "securitisation": "No securitisation position.",
+                    "insurance": "No insurance product.",
+                    "pension_product": "No pension product.",
+                    "occupational_pension": "No occupational pension scheme.",
+                    "individual_pension": "No individual pension product.",
+                    "pepp": "No pan-European personal pension product.",
+                    "social_security": "No social security scheme.",
+                },
+                "Each item answered under its own label, as the template sets them out.",
+            ),
+        ]
+    # EXPLANATION.WHITE_PAPER_CONSISTENCY
+    fields = {"white_paper": "The final version, notified on 2026-03-02.", "persons": EXPLANATION_PERSONS}
+    return [
+        Example(
+            "No white paper given",
+            NOT_RUN,
+            _explanation(fields),
+            "Without --whitepaper the rule gives no finding, and the report says so.",
+            kind="explanation",
+            shows_reference=True,
+        ),
+        Example(
+            "Nothing to compare",
+            "missing",
+            _explanation({}),
+            "Neither field 6 nor the persons hold an answer.",
+            reference_whitepaper=EXPLANATION_REFERENCE,
+            kind="explanation",
+            shows_reference=True,
+        ),
+        Example(
+            "Another date",
+            "review",
+            _explanation({**fields, "white_paper": "The final version, notified on 2026-03-09."}),
+            "Field 6 gives a date that is not the white paper's notification date.",
+            reference_whitepaper=EXPLANATION_REFERENCE,
+            kind="explanation",
+            shows_reference=True,
+        ),
+        Example(
+            "An ART white paper",
+            "review",
+            _explanation(fields),
+            "The white paper given is drawn up for an asset-referenced token.",
+            reference_whitepaper={**EXPLANATION_REFERENCE, "type": "art"},
+            kind="explanation",
+            shows_reference=True,
+        ),
+        Example(
+            "Consistent",
+            "pass",
+            _explanation(fields),
+            "A Title II white paper, the same notification date and the same LEI.",
+            reference_whitepaper=EXPLANATION_REFERENCE,
+            kind="explanation",
+            shows_reference=True,
+        ),
+    ]
+
+
+def _explanation_status_logic(rule: Rule) -> str:
+    missing = (
+        "<li><strong>Missing</strong>: the field's label is not found, or the field is empty, holds only "
+        "placeholder text such as TBD, or holds only the template's own guidance.</li>"
+    )
+    not_applicable = "<li><strong>Review</strong>: the answer is marked N/A; the template asks for an answer.</li>"
+    thin = (
+        f"<li><strong>Review</strong>: the answer has fewer than {rule.min_words} words, or it does not address "
+        "every element listed below; the finding names the elements it misses.</li>"
+        if rule.min_words
+        else ""
+    )
+    logic = {
+        "EXPLANATION.ISSUE_DATE": "<li><strong>Review</strong>: the answer gives no calendar date.</li>",
+        "EXPLANATION.WHITE_PAPER_DATE": "<li><strong>Review</strong>: the answer gives no calendar date.</li>",
+        "EXPLANATION.ISSUER": (
+            "<li><strong>Review</strong>: fields 2 and 3 together give no e-mail address or no telephone "
+            "number.</li>"
+        ),
+        "EXPLANATION.CONFIRMATION": (
+            "<li><strong>Review</strong>: the answer holds no affirmative word (yes, confirm, confirmed, ja, "
+            "bestätigt), or it holds a negation (no, not, nein, nicht, kein).</li>"
+        ),
+        "EXPLANATION.PERSONS": (
+            "<li><strong>Review</strong>: field 5 and the annexed table together give no e-mail address or no "
+            "telephone number, or an LEI-like code there is malformed or fails its check digits (ISO 17442). The "
+            "finding counts the codes and never quotes them.</li>"
+        ),
+        "EXPLANATION.MEMBER_STATES": (
+            "<li><strong>Review</strong>: the answer names no Member State or EEA state by its English or German "
+            "name or its code in capitals, and does not say all Member States.</li>"
+        ),
+        "EXPLANATION.APPLICABLE_LAW": (
+            "<li><strong>Review</strong>: the answer names no law (law, legislation, governed by, Recht, "
+            "Rechtsordnung, unterliegt) and no Member State.</li>"
+        ),
+        "EXPLANATION.EXECUTIVE_SUMMARY": (
+            "<li><strong>Review</strong>: the summary does not classify the crypto-asset as one other than an ART "
+            "or EMT: \"other than an asset-referenced token\", \"neither an ART nor an EMT\", \"utility token\", "
+            "\"Title II\", or the German counterparts.</li>"
+        ),
+        "EXPLANATION.CRYPTO_ASSET": (
+            "<li>Elements: the value or right it represents; the distributed ledger or similar technology; how it "
+            "is transferred or stored.</li>"
+        ),
+        "EXPLANATION.NOT_EMT": (
+            "<li>Elements: the official currency; the stable value. The answer must also name a part, section or "
+            "field of the white paper, as the template's \"full cross-references\" ask.</li>"
+        ),
+        "EXPLANATION.NOT_ART": (
+            "<li>Elements: the stable value; another value or right, or a combination of them. The answer must also "
+            "name a part, section or field of the white paper.</li>"
+        ),
+        "EXPLANATION.NOT_FINANCIAL_INSTRUMENT": (
+            "<li>Elements: the source of the definition (an article, a section of national law or a directive or "
+            "regulation by number); the ESMA Guidelines under Art. 2(5) MiCAR; transferable securities; "
+            "money-market instruments.</li>"
+        ),
+        "EXPLANATION.NOT_DEPOSIT": "<li>Elements: the source of the definition; the deposit.</li>",
+        "EXPLANATION.NOT_FUNDS": (
+            "<li>Elements: the source of the definition; funds (banknotes, coins, scriptural money or electronic "
+            "money).</li>"
+        ),
+        "EXPLANATION.OTHER_EXCLUSIONS": (
+            "<li><strong>Review</strong>: an item of Art. 2(4), points (d) to (j), is answered neither under its own "
+            "label nor named in the brief explanation, or its own label holds no answer or N/A. The finding names "
+            "the items.</li>"
+        ),
+        "EXPLANATION.WHITE_PAPER_CONSISTENCY": (
+            "<li><strong>Review</strong>: the white paper given with <code>--whitepaper</code> is drawn up for an "
+            "ART or EMT; field 6 gives no date, the white paper gives no notification date, or the two dates differ; "
+            "an LEI of the persons in field 5 or the annexed table does not appear in the white paper; or the white "
+            "paper gives an LEI for the offeror or the operator and the explanation gives none. The finding counts "
+            "and never quotes.</li><li><strong>Not run</strong>: no white paper was given. The report says so and "
+            "lists the rule under <code>not_run</code>.</li>"
+        ),
+    }
+    if rule.rule_id == "EXPLANATION.WHITE_PAPER_CONSISTENCY":
+        missing = "<li><strong>Missing</strong>: neither field 6 nor field 5 or the annexed table holds an answer.</li>"
+        not_applicable = ""
+    if rule.rule_id == "EXPLANATION.OTHER_EXCLUSIONS":
+        missing = (
+            "<li><strong>Missing</strong>: neither the brief explanation nor any item label holds an answer.</li>"
+        )
+        not_applicable = ""
+    passed = "<li><strong>Pass</strong>: none of the above.</li>"
+    if rule.rule_id == "EXPLANATION.WHITE_PAPER_CONSISTENCY":
+        passed = (
+            "<li><strong>Pass</strong>: a white paper for a crypto-asset other than an ART or EMT, the same "
+            "notification date, and every LEI of the persons in it.</li>"
+        )
+    return f'<ul class="plain">{missing}{not_applicable}{thin}{logic[rule.rule_id]}{passed}</ul>'
+
+
+def _explanation_limitations(rule: Rule) -> list[str]:
+    reads = (
+        "Reads the explanation as its loader gives it: the <code>sections</code> of a JSON file, or the text of a "
+        "Markdown, text, HTML, XHTML, DOCX or PDF file split into the fields of Annex A to the Joint Guidelines "
+        "JC/GL/2024/28 by their labels at the start of a line, in English or German. The template's own guidance, "
+        "notes and column headings are taken out of every answer first, also where a PDF breaks a word at a line "
+        "end or a page header interrupts a sentence. A field under a heading of the drafter's own wording is not "
+        "found and counts as missing, and an extraction note names it. Text converted with its table columns side "
+        "by side can leave fragments of the template in an answer; they send a field to review, never to a pass."
+    )
+    specific = {
+        "EXPLANATION.ISSUE_DATE": "Looks for a calendar date. It does not test whether the date is plausible.",
+        "EXPLANATION.WHITE_PAPER_DATE": (
+            "Looks for a calendar date. EXPLANATION.WHITE_PAPER_CONSISTENCY compares it with the white paper given."
+        ),
+        "EXPLANATION.ISSUER": (
+            "Recognises the shape of an e-mail address and of a telephone number, as the contact checks of Annex I "
+            "Part A point 6 do. It does not check the name or the address the template also asks for."
+        ),
+        "EXPLANATION.CONFIRMATION": (
+            "Reads words, not meaning: a negation anywhere in the answer sends it to review, so \"Yes, and not for "
+            "any other purpose\" goes to review."
+        ),
+        "EXPLANATION.PERSONS": (
+            "Does not check the name, the regulated status or the Member State of establishment that the annexed "
+            "table asks for, and does not compare names with the white paper. LEIs are checked offline on their "
+            "characters; no registry is queried."
+        ),
+        "EXPLANATION.MEMBER_STATES": "Does not compare the Member States with those the white paper names.",
+        "EXPLANATION.APPLICABLE_LAW": "Does not compare the law with the one the white paper names.",
+        "EXPLANATION.EXECUTIVE_SUMMARY": (
+            "Finds the listed wordings of the classification only. It does not test the key points the summary "
+            "highlights."
+        ),
+        "EXPLANATION.OTHER_EXCLUSIONS": (
+            "Finds the name of each product type. A sentence that names a type without denying it still counts, "
+            "so whether the brief explanation confirms each point stays the reviewer's call."
+        ),
+        "EXPLANATION.WHITE_PAPER_CONSISTENCY": (
+            "Compares the regime, the notification date and LEIs with valid check digits only. It does not compare "
+            "names, Member States, the applicable law or the description of the crypto-asset, and it does not check "
+            "that a copy of the white paper is attached. It does not run without a white paper "
+            "(<code>--whitepaper</code>)."
+        ),
+    }
+    detail = (
+        "Looks for the words of each element and counts length; it reads wording, never the legal analysis. A pass "
+        "means the answer names the elements, not that the classification is right. The ESMA Guidelines under "
+        "Art. 2(5) MiCAR and the standardised test of the Joint Guidelines are not applied."
+    )
+    # rule_page adds UNTESTED_REGIMES["EXPLANATION"] for the family.
+    return [reads, specific.get(rule.rule_id, detail)]
+
+
 def _shown_draft(example: Example) -> str:
     """The draft as an example shows it: JSON, or the numbered fields of an XHTML draft, one per line; for a
-    marketing communication also the text of the white paper given with it."""
+    marketing communication also the text of the white paper given with it, and for an explanation what the
+    consistency check reads of it."""
+    if example.kind == "explanation":
+        shown = json.dumps(example.draft, indent=2, ensure_ascii=False)
+        if not example.shows_reference:
+            return shown
+        if example.reference_whitepaper is None:
+            return shown + "\n\nNo white paper given (no --whitepaper)."
+        given = example.reference_whitepaper
+        return (
+            shown + "\n\nWhite paper given with --whitepaper: type " + given["type"] + ", notification date "
+            + given["notification_date"] + ", text: " + given["text"]
+        )
     if "text" in example.draft:
         shown = json.dumps(example.draft, indent=2, ensure_ascii=False)
         if example.reference is None:
@@ -2341,19 +3121,42 @@ def _shown_draft(example: Example) -> str:
     table = TABLE_NUMBERS[WhitepaperType(example.draft["type"])]
     lines = [f"Numbered-field XHTML draft (Table {table}), as the loader reads its fields:"]
     lines += [f"{number} | {label} | {answer}" for number, label, answer in example.fields]
+    if example.facts is not None:
+        lines += ["", "Tagged facts of the table, as the loader reads them:"] if example.facts else ["", "No tagged fact."]
+        lines += [_fact_line(fact) for fact in example.facts]
     return "\n".join(lines)
+
+
+def _fact_line(fact: tag_text.TaggedFact) -> str:
+    scale = f", @scale {fact.scale}" if fact.scale else ""
+    where = "hidden" if fact.hidden else f"shows: {fact.shown}"
+    return f"mica:{fact.concept} | field {fact.field} | {fact.kind}{scale} | value {fact.value} | {where}"
 
 
 def lint_example(rule: Rule, example: Example) -> str:
     findings = Linter((rule,)).lint(example_whitepaper(rule, example))
     # A field-level rule gives no finding on a draft without field numbers (linter.runs_on), and
-    # MARKETING.CONSISTENCY none without a white paper.
+    # MARKETING.CONSISTENCY and EXPLANATION.WHITE_PAPER_CONSISTENCY none without a white paper.
     return findings[0].status if findings else NOT_RUN
 
 
 def example_whitepaper(rule: Rule, example: Example) -> Whitepaper:
     """The draft or marketing communication of an example, as its loader would give it."""
     draft = example.draft
+    if rule.rule_id in EXPLANATION_RULE_IDS:
+        # The keys load_explanation sets (whitepaper.py); a JSON explanation cannot set them. Its sections pass
+        # through clean_answer, as the JSON loader passes them.
+        metadata = {"document_kind": "explanation"}
+        if "language" in draft:
+            metadata["language"] = draft["language"]
+        if example.reference_whitepaper is not None:
+            metadata["reference_whitepaper"] = example.reference_whitepaper
+        return Whitepaper(
+            title=draft["title"],
+            type=WhitepaperType.OTHER,
+            sections={key: clean_answer(text) for key, text in draft["sections"].items()},
+            metadata=metadata,
+        )
     if rule.rule_id in MARKETING_RULE_IDS:
         # The keys load_marketing_communication sets (whitepaper.py); a JSON communication cannot set them.
         metadata: dict = {"document_kind": "marketing_communication"}
@@ -2376,6 +3179,9 @@ def example_whitepaper(rule: Rule, example: Example) -> Whitepaper:
         # The keys the XHTML loader sets for a numbered-field draft (whitepaper.py).
         metadata["numbered_fields"] = {number: answer for number, _, answer in example.fields}
         metadata["numbered_field_labels"] = {number: label for number, label, _ in example.fields}
+    if example.facts is not None:
+        # The key the XHTML loader sets with the facts of a numbered-field draft (whitepaper.py).
+        metadata["tagged_facts"] = example.facts
     return Whitepaper(
         title=draft["title"],
         type=WhitepaperType(draft["type"]),
@@ -2452,6 +3258,8 @@ def status_logic(rule: Rule) -> str:
 def _status_logic(rule: Rule) -> str:
     if rule.rule_id in MARKETING_RULE_IDS:
         return _marketing_status_logic(rule)
+    if rule.rule_id in EXPLANATION_RULE_IDS:
+        return _explanation_status_logic(rule)
     if rule.rule_id in POINT_RULE_IDS:
         return _point_status_logic(rule)
     if rule.rule_id in TEMPLATE_RULES:
@@ -2499,6 +3307,27 @@ def _status_logic(rule: Rule) -> str:
             '<a href="https://www.esma.europa.eu/document/mica-taxonomy-2025">'
             "https://www.esma.europa.eu/document/mica-taxonomy-2025</a> linked the three files that day. The check "
             "was first built on 2026-11-27 against the package and the manual of these names and versions.</p>"
+        )
+    if rule.rule_id in FUTURE_VALUE_RULE_IDS:
+        statement = "Art. 6(5)" if rule.rule_id == "ANNEX_I.FUTURE_VALUE" else "Art. 19(4)"
+        return (
+            '<ul class="plain"><li><strong>Missing</strong>: no section of the draft holds text other than a '
+            "placeholder such as TBD, so there is nothing to search.</li>"
+            "<li><strong>Review</strong>: a section, or for a PDF, DOCX, Markdown, XHTML or HTML file the text "
+            "outside the sections (headings, tables, headers and footers, text in no section), uses one of the "
+            "wordings shown above as sent to review, in English or German, whichever language the draft is in: a "
+            "firm statement that the price or value will rise, a price target, forecast or projection, a value "
+            "that is guaranteed or cannot be lost, or a multiple return. Prices that the offer or another market "
+            "sets (offer, issue, subscription, energy prices) and the value of the reserve are not read as the "
+            "value of the crypto-asset. A match does not count where a negation earlier in its sentence governs "
+            "it (“there is no guarantee that”, “it cannot be assured that”, “es kann nicht garantiert werden, "
+            "dass”, a sentence that calls the matter uncertain), nor, where “that”, “whether”, “dass” or “ob” "
+            "opens its clause, where such a negation follows in the sentence. The finding names each wording and "
+            "where it was found: a section by its key where a rule of the regime reads that key, “a section that "
+            "no rule reads” otherwise, or the text outside the sections. It never quotes the draft text.</li>"
+            "<li><strong>Pass</strong>: none of the above. A pass means that none of the listed wordings was found "
+            f"outside a negation, nothing more. Hedged wording (“may increase”) and the statement of {statement} "
+            "are not matched.</li></ul>"
         )
     if rule.rule_id == "COMMON.LEI_CHECK_DIGITS":
         return (
@@ -2652,6 +3481,8 @@ def _status_logic(rule: Rule) -> str:
         "case-insensitive substring match, with any run of spaces and line breaks read as one space and a "
         "word broken after its hyphen at a line end joined"
     )
+    if any(re.search("[äöüß]", term) for v in groups for term in v.required_terms_de):
+        match += "; in a German draft, ä, ö, ü and ß in a listed German term also match ae, oe, ue and ss"
     if any(_named(v.required_patterns) or _named(v.required_patterns_de) for v in groups):
         match += "; a term shown with a pattern counts only where the pattern matches, so that a look-alike word does not stand in for it"
     parts = [
@@ -2782,8 +3613,9 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
         (
             "Reads no section. It checks the file format, so adding a section to a draft cannot change its status."
             if rule.rule_id in FORMAT_GATE
-            else "Reads every section of the draft; findings are anchored to the <code>issuer</code> section."
-            if rule.rule_id in LEI_RULES
+            else "Reads every section of the draft; findings are anchored to the "
+            f"<code>{ALL_SECTION_RULES[rule.rule_id]}</code> section."
+            if rule.rule_id in ALL_SECTION_RULES
             else f"Reads one section key, <code>{_e(rule.section)}</code>, and in a numbered-field XHTML draft only "
             f"{_contact_fields(rule)[3]}. Text elsewhere in the draft is not considered."
             if rule.rule_id in CONTACT_POINT_RULE_IDS
@@ -2804,6 +3636,15 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
             else "Works offline on the characters of each code. It does not confirm that an LEI is registered, "
             "current or held by the entity the draft names."
             if rule.rule_id in LEI_RULES
+            else "Matches the listed English and German wordings only. An assertion on the future value worded "
+            "otherwise, in a third language, or spread over two sentences passes; whether a sentence that is "
+            "found asserts the future value of the crypto-asset, and not, for example, of another asset, stays "
+            "the reviewer's call. A negation is recognised only by its words before the match in the same "
+            "sentence, or after it where “that”, “whether”, “dass” or “ob” opens the clause, so “the price will "
+            "rise, but this is not guaranteed” passes, and a negation that governs another part of the sentence "
+            "also stops a match. An abbreviation with a full stop, such as “Art. 6”, ends the sentence for this "
+            "reading. The rule has not yet been run against a real white paper."
+            if rule.rule_id in FUTURE_VALUE_RULE_IDS
             else "Matches the English and German wording only. The draft's language decides which, so a statement "
             "in the other of the two, or in a third language, goes to review. It cannot see whether the statement is on the "
             "first page, and it does not check that the person it names is the one responsible for the white paper."
@@ -2840,7 +3681,11 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
         limitations = [*_point_limitations(rule), limitations[-1]]
     if rule.rule_id in MARKETING_RULE_IDS:
         limitations = [*_marketing_limitations(rule), limitations[-1]]
-    if family in UNTESTED_REGIMES:
+    if rule.rule_id in EXPLANATION_RULE_IDS:
+        limitations = [*_explanation_limitations(rule), limitations[-1]]
+    if rule.rule_id in UNTESTED_RULES:
+        limitations.append(UNTESTED_RULES[rule.rule_id])
+    elif family in UNTESTED_REGIMES:
         limitations.append(UNTESTED_REGIMES[family])
     if rule.rule_id == "COMMON.LEI_CHECK_DIGITS":
         limitations.append(
@@ -3134,10 +3979,10 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
 <div class="panel"><dl class="facts">
 <dt>Citation</dt><dd>{_e(citation_en)}</dd>
 <dt>Canonical form</dt><dd lang="de">{_e(rule.citation)}</dd>
-<dt>Runs for</dt><dd>{_e(MARKETING_NAME if rule.rule_id in MARKETING_RULE_IDS else "; ".join(REGIME_NAMES[r] for r in regimes))}</dd>
+<dt>Runs for</dt><dd>{_e(MARKETING_NAME if rule.rule_id in MARKETING_RULE_IDS else EXPLANATION_NAME if rule.rule_id in EXPLANATION_RULE_IDS else "; ".join(REGIME_NAMES[r] for r in regimes))}</dd>
 <dt>Severity if open</dt><dd>{_e(rule.severity.label)}</dd>
-<dt>Section key</dt><dd>{"none: checks the file format" if rule.rule_id in FORMAT_GATE else "all sections; anchored to <code>issuer</code>" if rule.rule_id in LEI_RULES else by_regime(lambda r: f"<code>{_e(r.section)}</code>")}</dd>
-<dt>Minimum words</dt><dd>{f"none: checks for {MARKETING_ANSWERS[rule.rule_id]}" if rule.rule_id in MARKETING_ANSWERS else f"none: checks for {ANSWER_CHECKS[rule.rule_id]}" if rule.rule_id in ANSWER_CHECKS else f"none: checks for {TEMPLATE_ANSWERS[rule.rule_id]}" if rule.rule_id in TEMPLATE_RULES else "none: checks whether the template fields that carry the point hold an answer" if rule.rule_id in POINT_RULE_IDS else by_regime(lambda r: str(r.min_words))}</dd>
+<dt>Section key</dt><dd>{"none: checks the file format" if rule.rule_id in FORMAT_GATE else f"all sections; anchored to <code>{ALL_SECTION_RULES[rule.rule_id]}</code>" if rule.rule_id in ALL_SECTION_RULES else by_regime(lambda r: f"<code>{_e(r.section)}</code>")}</dd>
+<dt>Minimum words</dt><dd>{f"none: checks for {MARKETING_ANSWERS[rule.rule_id]}" if rule.rule_id in MARKETING_ANSWERS else f"none: checks for {EXPLANATION_ANSWERS[rule.rule_id]}" if rule.rule_id in EXPLANATION_ANSWERS else f"none: checks for {ANSWER_CHECKS[rule.rule_id]}" if rule.rule_id in ANSWER_CHECKS else f"none: checks for {TEMPLATE_ANSWERS[rule.rule_id]}" if rule.rule_id in TEMPLATE_RULES else "none: checks whether the template fields that carry the point hold an answer" if rule.rule_id in POINT_RULE_IDS else by_regime(lambda r: str(r.min_words))}</dd>
 <dt>Listed terms (English)</dt><dd>{by_regime(lambda r: _terms(r.required_terms, r.required_patterns))}</dd>
 <dt>Listed terms (German)</dt><dd lang="de">{by_regime(lambda r: _terms(r.required_terms_de, r.required_patterns_de))}</dd>
 {prohibited}<dt>Package version</dt><dd>{_e(__version__)}, built from source that may include unreleased changes</dd>
@@ -3149,7 +3994,7 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
 <p>{_e(citation_en)}</p>
 <ul class="plain">{sources}</ul>
 <p class="callout">{_e(LEI_VERIFICATION_NOTE if rule.rule_id in LEI_RULES else verification_note(rule.rule_id))}</p>
-<h2>Synthetic examples</h2>
+{_qa_section(qa_references.qa_for_rule(rule.rule_id))}<h2>Synthetic examples</h2>
 <p class="small muted">Each example is linted when this page is generated. The build fails if a result differs.</p>
 {"".join(example_html)}
 <h2>Limitations</h2>
@@ -3182,8 +4027,61 @@ def source_links(rule: Rule) -> str:
             f'<a href="{REPO}/blob/main/src/micar_linter/rules/templates.py">rules/templates.py</a> and '
             f'<a href="{REPO}/blob/main/src/micar_linter/classification_data.py">classification_data.py</a>'
         )
+    if rule.rule_id == "ITS.TAG_TEXT_CONSISTENCY":
+        return (
+            f'<a href="{REPO}/blob/main/src/micar_linter/rules/templates.py">rules/templates.py</a>, '
+            f'<a href="{REPO}/blob/main/src/micar_linter/tag_text.py">tag_text.py</a>, '
+            f'<a href="{REPO}/blob/main/src/micar_linter/tagged_facts.py">tagged_facts.py</a> and '
+            f'<a href="{REPO}/blob/main/src/micar_linter/mica_taxonomy.py">mica_taxonomy.py</a>'
+        )
     module = SOURCE_MODULES[rule.rule_id.split(".")[0]]
     return f'<a href="{REPO}/blob/main/src/micar_linter/rules/{module}">rules/{module}</a>'
+
+
+QA_NOTE = (
+    f"Read on {qa_references.CHECKED_ON} on the Q&A pages of ESMA and the EBA. The link points the reviewer to "
+    "the Q&A; it does not change the status, and this page quotes no question or answer."
+)
+
+
+def _qa_item(link: qa_references.QaLink) -> str:
+    return (
+        f'<li><a href="{_e(link.qa.url)}">{_e(link.qa.label)}</a> (answered {_e(link.qa.answered)}): '
+        f"{_e(link.qa.subject)}. {_e(link.relevance)}</li>"
+    )
+
+
+def _qa_section(links: tuple[qa_references.QaLink, ...]) -> str:
+    """The ESMA and EBA Q&As linked to a rule (ADR 0014), or nothing."""
+    if not links:
+        return ""
+    return (
+        "<h2>ESMA and EBA Q&amp;As</h2>\n"
+        f'<ul class="plain">{"".join(_qa_item(link) for link in links)}</ul>\n'
+        f'<p class="small muted">{_e(QA_NOTE)}</p>\n'
+    )
+
+
+def _document_qa_section() -> str:
+    """The Q&As on when a kind of document is required and who is responsible for it (ADR 0014)."""
+    names = {
+        **{regime.value: name for regime, name in REGIME_NAMES.items()},
+        "marketing_communication": MARKETING_NAME,
+        "explanation": EXPLANATION_NAME,
+    }
+    groups = "".join(
+        f"<h3>{_e(names[kind])}</h3>\n"
+        f'<ul class="plain">{"".join(_qa_item(link) for link in links)}</ul>\n'
+        for kind, links in qa_references.DOCUMENT_QA.items()
+    )
+    return (
+        "<h2>ESMA and EBA Q&amp;As on when a document is required</h2>\n"
+        "<p>These Q&amp;As concern when a document is required and who is responsible for it. No rule checks "
+        "that, so every report for that kind of document lists them once. The Q&amp;As that concern a rule's "
+        "check are on that rule's page.</p>\n"
+        f"{groups}"
+        f'<p class="small muted">{_e(QA_NOTE)}</p>\n'
+    )
 
 
 def index_page(rules: list[Rule], regimes: dict[str, list[WhitepaperType]]) -> str:
@@ -3200,15 +4098,18 @@ def index_page(rules: list[Rule], regimes: dict[str, list[WhitepaperType]]) -> s
             '<div class="table-wrap"><table><thead><tr><th scope="col">Rule</th><th scope="col">Checks for</th>'
             f'<th scope="col">Severity</th><th scope="col">Citation</th></tr></thead><tbody>{rows}</tbody></table></div>'
         )
-    for marketing_rules in MARKETING_RULESETS.values():
+    for name, kind_rules in (
+        *((MARKETING_NAME, found) for found in MARKETING_RULESETS.values()),
+        *((EXPLANATION_NAME, found) for found in EXPLANATION_RULESETS.values()),
+    ):
         rows = "".join(
             f'<tr><td><a href="{_e(rule.rule_id)}.html"><code>{_e(rule.rule_id)}</code></a></td>'
             f"<td>{_e(rule.label)}</td><td>{_e(rule.severity.label)}</td>"
             f"<td>{_e(citations.to_english(rule.citation))}</td></tr>"
-            for rule in marketing_rules
+            for rule in kind_rules
         )
         sections.append(
-            f'<h2>{_e(MARKETING_NAME)} <span class="muted small">({len(marketing_rules)} rules)</span></h2>'
+            f'<h2>{_e(name)} <span class="muted small">({len(kind_rules)} rules)</span></h2>'
             '<div class="table-wrap"><table><thead><tr><th scope="col">Rule</th><th scope="col">Checks for</th>'
             f'<th scope="col">Severity</th><th scope="col">Citation</th></tr></thead><tbody>{rows}</tbody></table></div>'
         )
@@ -3219,7 +4120,7 @@ states the citation, how the status is set, synthetic examples that are tested o
 check.</p>
 <p class="callout">A pass means a check matched. It is not a compliance opinion. Not legal advice.</p>
 {"".join(sections)}
-"""
+{_document_qa_section()}"""
     return _page(
         "Rules: MiCAR Whitepaper Linter", "Reference pages for every MiCAR Whitepaper Linter rule.", body
     )

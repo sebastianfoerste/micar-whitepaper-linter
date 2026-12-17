@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Tagged Inline XBRL facts agree with the answers a reader sees (values, place, scale and sign, untagged answers). Art. 2(1) and (2) in conjunction with Annex, Tables 2 to 4 Regulation (EU) 2024/2984.">
+<title>ITS.TAG_TEXT_CONSISTENCY: MiCAR Whitepaper Linter rule</title>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">M</span><span>MiCAR <strong>Whitepaper Linter</strong></span></a>
+  <nav aria-label="Site"><a href="../">Overview</a><a href="../rules/">Rules</a><a href="../playground/">Playground</a><a href="https://github.com/sebastianfoerste/micar-whitepaper-linter">Source</a></nav>
+</header>
+<main id="main">
+<p class="eyebrow">Rule · MAJOR</p>
+<h1>ITS.TAG_TEXT_CONSISTENCY</h1>
+<p class="lede">Tagged Inline XBRL facts agree with the answers a reader sees (values, place, scale and sign, untagged answers)</p>
+<div class="panel"><dl class="facts">
+<dt>Citation</dt><dd>Art. 2(1) and (2) in conjunction with Annex, Tables 2 to 4 Regulation (EU) 2024/2984</dd>
+<dt>Canonical form</dt><dd lang="de">Art. 2 Abs. 1 und 2 i.V.m. Anhang Tabellen 2 bis 4 VO (EU) 2024/2984</dd>
+<dt>Runs for</dt><dd>Annex I · other crypto-assets; Annex II · asset-referenced tokens; Annex III · e-money tokens</dd>
+<dt>Severity if open</dt><dd>MAJOR</dd>
+<dt>Section key</dt><dd><code>offer_or_admission</code></dd>
+<dt>Minimum words</dt><dd>none: checks for tagged values that match the answers a reader sees</dd>
+<dt>Listed terms (English)</dt><dd>none</dd>
+<dt>Listed terms (German)</dt><dd lang="de">none</dd>
+<dt>Package version</dt><dd>1.4.0, built from source that may include unreleased changes</dd>
+<dt>Source</dt><dd><a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/src/micar_linter/rules/templates.py">rules/templates.py</a>, <a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/src/micar_linter/tag_text.py">tag_text.py</a>, <a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/src/micar_linter/tagged_facts.py">tagged_facts.py</a> and <a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/src/micar_linter/mica_taxonomy.py">mica_taxonomy.py</a></dd>
+</dl></div>
+<h2>How the status is set</h2>
+<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, no fact in the file is tagged with an element of the regime's table (Table 2, 3 or 4) of the ESMA MiCA Taxonomy 2025; the file is no well-formed XML, so its tags cannot be read; or the draft is a saved iXBRL viewer page, whose tags are not read.</li><li><strong>Review</strong>: the finding names the fields of each case. (1) A fact a reader sees shows text whose start (its first 60 letters and digits) is missing from the answer to its own field and appears in the answer to another field. (2) A hidden fact (inside <code>ix:hidden</code> or an element styled <code>display:none</code>) holds a text or LEI that neither its field nor the visible text of the file shows; an ISO 3166-2 subdivision code is exempt, as the answer can name the region. (3) The tagged value differs from the value the answer shows: true or false in a field of the template that takes a flag, a date that is not among the dates written YYYY-MM-DD in the answer, the codes of a closed list or of the Member States (for a currency field, a code the answer does not give), the significant digits of a hidden number, or the value of a number a reader sees, its text read as the draft writes it and multiplied by ten to its <code>@scale</code> (a transformation format that takes the full stop of <code>0.05</code> for a thousands separator reports another value). A hidden true or false value, date or code also differs where the answer shows none in a form the linter reads (a hidden date counts as shown in any written form, such as <code>02.03.2026</code> or <code>2 March 2026</code>), since the format checks read its value; a hidden value for a field the draft does not show counts too. (4) A number multiplied by <code>@scale</code> 3, 6, 9 or 12 whose answer has no word for that magnitude (thousand, million, billion, trillion in English or German, or a unit prefix such as MWh). (5) A number with <code>@sign="-"</code> whose text has no minus sign or opening bracket right before it. (6) A nil fact on a field whose answer gives a value of the field's data type, closed list or indicator type. (7) An answered field of the table without a fact. (8) A field tagged with text facts alone whose answer holds at least 80 letters and digits, of which the facts a reader sees cover less than half.</li><li><strong>Not run</strong>: in a draft without field numbers (JSON, PDF, DOCX, Markdown, heading-based XHTML) the check does not run. The report has no finding for this rule, neither open nor passed; one note names how many field-level checks did not run.</li><li><strong>Pass</strong>: at least one fact of the table was read and none of the above holds.</li></ul><p>An answer counts as given unless it is empty, a placeholder, marked not applicable or opens by declining the field (“Not applicable, as …”, <span lang="de">„Entfällt, da …“</span>). Each fact belongs to the field that the taxonomy gives its element: the English terse label of an element of the ESMA MiCA Taxonomy 2025 starts with the field number, and an element without one takes the field of the nearest element above it in the table's presentation. The finding names field numbers and the kind of value, never the draft's text.</p>
+<h2>Legal basis</h2>
+<p>Art. 2(1) and (2) in conjunction with Annex, Tables 2 to 4 Regulation (EU) 2024/2984</p>
+<ul class="plain"><li><a href="https://eur-lex.europa.eu/eli/reg_impl/2024/2984/oj/eng">https://eur-lex.europa.eu/eli/reg_impl/2024/2984/oj/eng</a></li></ul>
+<p class="callout">Checked on 2026-12-15 against the English Official Journal text of Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, 3.12.2024) as the Publications Office served it: Art. 2(1) and (2) and recital 6. The German text was not read for this rule, and no amendment or corrigendum was searched for. The map from taxonomy elements to field numbers was read the same day from the ESMA MiCA Taxonomy 2025 files (mica_taxonomy.py names them).</p>
+<h2>Synthetic examples</h2>
+<p class="small muted">Each example is linted when this page is generated. The build fails if a result differs.</p>
+<div class="example"><div class="example-head"><span class="badge neutral">Not run</span><strong>Draft without field numbers</strong></div><p class="small muted">A JSON, PDF, DOCX, Markdown or heading-based XHTML draft has no field numbers, so this check does not run. The report has no finding for it, neither open nor passed, and one note names how many field-level checks did not run.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic rule example&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;sections&quot;: {
+    &quot;offer_or_admission&quot;: &quot;Synthetic section text of a draft without field numbers.&quot;
+  }
+}</code></pre></div><div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>No fact of the table tagged</strong></div><p class="small muted">The file holds the answers but no fact tagged with an element of the regime&#x27;s table, so nothing can be compared. A file that is no well-formed XML, whose tags cannot be read, and a saved iXBRL viewer page are missing too.</p><pre><code>Numbered-field XHTML draft (Table 2), as the loader reads its fields:
+01 | Date of notification | 2026-03-02
+A.1 | Name | Meadow Labs GmbH, a fictional company
+A.15 | Newly established | false
+D.1 | Crypto-asset project name | Meadow Ledger, a fictional crypto-asset
+
+No tagged fact.</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Hidden flag that the answer contradicts</strong></div><p class="small muted">A reader sees false in A.15; the hidden fact reports true, so the machine-readable data say the opposite.</p><pre><code>Numbered-field XHTML draft (Table 2), as the loader reads its fields:
+01 | Date of notification | 2026-03-02
+A.1 | Name | Meadow Labs GmbH, a fictional company
+A.15 | Newly established | false
+D.1 | Crypto-asset project name | Meadow Ledger, a fictional crypto-asset
+
+Tagged facts of the table, as the loader reads them:
+mica:DateOfNotificationForOtherTokenWhitePaper | field 01 | date | value 2026-03-02 | shows: 2026-03-02
+mica:NameOfOtherTokenOfferor | field A.1 | text | value Meadow Labs GmbH, a fictional company | shows: Meadow Labs GmbH, a fictional company
+mica:NewlyEstablishedOfferorsIndicator | field A.15 | boolean | value true | hidden
+mica:NameOfOtherTokenProject | field D.1 | text | value Meadow Ledger, a fictional crypto-asset | shows: Meadow Ledger, a fictional crypto-asset</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Name tagged on the answer to another field</strong></div><p class="small muted">The fact of A.1 tags the text of D.1&#x27;s answer, which is not in A.1&#x27;s answer.</p><pre><code>Numbered-field XHTML draft (Table 2), as the loader reads its fields:
+01 | Date of notification | 2026-03-02
+A.1 | Name | Meadow Labs GmbH, a fictional company
+A.15 | Newly established | false
+D.1 | Crypto-asset project name | Meadow Ledger, a fictional crypto-asset
+
+Tagged facts of the table, as the loader reads them:
+mica:DateOfNotificationForOtherTokenWhitePaper | field 01 | date | value 2026-03-02 | shows: 2026-03-02
+mica:NameOfOtherTokenOfferor | field A.1 | text | value Meadow Ledger, a fictional crypto-asset | shows: Meadow Ledger, a fictional crypto-asset
+mica:NewlyEstablishedOfferorsIndicator | field A.15 | boolean | value false | hidden
+mica:NameOfOtherTokenProject | field D.1 | text | value Meadow Ledger, a fictional crypto-asset | shows: Meadow Ledger, a fictional crypto-asset</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Number scaled by a million without the word</strong></div><p class="small muted">The fact multiplies the 5 a reader sees by a million (@scale 6); the answer gives no word for that magnitude, so a reader sees EUR 5 where the data report EUR 5 000 000.</p><pre><code>Numbered-field XHTML draft (Table 2), as the loader reads its fields:
+01 | Date of notification | 2026-03-02
+A.1 | Name | Meadow Labs GmbH, a fictional company
+A.15 | Newly established | false
+D.1 | Crypto-asset project name | Meadow Ledger, a fictional crypto-asset
+E.3 | Fundraising target | EUR 5
+
+Tagged facts of the table, as the loader reads them:
+mica:DateOfNotificationForOtherTokenWhitePaper | field 01 | date | value 2026-03-02 | shows: 2026-03-02
+mica:NameOfOtherTokenOfferor | field A.1 | text | value Meadow Labs GmbH, a fictional company | shows: Meadow Labs GmbH, a fictional company
+mica:NewlyEstablishedOfferorsIndicator | field A.15 | boolean | value false | hidden
+mica:NameOfOtherTokenProject | field D.1 | text | value Meadow Ledger, a fictional crypto-asset | shows: Meadow Ledger, a fictional crypto-asset
+mica:FundraisingTargetExpressedInCurrency | field E.3 | number, @scale 6 | value 5000000 | shows: 5</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>Tags that agree with the answers</strong></div><p class="small muted">Each fact shows its own field&#x27;s text or holds the value its answer shows, every answered field has a fact, and a scaled number has its magnitude word.</p><pre><code>Numbered-field XHTML draft (Table 2), as the loader reads its fields:
+01 | Date of notification | 2026-03-02
+A.1 | Name | Meadow Labs GmbH, a fictional company
+A.15 | Newly established | false
+D.1 | Crypto-asset project name | Meadow Ledger, a fictional crypto-asset
+E.3 | Fundraising target | EUR 5 million
+
+Tagged facts of the table, as the loader reads them:
+mica:DateOfNotificationForOtherTokenWhitePaper | field 01 | date | value 2026-03-02 | shows: 2026-03-02
+mica:NameOfOtherTokenOfferor | field A.1 | text | value Meadow Labs GmbH, a fictional company | shows: Meadow Labs GmbH, a fictional company
+mica:NewlyEstablishedOfferorsIndicator | field A.15 | boolean | value false | hidden
+mica:NameOfOtherTokenProject | field D.1 | text | value Meadow Ledger, a fictional crypto-asset | shows: Meadow Ledger, a fictional crypto-asset
+mica:FundraisingTargetExpressedInCurrency | field E.3 | number, @scale 6 | value 5000000 | shows: 5</code></pre></div>
+<h2>Limitations</h2>
+<ul class="plain"><li>Runs only on a numbered-field XHTML draft and reads the facts of that file with the field answers its layout gives. It does not run on a draft without field numbers, and a saved iXBRL viewer page stays missing because its tags are not read.</li><li>Placement is tested by the start of the tagged text. A fact counts as misplaced only where its first 60 letters and digits appear in the answer to another field and not in its own; a layout that moves text out of its field can hide a misplaced tag, and a fact whose text appears in no answer is not reported.</li><li>Values are compared in the forms the linter reads: dates written YYYY-MM-DD (any written date for a hidden fact), true or false, the codes of the template's closed lists, Member States and currencies, the significant digits of a hidden number and the value of a shown number. A hidden true or false value, date or code whose answer gives that value in another form (a flag in a sentence, a code described in words) is reported, since the format checks pass its value; the reviewer confirms that the page shows it. A hidden number is compared by its digits alone, so a unit conversion or rounding that changes the digits gives an issue, and a scale that keeps them (5 against 5 million) gives none. A date or a true or false value in a transformation format the reader does not know is left unread without an issue.</li><li>Enumeration facts outside the template's closed lists, the Member State fields and the currency fields, such as an authority or a country of an address, are not compared. A hidden text counts as shown where it appears anywhere in the visible text of the file.</li><li>A nil fact is reported only on a field with a data type, a closed list or an indicator type whose answer gives a value of that type; a nil fact on a free-text field is not reported.</li><li>The share of an answer that text facts cover is measured only for fields tagged with text facts alone and answers of at least 80 letters and digits. The threshold of one half is the linter's own, and no provision sets it.</li><li>Does not check the facts against the taxonomy's data types, the Formula 1.0 assertions or the contexts and units; <a href="COMMON.IXBRL_TAGGING.html">COMMON.IXBRL_TAGGING</a> checks the format and names what a taxonomy validator still has to check.</li><li>Status and severity are fixed by the rule. A draft cannot waive or downgrade them.</li><li>This check was run locally on three notified white papers for crypto-assets other than ARTs and EMTs (Table 2) from ESMA's interim register on 15 December 2026, and on eleven EMT white papers (Table 4) from the same register on 16 December 2026; the files are not in this repository. Of the Table 2 files, two carried no fact of Table 2, and the third, with 217 facts of the table, gave four fields for review. Six of the EMT files carried 115 to 141 facts of Table 4 each; of the other five, one tagged its facts in a namespace that is not the taxonomy's, one used a draft of the taxonomy from 2023 and three were HTML that is no well-formed XML. It has not yet been run against a real ART white paper, as the register listed none that day; for Table 3 it follows the taxonomy files only.</li></ul>
+<p class="small muted">Disagree with this rule, or missing one? <a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/issues/new?template=rule-proposal.yml">Propose a rule change</a>.</p>
+
+</main>
+<footer><span>MiCAR Whitepaper Linter 1.4.0 · MIT licence · First-pass screening, not legal advice.</span><span>Generated from the rule set by <code>scripts/build_rule_docs.py</code>.</span></footer>
+</body>
+</html>

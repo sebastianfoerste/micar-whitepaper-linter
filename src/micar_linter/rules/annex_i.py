@@ -19,6 +19,7 @@ subparagraph, point (j) MiCAR, which the template in Implementing Regulation
 from __future__ import annotations
 
 from micar_linter.rules.base import Rule, Severity
+from micar_linter.rules.future_value import ANNEX_I_FUTURE_VALUE
 from micar_linter.rules.terms import ADDRESS_DE, ADDRESS_EN, COURT_DE, OFFER_DE, OFFER_EN
 
 # Art. 6(3) MiCAR prescribes this first-page statement word for word. "Offeror" is
@@ -63,6 +64,8 @@ ANNEX_I_RULES: tuple[Rule, ...] = (
         min_words=0,
         severity=Severity.BLOCKER,
     ),
+    # Art. 6 Abs. 4 MiCAR: no assertions on the future value (rules/future_value.py); reads every section.
+    ANNEX_I_FUTURE_VALUE,
     # A white paper that gives an LEI need not state the legal form or the registered address
     # (recital 2 and Anhang Tabelle 2 Teil A to C VO (EU) 2024/2984), so the party rules do not
     # ask for them. Every party Part asks for the business addresses of the management body; the

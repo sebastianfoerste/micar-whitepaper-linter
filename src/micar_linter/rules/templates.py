@@ -103,6 +103,20 @@ TEMPLATE_RULES: tuple[Rule, ...] = (
         min_words=0,
         severity=Severity.MAJOR,
     ),
+    # Art. 2(1): the fields of the Annex marked with Inline XBRL in one XHTML document, which recital 6 makes
+    # machine-readable and human-readable at once; Art. 2(2): the elements of Table 2, 3 or 4. The tagged
+    # facts against the answers a reader sees (tag_text.py, ADR 0015).
+    Rule(
+        rule_id="ITS.TAG_TEXT_CONSISTENCY",
+        citation="Art. 2 Abs. 1 und 2 i.V.m. Anhang Tabellen 2 bis 4 VO (EU) 2024/2984",
+        section="offer_or_admission",
+        label=(
+            "Tagged Inline XBRL facts agree with the answers a reader sees (values, place, scale and sign, "
+            "untagged answers)"
+        ),
+        min_words=0,
+        severity=Severity.MAJOR,
+    ),
 )
 
 

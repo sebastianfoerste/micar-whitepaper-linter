@@ -748,3 +748,27 @@ def test_public_title_ii_documents_yield_their_lettered_parts():
         missing = {finding.rule.rule_id for finding in report.missing}
         assert not missing & {f"ANNEX_I.{part}" for part in "ABCDEFGHI"}, path.name
     assert numbered >= 12
+
+
+def test_list_items_numbered_ten_and_above_stay_in_their_field(tmp_path: Path):
+    items = "".join(f"<p>{number}. Upgrade number {number} of the fictional ledger.</p>" for number in range(1, 13))
+    body = (
+        "<p>A.1 Name</p><p>Meadow Labs GmbH</p>"
+        "<p>B.1 Issuer different from offeror or person seeking admission to trading</p><p>false</p>"
+        f"<p>D.8 Plans for the token</p>{items}"
+        "<p>D.9 Resource allocation</p><p>None.</p>"
+    )
+    fields = {field.field_id: field for field in extract_numbered_fields(_write(tmp_path, body))}
+    assert "Upgrade number 12" in fields["D.8"].content
+    assert not {"10", "11", "12"} & set(fields)
+    assert fields["D.9"].content == "None."
+
+
+def test_field_ten_still_opens_after_the_leading_fields(tmp_path: Path):
+    body = (
+        "<p>09 Quality and quantity of goods or services</p><p>Not applicable</p>"
+        "<p>10 Key information about the offer to the public or admission to trading</p><p>No offer is made.</p>"
+        "<p>A.1 Name</p><p>Meadow Labs GmbH</p>"
+    )
+    fields = {field.field_id: field for field in extract_numbered_fields(_write(tmp_path, body))}
+    assert fields["10"].content == "No offer is made."

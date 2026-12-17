@@ -8,7 +8,7 @@ import pytest
 
 from micar_linter.linter import lint_whitepaper
 from micar_linter.numbered_fields import extract_numbered_fields
-from micar_linter.placeholders import is_not_applicable
+from micar_linter.placeholders import is_not_applicable, opens_not_applicable
 from micar_linter.whitepaper import Whitepaper, WhitepaperType, load_whitepaper
 
 PLACEHOLDERS = [
@@ -173,6 +173,32 @@ def test_an_answer_that_the_item_does_not_apply_is_not_applicable(text: str):
 )
 def test_an_answer_with_more_words_is_not_not_applicable(text: str):
     assert not is_not_applicable(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "N/A",
+        "N/A \u2013 no cap",
+        "Not applicable as the supply of the synthetic token is not limited",
+        "This field does not apply.",
+        "Does not apply",
+        "Not available.",
+        "n.a. (no listing)",
+        "Entfällt, da kein Angebot erfolgt",
+        "Nicht verfügbar",
+    ],
+)
+def test_an_answer_that_opens_by_saying_the_item_does_not_apply(text: str):
+    assert opens_not_applicable(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Nash Equilibrium GmbH", "Notably, the token is not available in Synthetia", "nicht anwendbare Regeln"],
+)
+def test_an_answer_that_only_mentions_applicability_is_read_as_written(text: str):
+    assert not opens_not_applicable(text)
 
 
 @pytest.mark.parametrize("answer", ["N/A", "entfällt", "nicht anwendbar", "k. A."])

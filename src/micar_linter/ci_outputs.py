@@ -30,6 +30,11 @@ MAX_ANNOTATIONS = 10
 # This blocker stays open for every draft until an iXBRL validation runs, so it is
 # reported in SARIF and the summary but does not take an annotation slot.
 FORMAT_GATE_RULES = frozenset({"COMMON.IXBRL_TAGGING"})
+# These rules read every section; Rule.section only anchors their findings (ADR 0007 for the LEI rules,
+# rules/future_value.py). docs/playground/model.mjs keeps the same list as ALL_SECTION_RULES.
+ALL_SECTION_RULES = frozenset(
+    {"COMMON.LEI_CHECK_DIGITS", "COMMON.LEI_CONSISTENCY", "ANNEX_I.FUTURE_VALUE", "ANNEX_II.FUTURE_VALUE"}
+)
 # Issue messages of these rules can quote draft content (namespaces, percentages, LEIs).
 DRAFT_ECHO_RULES = frozenset(
     {
@@ -56,10 +61,13 @@ def sarif_category(source_path: Path, whitepaper_type: str) -> str:
 
 
 def rule_help(rule: Rule) -> str:
-    """Plain-text help for a rule. The format gate reads file metadata, not a section."""
+    """Plain-text help for a rule. The format gate reads file metadata, not a section; the rules of
+    ALL_SECTION_RULES read every section."""
     basis = citations.to_english(rule.citation)
     if rule.rule_id in FORMAT_GATE_RULES:
         scope = "First-pass check of the file format; no section is read"
+    elif rule.rule_id in ALL_SECTION_RULES:
+        scope = f"First-pass check on every section, anchored to section '{rule.section}'"
     else:
         scope = f"First-pass check on section '{rule.section}'"
     return f"{basis}. {scope}. Not legal advice. Rule page: {rule_doc_url(rule.rule_id)}"
@@ -162,7 +170,7 @@ def build_sarif(report: Report, source_path: Path) -> dict:
                 "automationDetails": {"id": sarif_category(source_path, report.whitepaper_type.value)},
                 "results": results,
                 "properties": {
-                    # Only a marketing communication run names its kind (ADR 0009).
+                    # Only a marketing communication or explanation run names its kind (ADR 0009, 0013).
                     **(
                         {"document_kind": report.document_kind}
                         if report.document_kind != "white_paper"
@@ -191,13 +199,15 @@ def render_summary(report: Report, source_path: Path) -> str:
     path = source_path.as_posix()
     counts = _summary_counts(report)
     marketing = report.document_kind == "marketing_communication"
-    kind = (
-        "**marketing communication** (Art. 7 MiCAR)"
-        if marketing
-        else (f"Regime: **{report.whitepaper_type.value.upper()}**")
-    )
+    explanation = report.document_kind == "explanation"
+    if marketing:
+        kind, name = "**marketing communication** (Art. 7 MiCAR)", "marketing communication"
+    elif explanation:
+        kind, name = "**explanation** (Art. 8(4) MiCAR)", "explanation"
+    else:
+        kind, name = f"Regime: **{report.whitepaper_type.value.upper()}**", "white paper"
     out = [
-        f"## MiCAR {'marketing communication' if marketing else 'white paper'} lint: `{_cell(path)}`",
+        f"## MiCAR {name} lint: `{_cell(path)}`",
         "",
         (
             f"{kind} · {counts['total']} checks · "
@@ -232,7 +242,7 @@ def render_summary(report: Report, source_path: Path) -> str:
                 f"`{_cell(path)}:{lines_by_rule.get(rule.rule_id, 1)}` | "
                 f"[{rule.rule_id}]({rule_doc_url(rule.rule_id)}) |"
             )
-    elif marketing:
+    elif marketing or explanation:
         out.append("No open findings. Lawyer review still applies.")
     else:
         out.append("No open content findings. The format gate below and lawyer review still apply.")
@@ -257,6 +267,12 @@ def render_summary(report: Report, source_path: Path) -> str:
         out += [
             "",
             "MARKETING.CONSISTENCY did not run: no white paper was given with the communication "
+            "(--whitepaper). It is neither counted nor listed here.",
+        ]
+    elif report.not_run and explanation:
+        out += [
+            "",
+            "EXPLANATION.WHITE_PAPER_CONSISTENCY did not run: no white paper was given with the explanation "
             "(--whitepaper). It is neither counted nor listed here.",
         ]
     elif report.not_run:

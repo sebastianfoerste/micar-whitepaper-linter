@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import date
 from functools import partial
 
-from micar_linter import marketing_checks
+from micar_linter import explanation_fields, marketing_checks
 from micar_linter.anchors import SourceAnchor, build_source_anchors
 from micar_linter.classification_data import classification_issues
 from micar_linter.consistency import cross_field_issues
@@ -18,16 +18,19 @@ from micar_linter.lei import (
     codes_only_as_shown,
     codes_outside_sections,
     draft_reads_leis,
+    find_leis,
     has_valid_check_digits,
     leis_by_section,
+    malformed_leis,
     malformed_leis_by_section,
     other_person_leis,
     reads_leis,
 )
 from micar_linter.placeholders import is_not_applicable, is_placeholder, is_template_note
 from micar_linter.point_fields import ANNEX_REGIMES, POINTS_BY_RULE, point_issues
-from micar_linter.rules import MARKETING_RULESETS, RULESETS
+from micar_linter.rules import EXPLANATION_RULESETS, MARKETING_RULESETS, RULESETS
 from micar_linter.rules.base import Finding, Rule, Severity
+from micar_linter.rules.future_value import FUTURE_VALUE_RULE_IDS
 from micar_linter.rules.marketing import (
     NOT_REVIEWED_STATEMENT_DE,
     NOT_REVIEWED_STATEMENT_EN,
@@ -36,8 +39,12 @@ from micar_linter.rules.marketing import (
 )
 from micar_linter.rules.points import POINT_RULE_IDS
 from micar_linter.signoff import Acknowledgement
+from micar_linter.tag_text import tag_text_issues, tagged_values
 from micar_linter.template_checks import (
+    TAGGED_VALUE_NOTE,
+    calendar_dates_in,
     field_type_issues,
+    has_calendar_date,
     is_iso_date,
     iso_dates_in,
     predefined_text_issues,
@@ -46,6 +53,7 @@ from micar_linter.template_checks import (
 )
 from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.template_types import NOTIFICATION_DATE_FIELDS, NOTIFICATION_DATE_NAMES
+from micar_linter.value_assertions import assertion_names
 from micar_linter.whitepaper import Whitepaper, WhitepaperType
 
 
@@ -60,7 +68,8 @@ class Report:
     source_anchors: dict[str, SourceAnchor] = field(default_factory=dict)
     # The rules of the regime that did not run (field_rules_not_run): no finding, so never passed or open.
     not_run: tuple[Rule, ...] = field(default_factory=tuple)
-    # "white_paper", or "marketing_communication" for a report of lint_marketing (ADR 0009).
+    # "white_paper", "marketing_communication" for a report of lint_marketing (ADR 0009), or "explanation"
+    # for a report of lint_explanation (ADR 0013).
     document_kind: str = "white_paper"
     # The never-pass gates that a sign-off file acknowledges for this file version (signoff.py, ADR 0010).
     # Their findings keep their status; open_blockers, which --strict reads, leaves them out.
@@ -124,6 +133,9 @@ class Linter:
         if rule.rule_id in MARKETING_RULE_CHECKS:
             return MARKETING_RULE_CHECKS[rule.rule_id](rule, whitepaper)
 
+        if rule.rule_id in EXPLANATION_RULE_CHECKS:
+            return EXPLANATION_RULE_CHECKS[rule.rule_id](rule, whitepaper)
+
         if rule.rule_id == "COMMON.IXBRL_TAGGING":
             return _ixbrl_finding(rule, whitepaper)
 
@@ -140,6 +152,9 @@ class Linter:
 
         if rule.rule_id == "COMMON.LEI_CONSISTENCY":
             return _lei_consistency_finding(rule, whitepaper)
+
+        if rule.rule_id in FUTURE_VALUE_RULE_IDS:
+            return _future_value_finding(rule, whitepaper)
 
         if rule.rule_id == "COMMON.NOTIFICATION_DATE":
             return _notification_date_finding(rule, whitepaper)
@@ -188,6 +203,12 @@ class Linter:
         # Bilingual required terms
         req_terms = rule.required_terms_de if (is_de and rule.required_terms_de) else rule.required_terms
         missing_terms = [term for term in req_terms if term.lower() not in normalized]
+        if is_de and missing_terms and rule.rule_id not in NOT_APPROVED_STATEMENT_RULE_IDS:
+            # A German draft may write ä, ö, ü and ß as ae, oe, ue and ss, and a PDF may give an umlaut as a
+            # letter and a combining mark. The first-page statement is prescribed word for word, so it is not
+            # folded.
+            folded = fold_german(normalized)
+            missing_terms = [term for term in missing_terms if fold_german(term.lower()) not in folded]
 
         # Bilingual required regex patterns. A pattern with a named group stands for a listed term
         # that a plain substring would find inside other words ("fee" in "feedback"): when it does not
@@ -272,10 +293,12 @@ class Linter:
 
 
 # The rules whose Pass rests on finding nothing: no LEI that is malformed, fails its check digits or appears
-# in no party section, no wording sent to review (every rule with prohibited patterns: COMMON.RISK_WARNING
-# and MARKETING.MISLEADING_CLAIMS), no par value in an ART redemption section (ANNEX_II.I) and no value of a
-# marketing communication that its white paper lacks; and MARKETING.IDENTIFIABLE, whose Pass rests on the
-# opening words. Every other check passes on what it finds, which text left unread cannot take away.
+# in no party section, no wording sent to review (every rule with prohibited patterns: COMMON.RISK_WARNING,
+# ANNEX_I.FUTURE_VALUE, ANNEX_II.FUTURE_VALUE and MARKETING.MISLEADING_CLAIMS), no par value in an ART
+# redemption section (ANNEX_II.I), no value of a marketing communication that its white paper lacks, no
+# negation in the confirmation of an explanation, no malformed LEI of its persons and no LEI of them that its
+# white paper lacks; and MARKETING.IDENTIFIABLE, whose Pass rests on the opening words. Every other check
+# passes on what it finds, which text left unread cannot take away.
 UNREAD_PAGES_RULE_IDS = frozenset(
     {
         "COMMON.LEI_CHECK_DIGITS",
@@ -283,6 +306,9 @@ UNREAD_PAGES_RULE_IDS = frozenset(
         "ANNEX_II.I",
         "MARKETING.CONSISTENCY",
         "MARKETING.IDENTIFIABLE",
+        "EXPLANATION.CONFIRMATION",
+        "EXPLANATION.PERSONS",
+        "EXPLANATION.WHITE_PAPER_CONSISTENCY",
     }
     | {
         rule.rule_id
@@ -362,6 +388,15 @@ def _count_words(text: str) -> int:
 
 _LINE_END_HYPHEN = re.compile(r"-[ \t]*(?:\r\n|\r|\n)\s*")
 _WHITESPACE_RUN = re.compile(r"\s+")
+
+
+_GERMAN_LETTERS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+
+
+def fold_german(text: str) -> str:
+    """Lower-case text with composed umlauts (NFC) and ä, ö, ü and ß written ae, oe, ue and ss, so that a
+    German term matches either spelling."""
+    return unicodedata.normalize("NFC", text).translate(_GERMAN_LETTERS)
 
 
 def _collapse_whitespace(text: str) -> str:
@@ -894,81 +929,65 @@ def _lei_consistency_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     return Finding(rule=rule, status="review" if issues else "pass", word_count=0, issues=tuple(issues))
 
 
-# Since 23 December 2025, Implementing Regulation (EU) 2024/2984 has white papers report the date of
-# notification as YYYY-MM-DD (field 01 of Table 2, I.01 of Tables 3 and 4). Drafts also write 02.03.2026,
-# 2 March 2026 or 2. März 2026.
-_MONTH_NAMES: dict[int, tuple[str, ...]] = {
-    1: ("january", "januar", "jänner", "jan", "jän"),
-    2: ("february", "februar", "feber", "feb"),
-    3: ("march", "märz", "maerz", "mar", "mär", "mrz"),
-    4: ("april", "apr"),
-    5: ("may", "mai"),
-    6: ("june", "juni", "jun"),
-    7: ("july", "juli", "jul"),
-    8: ("august", "aug"),
-    9: ("september", "sept", "sep"),
-    10: ("october", "oktober", "oct", "okt"),
-    11: ("november", "nov"),
-    12: ("december", "dezember", "dec", "dez"),
+# The provision that bars assertions on the future value and the statement it exempts, in English and German
+# (rules/future_value.py).
+_FUTURE_VALUE_PROVISIONS = {
+    "ANNEX_I.FUTURE_VALUE": (("Art. 6(4)", "Art. 6(5)"), ("Art. 6 Abs. 4", "Art. 6 Abs. 5")),
+    "ANNEX_II.FUTURE_VALUE": (("Art. 19(3)", "Art. 19(4)"), ("Art. 19 Abs. 3", "Art. 19 Abs. 4")),
 }
-_MONTHS = {name: number for number, names in _MONTH_NAMES.items() for name in names}
-_MONTH = "(?P<name>" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\.?"
-_YEAR = r"(?P<year>(?:19|20)\d{2})(?!\d)"
-_ISO_DATE = re.compile(
-    r"(?<![\w.])(?P<year>(?:19|20)\d{2})(?P<sep>[-/])(?P<month>\d{1,2})(?P=sep)(?P<day>\d{1,2})(?!\d)"
-)
-_NUMERIC_DATE = re.compile(r"(?<![\w./-])(?P<day>\d{1,2})(?P<sep>[./-])(?P<month>\d{1,2})(?P=sep)" + _YEAR)
-_WRITTEN_DATES = (
-    # 2 March 2026, 2nd of March 2026, 2. März 2026, 2 Mar. 2026
-    re.compile(
-        r"(?<![\w.])(?P<day>\d{1,2})(?:st|nd|rd|th)?\.?\s*(?:of\s+)?" + _MONTH + r",?\s+" + _YEAR, re.I
-    ),
-    # March 2, 2026
-    re.compile(r"\b" + _MONTH + r"\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?,?\s+" + _YEAR, re.I),
-)
+# Where wording sits in a section whose key no rule of the regime reads: the key itself is not quoted, since a
+# JSON draft can give any key.
+_OTHER_SECTION = ("in a section that no rule reads", "in einem Abschnitt, den keine Regel liest")
 
 
-def has_calendar_date(text: str) -> bool:
-    """True if the text names a day, month and year that exist: 2026-03-02, 02.03.2026 or 2 March 2026.
-
-    A numeric date reads day first, and month first where only that order exists (03/31/2026). A month
-    without a day ("March 2026") or a two-digit year ("02.03.26") is no calendar date.
-    """
-    candidates = [(int(m["year"]), int(m["month"]), int(m["day"])) for m in _ISO_DATE.finditer(text)]
-    for m in _NUMERIC_DATE.finditer(text):
-        day, month, year = int(m["day"]), int(m["month"]), int(m["year"])
-        candidates += [(year, month, day), (year, day, month)]
-    for pattern in _WRITTEN_DATES:
-        candidates += [
-            (int(m["year"]), _MONTHS[m["name"].lower()], int(m["day"])) for m in pattern.finditer(text)
-        ]
-    return any(_exists(*candidate) for candidate in candidates)
-
-
-def _exists(year: int, month: int, day: int) -> bool:
-    try:
-        date(year, month, day)
-    except ValueError:
-        return False
-    return True
-
-
-def calendar_dates_in(text: str) -> list[date]:
-    """Every calendar date the text names, in the forms has_calendar_date reads: a numeric date day first, and
-    month first only where the day-first reading does not exist."""
-    found: list[tuple[int, int, int]] = []
-    for m in _ISO_DATE.finditer(text):
-        found.append((int(m["year"]), int(m["month"]), int(m["day"])))
-    for m in _NUMERIC_DATE.finditer(text):
-        day, month, year = int(m["day"]), int(m["month"]), int(m["year"])
-        found.append((year, month, day) if _exists(year, month, day) else (year, day, month))
-    for pattern in _WRITTEN_DATES:
-        found += [(int(m["year"]), _MONTHS[m["name"].lower()], int(m["day"])) for m in pattern.finditer(text)]
-    dates: list[date] = []
-    for year, month, day in found:
-        if _exists(year, month, day) and date(year, month, day) not in dates:
-            dates.append(date(year, month, day))
-    return dates
+def _future_value_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Art. 6(4) and Art. 19(3) MiCAR: wording that may assert the future value of the crypto-asset, in every
+    section and, for a document file, in the text outside the sections (the reserved metadata key
+    document_text). English and German patterns run in a draft of either language; each is named by its group,
+    with the places it was found, never by the matched text. Missing where no section holds text other than a
+    placeholder, since then nothing was read; Pass where nothing was found."""
+    is_de = whitepaper.language == "de"
+    patterns = (*rule.prohibited_patterns, *rule.prohibited_patterns_de)
+    known = {other.section for other in RULESETS[whitepaper.type]} | set(PARTY_SECTIONS)
+    places: dict[str, list[str]] = {}
+    read = False
+    for key, text in whitepaper.sections.items():
+        if _absent(text or "", is_de):
+            continue
+        read = True
+        place = _place(key, is_de) if key in known else _OTHER_SECTION[1 if is_de else 0]
+        for name in assertion_names(text, patterns):
+            if place not in places.setdefault(name, []):
+                places[name].append(place)
+    if not read:
+        msg = (
+            "Kein Abschnitt des Entwurfs enthält Text außer Platzhaltern, daher konnte nicht nach Aussagen "
+            "über den künftigen Wert gesucht werden."
+            if is_de
+            else "No section of the draft holds text other than a placeholder, so nothing could be searched "
+            "for assertions on the future value."
+        )
+        return Finding(rule=rule, status="missing", word_count=0, issues=(msg,))
+    # The text of a document file outside its sections adds what it holds but cannot make the draft read: a
+    # file whose fields hold only their names has text there and nothing to search.
+    document_text = str(whitepaper.metadata.get("document_text", ""))
+    if not _absent(document_text, is_de):
+        for name in assertion_names(document_text, patterns):
+            if name not in places:
+                places[name] = [_place(None, is_de)]
+    if not places:
+        return Finding(rule=rule, status="pass", word_count=0)
+    (bar_en, statement_en), (bar_de, statement_de) = _FUTURE_VALUE_PROVISIONS[rule.rule_id]
+    found = "; ".join(f"{name} {_listed(where, 'und' if is_de else 'and')}" for name, where in places.items())
+    msg = (
+        "Formulierungen, die eine Aussage über den künftigen Wert des Kryptowerts sein können; "
+        f"{bar_de} MiCAR lässt außer der Erklärung nach {statement_de} keine zu: {found}. "
+        "Jede im Zusammenhang prüfen."
+        if is_de
+        else f"Wording that may assert the future value of the crypto-asset, which {bar_en} MiCAR bars other "
+        f"than the statement of {statement_en}: {found}. Check each in context."
+    )
+    return Finding(rule=rule, status="review", word_count=0, issues=(msg,))
 
 
 # The official languages of the Union, by English and German name, as Art. 1 of Council Regulation No 1
@@ -1355,6 +1374,7 @@ FIELD_TEMPLATE_RULE_IDS = frozenset(
         "RTS.SUSTAINABILITY_INDICATORS",
         "RTS.CLASSIFICATION_DATA",
         "ITS.CROSS_FIELD_CONSISTENCY",
+        "ITS.TAG_TEXT_CONSISTENCY",
     }
 )
 FIELD_ONLY_RULE_IDS = POINT_RULE_IDS | FIELD_TEMPLATE_RULE_IDS
@@ -1379,9 +1399,12 @@ def has_field_numbers(whitepaper: Whitepaper) -> bool:
 
 def runs_on(rule: Rule, whitepaper: Whitepaper) -> bool:
     """Whether the rule runs on the draft: every rule but the field-only ones, and those on a numbered-field
-    draft; MARKETING.CONSISTENCY only on a marketing communication given with its white paper."""
+    draft; MARKETING.CONSISTENCY only on a marketing communication given with its white paper, and
+    EXPLANATION.WHITE_PAPER_CONSISTENCY only on an explanation given with its white paper."""
     if rule.rule_id == "MARKETING.CONSISTENCY":
         return isinstance(whitepaper.metadata.get("reference_text"), str)
+    if rule.rule_id == "EXPLANATION.WHITE_PAPER_CONSISTENCY":
+        return isinstance(whitepaper.metadata.get("reference_whitepaper"), dict)
     return rule.rule_id not in FIELD_ONLY_RULE_IDS or has_field_numbers(whitepaper)
 
 
@@ -1423,9 +1446,18 @@ def _fields(whitepaper: Whitepaper) -> tuple[dict[str, str], dict[str, str]]:
     return numbered
 
 
+def _tagged(whitepaper: Whitepaper, answers: dict[str, str]) -> dict[str, str]:
+    """The values that the Inline XBRL facts of a numbered-field draft report for its typed fields, which the
+    format checks read in place of the answers (tag_text.tagged_values, owner decision of 2026-12-16); none
+    where the loader read no facts."""
+    facts = whitepaper.metadata.get("tagged_facts")
+    return tagged_values(facts, answers, whitepaper.type) if isinstance(facts, tuple) else {}
+
+
 def _notification_date_format_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
-    """Field 01 of Table 2 (I.01 of Tables 3 and 4) holds exactly a date written YYYY-MM-DD. A draft without
-    field numbers passes once its notification_date section holds a date in that form."""
+    """Field 01 of Table 2 (I.01 of Tables 3 and 4) holds exactly a date written YYYY-MM-DD, read from its
+    Inline XBRL fact where one reports it. A draft without field numbers passes once its notification_date
+    section holds a date in that form."""
     is_de = whitepaper.language == "de"
     numbered = _numbered(whitepaper)
     if numbered is None:
@@ -1446,6 +1478,7 @@ def _notification_date_format_finding(rule: Rule, whitepaper: Whitepaper) -> Fin
     number = NOTIFICATION_DATE_FIELDS[whitepaper.type]
     answer = strip_name(str(answers.get(number, "")), NOTIFICATION_DATE_NAMES)
     name = number if is_de else f"{number} (Date of notification)"
+    tagged = _tagged(whitepaper, answers).get(number)
     if not answer.strip() or is_placeholder(answer):
         msg = (
             f"Feld {name} ist leer, fehlt oder enthält nur einen Platzhalter."
@@ -1453,13 +1486,14 @@ def _notification_date_format_finding(rule: Rule, whitepaper: Whitepaper) -> Fin
             else f"Field {name} is empty, not in the draft or holds only a placeholder."
         )
         return Finding(rule=rule, status="missing", word_count=0, issues=(msg,))
-    if is_iso_date(answer):
+    if is_iso_date(answer if tagged is None else tagged):
         return Finding(rule=rule, status="pass", word_count=_count_words(answer))
+    note = "" if tagged is None else TAGGED_VALUE_NOTE[1 if is_de else 0]
     msg = (
-        f"Feld {name} enthält nicht genau ein gültiges Datum in der Form JJJJ-MM-TT (etwa 2026-03-02)."
+        f"Feld {name} enthält nicht genau ein gültiges Datum in der Form JJJJ-MM-TT (etwa 2026-03-02).{note}"
         if is_de
         else f"Field {name} does not hold exactly one valid date written YYYY-MM-DD (for example "
-        "2026-03-02)."
+        f"2026-03-02).{note}"
     )
     return Finding(rule=rule, status="review", word_count=_count_words(answer), issues=(msg,))
 
@@ -1475,11 +1509,14 @@ def _predefined_text_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
 
 def _field_types_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     """The typed fields of the regime's table: data formats (ITS.FIELD_FORMATS) or code lists
-    (ITS.CODE_LISTS). Missing when the draft carries none of them under its number and template name."""
+    (ITS.CODE_LISTS), each read from its Inline XBRL facts where they report it. Missing when the draft
+    carries none of them under its number and template name."""
     answers, labels = _fields(whitepaper)
     is_de = whitepaper.language == "de"
     code_lists = rule.rule_id == "ITS.CODE_LISTS"
-    issues, present = field_type_issues(answers, labels, whitepaper.type, is_de, code_lists=code_lists)
+    issues, present = field_type_issues(
+        answers, labels, whitepaper.type, is_de, code_lists=code_lists, tagged=_tagged(whitepaper, answers)
+    )
     if not present:
         what = ("Codelisten", "code lists") if code_lists else ("Datentypen", "data types")
         msg = (
@@ -1494,10 +1531,11 @@ def _field_types_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
 
 
 def _sustainability_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
-    """Fields S.1 to S.36 of Delegated Regulation (EU) 2025/422 (template_checks.py). Missing when none of
-    S.1 to S.9 holds an answer."""
+    """Fields S.1 to S.36 of Delegated Regulation (EU) 2025/422 (template_checks.py), each value read from its
+    Inline XBRL facts where they report it. Missing when none of S.1 to S.9 holds an answer."""
     answers, _ = _fields(whitepaper)
-    issues, answered = sustainability_issues(answers, whitepaper.language == "de")
+    is_de = whitepaper.language == "de"
+    issues, answered = sustainability_issues(answers, is_de, _tagged(whitepaper, answers))
     status = "missing" if not answered else "review" if issues else "pass"
     return Finding(rule=rule, status=status, word_count=0, issues=tuple(issues))
 
@@ -1518,6 +1556,34 @@ def _classification_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     return Finding(rule=rule, status=status, word_count=0, issues=issues)
 
 
+def _tag_text_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """The tagged facts of an Inline XBRL draft against the field answers a reader sees (tag_text.py,
+    ADR 0015). Missing where the loader read no facts: a saved viewer page, a file that is no well-formed
+    XML, or none of the regime's table."""
+    answers, labels = _fields(whitepaper)
+    is_de = whitepaper.language == "de"
+    facts = whitepaper.metadata.get("tagged_facts")
+    if not isinstance(facts, tuple):
+        if whitepaper.metadata.get("script_packed_source"):
+            msg = (
+                "Der Entwurf ist eine gespeicherte Seite eines iXBRL-Viewers; ihre Darstellung ist nicht das "
+                "XHTML-Dokument, daher wurden keine Tags gelesen. Prüfen Sie die XHTML-Datei selbst."
+                if is_de
+                else "The draft is a saved iXBRL viewer page; its rendering is not the XHTML document, so no "
+                "tags were read. Check the XHTML file itself."
+            )
+        else:
+            msg = (
+                "Die Tags der Datei konnten nicht gelesen werden; COMMON.IXBRL_TAGGING nennt den Grund."
+                if is_de
+                else "The tags of the file could not be read; COMMON.IXBRL_TAGGING names the reason."
+            )
+        return Finding(rule=rule, status="missing", word_count=0, issues=(msg,))
+    visible = str(whitepaper.metadata.get("shown_text") or whitepaper.metadata.get("document_text") or "")
+    status, issues = tag_text_issues(facts, answers, labels, whitepaper.type, is_de, visible)
+    return Finding(rule=rule, status=status, word_count=0, issues=issues)
+
+
 TEMPLATE_RULE_CHECKS: dict[str, Callable[[Rule, Whitepaper], Finding]] = {
     "ITS.NOTIFICATION_DATE_FORMAT": _notification_date_format_finding,
     "ITS.PREDEFINED_TEXT": _predefined_text_finding,
@@ -1526,6 +1592,7 @@ TEMPLATE_RULE_CHECKS: dict[str, Callable[[Rule, Whitepaper], Finding]] = {
     "RTS.SUSTAINABILITY_INDICATORS": _sustainability_finding,
     "RTS.CLASSIFICATION_DATA": _classification_finding,
     "ITS.CROSS_FIELD_CONSISTENCY": _cross_field_consistency_finding,
+    "ITS.TAG_TEXT_CONSISTENCY": _tag_text_finding,
 }
 
 
@@ -1805,4 +1872,427 @@ def lint_marketing(communication: Whitepaper) -> Report:
         warnings=tuple(warnings),
         not_run=not_run,
         document_kind="marketing_communication",
+    )
+
+
+# The explanation under Art. 8(4) MiCAR (rules/explanation.py, explanation_fields.py, ADR 0013). The loader
+# splits it into the fields of Annex A to the Joint Guidelines JC/GL/2024/28, each a section, with the
+# template's own text taken out. No issue below quotes the explanation or the white paper.
+
+
+def _explanation_text(whitepaper: Whitepaper, *keys: str) -> str:
+    return "\n".join(text for key in keys if (text := whitepaper.section(key).strip()))
+
+
+def _not_applicable_issue(is_de: bool) -> str:
+    return (
+        "Die Antwort ist als nicht anwendbar markiert; das Muster verlangt in diesem Feld eine Antwort."
+        if is_de
+        else "The answer is marked not applicable; the template asks for an answer in this field."
+    )
+
+
+def _explanation_finding(
+    rule: Rule,
+    whitepaper: Whitepaper,
+    keys: tuple[str, ...],
+    checks: tuple[tuple[bool, str, str], ...] = (),
+    elements: tuple[explanation_fields.Element, ...] = (),
+) -> Finding:
+    """Missing where the rule's first field is empty, a placeholder or not found; Review where the answer is
+    N/A, is shorter than the rule's minimum, fails one of ``checks`` (passed, English, German) or lacks one of
+    ``elements``; Pass otherwise."""
+    is_de = whitepaper.language == "de"
+    absent = _absent(whitepaper.section(keys[0]), is_de)
+    if absent:
+        return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
+    text = _explanation_text(whitepaper, *keys)
+    words = _count_words(text)
+    if is_not_applicable(text):
+        return Finding(rule=rule, status="review", word_count=words, issues=(_not_applicable_issue(is_de),))
+    issues: list[str] = []
+    if words < rule.min_words:
+        issues.append(
+            f"Abschnitt ist zu kurz: {words} Wörter, mindestens {rule.min_words} erwartet."
+            if is_de
+            else f"Section is thin: {words} words, expected at least {rule.min_words}."
+        )
+    issues += [german if is_de else english for passed, english, german in checks if not passed]
+    lacking = [element for element in elements if not element.pattern.search(text)]
+    if lacking:
+        issues.append(
+            "In der Antwort fehlt: " + "; ".join(element.de for element in lacking) + "."
+            if is_de
+            else "The answer does not address: " + "; ".join(element.en for element in lacking) + "."
+        )
+    return Finding(rule=rule, status="review" if issues else "pass", word_count=words, issues=tuple(issues))
+
+
+def _explanation_date_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    text = whitepaper.section(rule.section)
+    what = (
+        ("the date on which the explanation is issued", "das Datum, an dem die Erklärung erstellt wird")
+        if rule.section == "issue_date"
+        else (
+            "the date of the white paper notified under Art. 8(1) MiCAR",
+            "das Datum des nach Art. 8 Abs. 1 MiCAR übermittelten Whitepapers",
+        )
+    )
+    return _explanation_finding(
+        rule,
+        whitepaper,
+        (rule.section,),
+        checks=(
+            (
+                bool(calendar_dates_in(text)),
+                f"No calendar date is given for {what[0]}.",
+                f"Für {what[1]} ist kein Kalenderdatum angegeben.",
+            ),
+        ),
+    )
+
+
+def _explanation_contact_checks(text: str, whom: tuple[str, str]) -> tuple[tuple[bool, str, str], ...]:
+    return (
+        (
+            has_email_address(text),
+            f"No e-mail address is given for {whom[0]}.",
+            f"Für {whom[1]} ist keine E-Mail-Adresse angegeben.",
+        ),
+        (
+            has_telephone_number(text),
+            f"No telephone number is given for {whom[0]}.",
+            f"Für {whom[1]} ist keine Telefonnummer angegeben.",
+        ),
+    )
+
+
+def _explanation_issuer_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    text = _explanation_text(whitepaper, "issuer", "contact")
+    whom = ("the person issuing the explanation", "die Person, die die Erklärung abgibt")
+    return _explanation_finding(
+        rule, whitepaper, ("issuer", "contact"), checks=_explanation_contact_checks(text, whom)
+    )
+
+
+def _explanation_confirmation_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    text = whitepaper.section(rule.section)
+    return _explanation_finding(
+        rule,
+        whitepaper,
+        (rule.section,),
+        checks=(
+            (
+                explanation_fields.affirms(text),
+                "The answer does not confirm, without a negation, that the explanation is issued for the "
+                "purposes of Art. 8(4) MiCAR.",
+                "Die Antwort bestätigt nicht ohne Verneinung, dass die Erklärung für die Zwecke von Art. 8 "
+                "Abs. 4 MiCAR abgegeben wird.",
+            ),
+        ),
+    )
+
+
+def _lei_issues(text: str, is_de: bool) -> list[str]:
+    """Counts of the malformed LEI-like codes and of the LEIs that fail their check digits, never the
+    codes."""
+    issues = []
+    malformed = len(malformed_leis(text, party=True))
+    failing = sum(1 for code in find_leis(text, party=True) if not has_valid_check_digits(code))
+    if malformed:
+        issues.append(
+            f"{malformed} LEI-ähnliche Kennung(en) ist (sind) nicht wie ein LEI aufgebaut (ISO 17442)."
+            if is_de
+            else f"{malformed} LEI-like code(s) are not formed as an LEI (ISO 17442)."
+        )
+    if failing:
+        issues.append(
+            f"{failing} LEI(s) besteht (bestehen) die Prüfziffernprüfung nicht (ISO 17442, MOD 97-10)."
+            if is_de
+            else f"{failing} LEI(s) fail the check digit test (ISO 17442, MOD 97-10)."
+        )
+    return issues
+
+
+def _explanation_persons_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    is_de = whitepaper.language == "de"
+    keys = ("persons", "persons_annex")
+    text = _explanation_text(whitepaper, *keys)
+    if _absent(whitepaper.section("persons"), is_de) and whitepaper.section("persons_annex").strip():
+        # The template's persons field points to the annexed table; an answer in the table alone counts.
+        keys = ("persons_annex", "persons")
+    whom = (
+        "the point of contact of the persons on whose behalf the explanation is issued",
+        "die Kontaktstelle der Personen, in deren Auftrag die Erklärung ausgestellt wird",
+    )
+    finding = _explanation_finding(rule, whitepaper, keys, checks=_explanation_contact_checks(text, whom))
+    if finding.status == "missing":
+        return finding
+    issues = (*finding.issues, *_lei_issues(text, is_de))
+    return replace(finding, status="review" if issues else finding.status, issues=issues)
+
+
+def _explanation_member_states_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    text = whitepaper.section(rule.section)
+    return _explanation_finding(
+        rule,
+        whitepaper,
+        (rule.section,),
+        checks=(
+            (
+                explanation_fields.names_member_state(text),
+                "The answer names no Member State by its name or code.",
+                "Die Antwort nennt keinen Mitgliedstaat mit Namen oder Kürzel.",
+            ),
+        ),
+    )
+
+
+def _explanation_answer_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    return _explanation_finding(rule, whitepaper, (rule.section,))
+
+
+def _explanation_law_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    text = whitepaper.section(rule.section)
+    return _explanation_finding(
+        rule,
+        whitepaper,
+        (rule.section,),
+        checks=(
+            (
+                explanation_fields.names_law(text),
+                "The answer names no law (such as \"German law\") and no Member State.",
+                "Die Antwort nennt kein Recht (etwa \"deutsches Recht\") und keinen Mitgliedstaat.",
+            ),
+        ),
+    )
+
+
+def _explanation_summary_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    text = whitepaper.section(rule.section)
+    return _explanation_finding(
+        rule,
+        whitepaper,
+        (rule.section,),
+        checks=(
+            (
+                explanation_fields.states_classification(text),
+                "The summary does not state the purported classification as a crypto-asset other than an "
+                "asset-referenced token or e-money token.",
+                "Die Zusammenfassung nennt nicht die beabsichtigte Einstufung als anderer Kryptowert als ein "
+                "vermögenswertereferenzierter Token oder E-Geld-Token.",
+            ),
+        ),
+    )
+
+
+_EXPLANATION_ELEMENTS: dict[str, tuple[explanation_fields.Element, ...]] = {
+    "EXPLANATION.CRYPTO_ASSET": (
+        explanation_fields.VALUE_OR_RIGHT,
+        explanation_fields.LEDGER,
+        explanation_fields.TRANSFER_OR_STORAGE,
+    ),
+    "EXPLANATION.NOT_EMT": (explanation_fields.OFFICIAL_CURRENCY, explanation_fields.STABLE_VALUE),
+    "EXPLANATION.NOT_ART": (explanation_fields.STABLE_VALUE, explanation_fields.REFERENCE_VALUE),
+    "EXPLANATION.NOT_FINANCIAL_INSTRUMENT": (
+        explanation_fields.LEGAL_SOURCE,
+        explanation_fields.ESMA_GUIDELINES,
+        explanation_fields.TRANSFERABLE_SECURITIES,
+        explanation_fields.MONEY_MARKET_INSTRUMENTS,
+    ),
+    "EXPLANATION.NOT_DEPOSIT": (explanation_fields.LEGAL_SOURCE, explanation_fields.DEPOSIT),
+    "EXPLANATION.NOT_FUNDS": (explanation_fields.LEGAL_SOURCE, explanation_fields.FUNDS),
+}
+
+
+def _explanation_detail_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    text = whitepaper.section(rule.section)
+    checks: tuple[tuple[bool, str, str], ...] = ()
+    if rule.rule_id in ("EXPLANATION.NOT_EMT", "EXPLANATION.NOT_ART"):
+        checks = (
+            (
+                explanation_fields.has_cross_reference(text),
+                f"The answer lacks {explanation_fields.CROSS_REFERENCE_EN}.",
+                f"In der Antwort fehlt {explanation_fields.CROSS_REFERENCE_DE}.",
+            ),
+        )
+    return _explanation_finding(
+        rule, whitepaper, (rule.section,), checks=checks, elements=_EXPLANATION_ELEMENTS[rule.rule_id]
+    )
+
+
+def _explanation_exclusions_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Each item of Art. 2(4), points (d) to (j): answered under its own label where the explanation has one,
+    else named in the brief explanation."""
+    is_de = whitepaper.language == "de"
+    keys = explanation_fields.OTHER_EXCLUSION_KEYS
+    intro = whitepaper.section("other_exclusions")
+    text = _explanation_text(whitepaper, "other_exclusions", *keys)
+    words = _count_words(text)
+    labelled = [key for key in keys if key in whitepaper.sections]
+    if _absent(intro, is_de) and all(_absent(whitepaper.section(key), is_de) for key in keys):
+        absent = _absent(text, is_de) or _absent(intro, is_de)
+        return Finding(rule=rule, status="missing", word_count=0, issues=(absent,) if absent else ())
+    unanswered: list[str] = []
+    not_applicable: list[str] = []
+    unnamed: list[str] = []
+    for key in keys:
+        element = explanation_fields.EXCLUSION_TERMS[key]
+        name = element.de if is_de else element.en
+        if key in labelled:
+            answer = whitepaper.section(key)
+            if _absent(answer, is_de):
+                unanswered.append(name)
+            elif is_not_applicable(answer):
+                not_applicable.append(name)
+        elif not element.pattern.search(intro):
+            unnamed.append(name)
+    issues: list[str] = []
+    if unanswered:
+        issues.append(
+            "Ohne Antwort unter ihrer Bezeichnung: " + "; ".join(unanswered) + "."
+            if is_de
+            else "No answer under its label: " + "; ".join(unanswered) + "."
+        )
+    if not_applicable:
+        issues.append(
+            "Als nicht anwendbar markiert, obwohl das Muster eine Bestätigung verlangt: "
+            + "; ".join(not_applicable) + "."
+            if is_de
+            else "Marked not applicable where the template asks for a confirmation: "
+            + "; ".join(not_applicable) + "."
+        )
+    if unnamed:
+        issues.append(
+            "Die kurze Erklärung geht nicht ein auf: " + "; ".join(unnamed) + "."
+            if is_de
+            else "The brief explanation does not address: " + "; ".join(unnamed) + "."
+        )
+    return Finding(rule=rule, status="review" if issues else "pass", word_count=words, issues=tuple(issues))
+
+
+def _explanation_consistency_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """The white paper given is a Title II white paper, field 6 of the explanation gives its notification
+    date, and every valid LEI of the persons appears in it. Counts and field names only, never values."""
+    is_de = whitepaper.language == "de"
+    reference = whitepaper.metadata["reference_whitepaper"]
+    compared = ("white_paper", "persons", "persons_annex")
+    if all(_absent(whitepaper.section(key), is_de) for key in compared):
+        # Neither field 6 nor the persons give anything to compare with the white paper.
+        absent = _absent(whitepaper.section("white_paper"), is_de)
+        return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
+    issues: list[str] = []
+    if reference.get("type") != WhitepaperType.OTHER.value:
+        issues.append(
+            f"Das angegebene Whitepaper ist für einen {str(reference.get('type', '')).upper()} erstellt; "
+            f"Art. 8 "
+            "Abs. 4 MiCAR betrifft andere Kryptowerte als vermögenswertereferenzierte Token und E-Geld-Token."
+            if is_de
+            else f"The white paper given is drawn up for an {str(reference.get('type', '')).upper()}; "
+            "Art. 8(4) MiCAR concerns crypto-assets other than asset-referenced tokens and e-money tokens."
+        )
+    stated = set(calendar_dates_in(whitepaper.section("white_paper")))
+    notified = set(calendar_dates_in(str(reference.get("notification_date", ""))))
+    if not stated:
+        issues.append(
+            "Feld 6 der Erklärung nennt kein Datum, das mit dem Übermittlungsdatum des Whitepapers "
+            "verglichen "
+            "werden kann."
+            if is_de
+            else "Field 6 of the explanation gives no date to compare with the white paper's notification "
+            "date."
+        )
+    elif not notified:
+        issues.append(
+            "Das Whitepaper nennt kein Übermittlungsdatum, mit dem Feld 6 der Erklärung verglichen werden "
+            "kann."
+            if is_de
+            else "The white paper gives no notification date to compare with field 6 of the explanation."
+        )
+    elif not stated & notified:
+        issues.append(
+            "Das Datum in Feld 6 der Erklärung ist nicht das Übermittlungsdatum des Whitepapers."
+            if is_de
+            else "The date in field 6 of the explanation is not the white paper's notification date."
+        )
+    persons = _explanation_text(whitepaper, "persons", "persons_annex")
+    leis = [code for code in find_leis(persons, party=True) if has_valid_check_digits(code)]
+    known = {
+        code
+        for code in find_leis(str(reference.get("text", "")), party=True)
+        if has_valid_check_digits(code)
+    }
+    unknown = sum(1 for code in dict.fromkeys(leis) if code not in known)
+    if unknown:
+        issues.append(
+            f"{unknown} LEI(s) der Personen, in deren Auftrag die Erklärung ausgestellt wird, steht (stehen) "
+            "nicht im Whitepaper."
+            if is_de
+            else f"{unknown} LEI(s) of the persons on whose behalf the explanation is issued do not appear "
+            "in the white paper."
+        )
+    party_leis = [
+        code
+        for code in find_leis(str(reference.get("party_text", "")), party=True)
+        if has_valid_check_digits(code)
+    ]
+    if not leis and party_leis:
+        issues.append(
+            "Das Whitepaper nennt für den Anbieter oder den Betreiber einen LEI, die Erklärung für die "
+            "Personen, "
+            "in deren Auftrag sie ausgestellt wird, keinen."
+            if is_de
+            else "The white paper gives an LEI for the offeror or the operator; the explanation gives none "
+            "for the persons on whose behalf it is issued."
+        )
+    words = _count_words(_explanation_text(whitepaper, "white_paper", "persons", "persons_annex"))
+    return Finding(rule=rule, status="review" if issues else "pass", word_count=words, issues=tuple(issues))
+
+
+EXPLANATION_RULE_CHECKS: dict[str, Callable[[Rule, Whitepaper], Finding]] = {
+    "EXPLANATION.ISSUE_DATE": _explanation_date_finding,
+    "EXPLANATION.ISSUER": _explanation_issuer_finding,
+    "EXPLANATION.CONFIRMATION": _explanation_confirmation_finding,
+    "EXPLANATION.PERSONS": _explanation_persons_finding,
+    "EXPLANATION.WHITE_PAPER_DATE": _explanation_date_finding,
+    "EXPLANATION.MEMBER_STATES": _explanation_member_states_finding,
+    "EXPLANATION.APPLICABLE_LAW": _explanation_law_finding,
+    "EXPLANATION.EXECUTIVE_SUMMARY": _explanation_summary_finding,
+    "EXPLANATION.CRYPTO_ASSET": _explanation_detail_finding,
+    "EXPLANATION.NOT_EMT": _explanation_detail_finding,
+    "EXPLANATION.NOT_ART": _explanation_detail_finding,
+    "EXPLANATION.NOT_FINANCIAL_INSTRUMENT": _explanation_detail_finding,
+    "EXPLANATION.NOT_DEPOSIT": _explanation_detail_finding,
+    "EXPLANATION.NOT_FUNDS": _explanation_detail_finding,
+    "EXPLANATION.OTHER_EXCLUSIONS": _explanation_exclusions_finding,
+    "EXPLANATION.WHITE_PAPER_CONSISTENCY": _explanation_consistency_finding,
+}
+_EXPLANATION_NOT_RUN_NOTE = (
+    "No white paper was given (--whitepaper), so EXPLANATION.WHITE_PAPER_CONSISTENCY did not run. It is left "
+    "out of this report and counts neither as passed nor as open; give the white paper to compare its type, "
+    "its notification date and the LEIs of its parties with the explanation.",
+    "Es wurde kein Kryptowerte-Whitepaper angegeben (--whitepaper), daher lief "
+    "EXPLANATION.WHITE_PAPER_CONSISTENCY nicht. Die Prüfung fehlt in diesem Bericht und zählt weder als "
+    "bestanden noch als offen; geben Sie das Whitepaper an, um seine Art, sein Übermittlungsdatum und die "
+    "LEIs "
+    "seiner Beteiligten mit der Erklärung abzugleichen.",
+)
+
+
+def lint_explanation(explanation: Whitepaper) -> Report:
+    """Lint an explanation under Art. 8(4) MiCAR (whitepaper.load_explanation)."""
+    rules = EXPLANATION_RULESETS[explanation.type]
+    linter = Linter(rules)
+    findings = linter.lint(explanation)
+    not_run = linter.not_run(explanation)
+    warnings: list[str] = list(explanation.metadata.get("extraction_notes", ()))
+    if not_run:
+        warnings.append(_EXPLANATION_NOT_RUN_NOTE[1 if explanation.language == "de" else 0])
+    return Report(
+        title=explanation.title,
+        whitepaper_type=explanation.type,
+        findings=findings,
+        warnings=tuple(warnings),
+        not_run=not_run,
+        document_kind="explanation",
     )
