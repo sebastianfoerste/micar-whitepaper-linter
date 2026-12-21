@@ -1,11 +1,11 @@
 {
   "schema": "micar-whitepaper-linter.coverage-matrix.v1",
-  "generated_at": "2026-12-13T20:02:46.594590+00:00",
+  "generated_at": "2026-12-15T20:39:05.399358+00:00",
   "title": "Synthetic EuroStable ART White Paper",
   "whitepaper_type": "art",
   "summary": {
-    "total": 21,
-    "pass": 17,
+    "total": 22,
+    "pass": 18,
     "review": 3,
     "missing": 1,
     "blockers": 4
@@ -145,6 +145,23 @@
         "parser_source_type": "json",
         "stable_anchor_id": "json:issuer:dff196932bf49acb",
         "section_length": 738
+      }
+    },
+    {
+      "rule_id": "ANNEX_II.FUTURE_VALUE",
+      "annex": "ANNEX_II",
+      "section": "summary",
+      "citation": "Art. 19 Abs. 3 MiCAR",
+      "severity": "MAJOR",
+      "status": "pass",
+      "word_count": 0,
+      "blocker": false,
+      "next_action": "Keep disclosure under lawyer review before external use.",
+      "source_anchor": {
+        "section_key": "summary",
+        "parser_source_type": "json",
+        "stable_anchor_id": "json:summary:0540f37ba710ea38",
+        "section_length": 681
       }
     },
     {
@@ -376,7 +393,7 @@
     "ANNEX_II.G.CUSTODY"
   ],
   "warnings": [
-    "Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 6 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them."
+    "Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 7 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them."
   ],
   "not_run": [
     "ANNEX_II.A.P1",
@@ -449,8 +466,9 @@
     "ITS.CODE_LISTS",
     "RTS.SUSTAINABILITY_INDICATORS",
     "ITS.CROSS_FIELD_CONSISTENCY",
+    "ITS.TAG_TEXT_CONSISTENCY",
     "RTS.CLASSIFICATION_DATA"
   ],
   "review_notice": "Coverage matrix is a deterministic disclosure checklist. It is not legal advice, a signature, a notification, or filing approval.",
-  "digest": "a104fcb58c1f5cefc6a367cf4a39e2f2b02dd82e86d2106e14a6b46acd8f0e1f"
+  "digest": "e434aec7651cc31a85c4210685ae4d8d24355d837d251d22d33afdf089a910e7"
 }

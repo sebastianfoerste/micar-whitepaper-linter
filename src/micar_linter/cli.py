@@ -21,7 +21,13 @@ from micar_linter.collaboration_workspace import (
     write_collaboration_bundle,
 )
 from micar_linter.coverage import build_coverage_matrix, render_coverage_matrix
-from micar_linter.linter import lint_marketing, lint_whitepaper
+from micar_linter.language_parity import build_parity_report, render_parity_report, render_parity_summary
+from micar_linter.linter import Report, lint_explanation, lint_marketing, lint_whitepaper
+from micar_linter.modification import (
+    build_modification_report,
+    render_modification_report,
+    render_modification_summary,
+)
 from micar_linter.portfolio import build_portfolio_report, render_portfolio_report
 from micar_linter.remediation import render_remediation_report
 from micar_linter.report import render_audit_log, render_coverage_table, render_json, render_text
@@ -33,7 +39,12 @@ from micar_linter.review_table import (
     render_review_table_comparison,
 )
 from micar_linter.signoff import SignoffError, apply_signoff, load_signoff
-from micar_linter.whitepaper import WhitepaperType, load_marketing_communication, load_whitepaper
+from micar_linter.whitepaper import (
+    WhitepaperType,
+    load_explanation,
+    load_marketing_communication,
+    load_whitepaper,
+)
 from micar_linter.workspace import build_whitepaper_workspace, render_whitepaper_workspace
 
 
@@ -106,11 +117,23 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--explanation",
+        action="store_true",
+        help=(
+            "Check the file as the explanation under Art. 8(4) MiCAR that accompanies the white paper of a "
+            "crypto-asset other than an ART or EMT, against the template in Annex A to the Joint Guidelines "
+            "JC/GL/2024/28: JSON with a 'sections' object, Markdown, text, HTML, XHTML, DOCX or PDF. Works "
+            "with --json, --strict, --lang, --citation-style and the CI outputs."
+        ),
+    )
+    parser.add_argument(
         "--whitepaper",
         type=Path,
         help=(
             "With --marketing: the white paper the communication must be consistent with "
-            "(Art. 7(1)(c) MiCAR). Without it, MARKETING.CONSISTENCY does not run."
+            "(Art. 7(1)(c) MiCAR). Without it, MARKETING.CONSISTENCY does not run. With --explanation: the "
+            "white paper the explanation refers to. Without it, EXPLANATION.WHITE_PAPER_CONSISTENCY does not "
+            "run."
         ),
     )
     parser.add_argument(
@@ -194,6 +217,35 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--parity-output",
+        type=Path,
+        help=(
+            "Path to write a JSON comparison of two or more language versions of one white paper, given as "
+            "the input paths: field states, typed values and Inline XBRL tags (Art. 6(9), 19(8) and 51(8) "
+            "MiCAR; ESMA MiCA Reporting Manual, Guidance 1.1.2). Holds no draft text. --type applies to "
+            "every file; with --strict, exit 1 on a difference or a file that could not be loaded."
+        ),
+    )
+    parser.add_argument(
+        "--previous",
+        type=Path,
+        help=(
+            "The version a modified white paper modifies; the input path is the modified white paper. Needs "
+            "--modification-output."
+        ),
+    )
+    parser.add_argument(
+        "--modification-output",
+        type=Path,
+        help=(
+            "Path to write a JSON comparison of a modified white paper with the version given by --previous: "
+            "changed fields and sections, and checks of the submission type, later dates, the order of "
+            "information, the predefined texts, the reasons and the machine-readable format (Art. 12, 25(2) "
+            "and 51(12) MiCAR; ESMA Q&A 2845). Holds no draft text. With --strict, exit 1 when a check is "
+            "for review."
+        ),
+    )
+    parser.add_argument(
         "--workspace-output",
         type=Path,
         help=("Path to write a local white paper vault, interactive review table and reusable playbook."),
@@ -232,14 +284,19 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     paths: list[Path] = args.paths
 
-    if args.whitepaper and not args.marketing:
+    if args.marketing and args.explanation:
+        print("error: --marketing and --explanation exclude each other", file=sys.stderr)
+        return 2
+    if args.whitepaper and not (args.marketing or args.explanation):
         print(
-            "error: --whitepaper names the white paper of a marketing communication; it needs --marketing",
+            "error: --whitepaper names the white paper of a marketing communication or an explanation; it "
+            "needs --marketing or --explanation",
             file=sys.stderr,
         )
         return 2
     if args.signoff and (
         args.marketing
+        or args.explanation
         or args.workspace_output
         or args.collaboration_bundle_dir
         or args.workflow_action
@@ -251,6 +308,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.marketing:
         return _run_marketing(args, paths)
+    if args.explanation:
+        return _run_explanation(args, paths)
+    if args.parity_output:
+        return _run_parity(args, paths)
+    if args.previous or args.modification_output:
+        return _run_modification(args, paths)
 
     if args.workspace_output or args.collaboration_bundle_dir or args.workflow_action:
         try:
@@ -459,7 +522,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 # The outputs that read a white paper report (review table, bundle, coverage and the rest) and the modes for
-# many drafts: not available for a marketing communication yet (ADR 0009).
+# many drafts: not available for a marketing communication (ADR 0009) or an explanation (ADR 0013) yet.
 _MARKETING_UNSUPPORTED = (
     "audit_log",
     "manifest_output",
@@ -471,6 +534,9 @@ _MARKETING_UNSUPPORTED = (
     "review_bundle_dir",
     "batch_output",
     "portfolio_output",
+    "parity_output",
+    "previous",
+    "modification_output",
     "workspace_output",
     "collaboration_bundle_dir",
     "workflow_action",
@@ -509,6 +575,46 @@ def _run_marketing(args: argparse.Namespace, paths: list[Path]) -> int:
     if args.lang != "auto":
         communication.metadata["language"] = args.lang
     report = lint_marketing(communication)
+    return _finish_document_run(args, report, path)
+
+
+def _run_explanation(args: argparse.Namespace, paths: list[Path]) -> int:
+    """Lint one explanation under Art. 8(4) MiCAR, against the white paper of --whitepaper (ADR 0013)."""
+    unsupported = [f"--{name.replace('_', '-')}" for name in _MARKETING_UNSUPPORTED if getattr(args, name)]
+    if unsupported:
+        print(f"error: --explanation does not support {', '.join(unsupported)}", file=sys.stderr)
+        return 2
+    if args.type not in (None, WhitepaperType.OTHER.value):
+        print(
+            "error: --explanation covers the explanation under Art. 8(4) MiCAR, which accompanies the white "
+            "paper of a crypto-asset other than an ART or EMT; the legal opinions of Art. 17(1)(b)(ii) and "
+            "Art. 18(2)(e) MiCAR are not covered",
+            file=sys.stderr,
+        )
+        return 2
+    if len(paths) != 1 or paths[0].is_dir():
+        print("error: --explanation takes one explanation file", file=sys.stderr)
+        return 2
+    path = paths[0]
+
+    reference = None
+    if args.whitepaper:
+        # The regime the white paper states or declares (ADR 0011), so EXPLANATION.WHITE_PAPER_CONSISTENCY can
+        # name an ART or EMT white paper; a numbered-field draft that declares none is read as other.
+        try:
+            reference = load_whitepaper(args.whitepaper, WhitepaperType(args.type) if args.type else None)
+        except SystemExit:
+            reference = load_whitepaper(args.whitepaper, WhitepaperType.OTHER)
+    explanation = load_explanation(path, reference)
+    if args.lang != "auto":
+        explanation.metadata["language"] = args.lang
+    report = lint_explanation(explanation)
+    return _finish_document_run(args, report, path)
+
+
+def _finish_document_run(args: argparse.Namespace, report: Report, path: Path) -> int:
+    """Print the report of a marketing communication or an explanation, write its CI outputs and give the
+    exit code."""
     print(render_json(report) if args.json else render_text(report, args.citation_style))
 
     ci_outputs = (
@@ -527,6 +633,105 @@ def _run_marketing(args: argparse.Namespace, paths: list[Path]) -> int:
             return 2
 
     if args.strict and report.blockers:
+        return 1
+    return 0
+
+
+# The outputs of a single white paper report and the other modes for many drafts: a language-version
+# comparison writes its own report only.
+_PARITY_UNSUPPORTED = (
+    "audit_log",
+    "manifest_output",
+    "remediation_output",
+    "coverage_output",
+    "review_table_output",
+    "compare_review_table_output",
+    "sarif_output",
+    "summary_output",
+    "annotations_output",
+    "coverage",
+    "review_bundle_dir",
+    "batch_output",
+    "portfolio_output",
+    "workspace_output",
+    "collaboration_bundle_dir",
+    "workflow_action",
+    "signoff",
+    "previous",
+    "modification_output",
+)
+
+
+def _run_modification(args: argparse.Namespace, paths: list[Path]) -> int:
+    """Compare a modified white paper with the version it modifies (modification.py)."""
+    names = [name for name in _PARITY_UNSUPPORTED if name not in ("previous", "modification_output")]
+    unsupported = [f"--{name.replace('_', '-')}" for name in names if getattr(args, name)]
+    if args.lang != "auto":
+        unsupported.append("--lang")
+    if unsupported:
+        print(f"error: --modification-output does not support {', '.join(unsupported)}", file=sys.stderr)
+        return 2
+    if not args.previous or not args.modification_output:
+        print("error: --previous and --modification-output go together", file=sys.stderr)
+        return 2
+    if len(paths) != 1 or paths[0].is_dir() or args.previous.is_dir():
+        print(
+            "error: --modification-output compares one modified white paper file with --previous",
+            file=sys.stderr,
+        )
+        return 2
+    regime = WhitepaperType(args.type) if args.type else None
+    try:
+        report = build_modification_report(paths[0], args.previous, whitepaper_type=regime)
+    except SystemExit as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        args.modification_output.parent.mkdir(parents=True, exist_ok=True)
+        args.modification_output.write_text(render_modification_report(report), encoding="utf-8")
+    except OSError as exc:
+        print(
+            f"error: cannot write modification comparison to {args.modification_output}: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+    if args.json:
+        print(render_modification_report(report), end="")
+    else:
+        print(render_modification_summary(report, args.modification_output), end="")
+    if args.strict and report["summary"]["checks_review"]:
+        return 1
+    return 0
+
+
+def _run_parity(args: argparse.Namespace, paths: list[Path]) -> int:
+    """Compare the language versions of one white paper (language_parity.py)."""
+    unsupported = [f"--{name.replace('_', '-')}" for name in _PARITY_UNSUPPORTED if getattr(args, name)]
+    if args.lang != "auto":
+        unsupported.append("--lang")
+    if unsupported:
+        print(f"error: --parity-output does not support {', '.join(unsupported)}", file=sys.stderr)
+        return 2
+    if len(paths) < 2 or any(path.is_dir() for path in paths):
+        print("error: --parity-output compares two or more local white paper files", file=sys.stderr)
+        return 2
+    regime = WhitepaperType(args.type) if args.type else None
+    parity = build_parity_report(paths, whitepaper_type=regime)
+    try:
+        args.parity_output.parent.mkdir(parents=True, exist_ok=True)
+        args.parity_output.write_text(render_parity_report(parity), encoding="utf-8")
+    except OSError as exc:
+        print(
+            f"error: cannot write language-version comparison to {args.parity_output}: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+    if args.json:
+        print(render_parity_report(parity), end="")
+    else:
+        print(render_parity_summary(parity, args.parity_output), end="")
+    summary = parity["summary"]
+    if args.strict and (summary["differences"] or summary["failed_files"] or summary["loaded_files"] < 2):
         return 1
     return 0
 

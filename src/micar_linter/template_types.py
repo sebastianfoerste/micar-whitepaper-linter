@@ -247,6 +247,34 @@ FIELD_TYPES: dict[WhitepaperType, dict[str, FieldType]] = {
     WhitepaperType.EMT: _TABLE_4,
 }
 
+# The names a draft can give a code of a closed list in its place: the description that the form column
+# prints beside the code in the English and German Official Journal text ("NEWT = New", "'OTPC' - offer to
+# the public", "„OTPC“ = öffentliches Angebot"), and the English standard label of the code's enumeration
+# member in mica_cor-lab-en.xml of the ESMA MiCA taxonomy 2025 ("Offer to public", "E-money token white
+# paper"), which ESMA's Excel show case export prints in place of the code. The form column describes no white
+# paper type, so OTHR, ARTW and EMTW carry the taxonomy label alone. Both texts were read on 2026-12-16; the
+# taxonomy package is the one mica_taxonomy.py names, which has no German labels for these members.
+CODE_NAMES: dict[str, tuple[str, ...]] = {
+    "NEWT": ("New", "Neu"),
+    "MODI": ("Modify", "Änderung"),
+    "EROR": ("Error", "Fehler"),
+    "CORR": ("Correction", "Korrektur"),
+    "OTPC": ("Offer to the public", "Offer to public", "Öffentliches Angebot"),
+    "ATTR": ("Admission to trading", "Zulassung zum Handel"),
+    "RETL": ("Retail investors", "Kleinanleger"),
+    "PROF": ("Professional investors", "Gewerbliche Anleger"),
+    "ALL": ("All types of investors", "Alle Arten von Anlegern"),
+    "WITH": ("With a firm commitment basis", "Mit fester Übernahmeverpflichtung"),
+    "WOUT": ("Without a firm commitment basis", "Ohne feste Übernahmeverpflichtung"),
+    "NTAV": ("Not applicable", "Nicht zutreffend"),
+    "NOEX": ("No exemption", "Keine Befreiung"),
+    "EX16": ("Exemption in accordance with Article 16", "Befreiung nach Artikel 16"),
+    "EX17": ("Exemption in accordance with Article 17", "Befreiung nach Artikel 17"),
+    "OTHR": ("Other crypto-asset token white paper",),
+    "ARTW": ("Asset-referenced token white paper",),
+    "EMTW": ("E-money token white paper",),
+}
+
 # The table each regime uses.
 TABLE_NUMBERS = {WhitepaperType.OTHER: 2, WhitepaperType.ART: 3, WhitepaperType.EMT: 4}
 

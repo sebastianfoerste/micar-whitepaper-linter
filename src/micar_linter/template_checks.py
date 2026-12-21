@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 from functools import cache
 
 from micar_linter.lei import has_valid_check_digits
-from micar_linter.placeholders import is_not_applicable, is_placeholder
+from micar_linter.placeholders import is_not_applicable, is_placeholder, opens_not_applicable
 from micar_linter.predefined_texts import (
     HEADINGS,
     PREDEFINED_TEXTS,
@@ -31,6 +31,7 @@ from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.template_types import (
     AMOUNT,
     CODE_LIST_KINDS,
+    CODE_NAMES,
     CODES,
     CURRENCY,
     CURRENCY_OR_DTI,
@@ -338,6 +339,99 @@ def iso_dates_in(text: str) -> list[date]:
     return found
 
 
+# Since 23 December 2025, Implementing Regulation (EU) 2024/2984 has white papers report the date of
+# notification as YYYY-MM-DD (field 01 of Table 2, I.01 of Tables 3 and 4). Drafts also write 02.03.2026,
+# 2 March 2026 or 2. März 2026.
+_CAL_MONTH_NAMES: dict[int, tuple[str, ...]] = {
+    1: ("january", "januar", "jänner", "jan", "jän"),
+    2: ("february", "februar", "feber", "feb"),
+    3: ("march", "märz", "maerz", "mar", "mär", "mrz"),
+    4: ("april", "apr"),
+    5: ("may", "mai"),
+    6: ("june", "juni", "jun"),
+    7: ("july", "juli", "jul"),
+    8: ("august", "aug"),
+    9: ("september", "sept", "sep"),
+    10: ("october", "oktober", "oct", "okt"),
+    11: ("november", "nov"),
+    12: ("december", "dezember", "dec", "dez"),
+}
+_CAL_MONTHS = {name: number for number, names in _CAL_MONTH_NAMES.items() for name in names}
+_CAL_MONTH = "(?P<name>" + "|".join(sorted(_CAL_MONTHS, key=len, reverse=True)) + r")\.?"
+_CAL_YEAR = r"(?P<year>(?:19|20)\d{2})(?!\d)"
+_CAL_ISO_DATE = re.compile(
+    r"(?<![\w.])(?P<year>(?:19|20)\d{2})(?P<sep>[-/])(?P<month>\d{1,2})(?P=sep)(?P<day>\d{1,2})(?!\d)"
+)
+_CAL_NUMERIC_DATE = re.compile(
+    r"(?<![\w./-])(?P<day>\d{1,2})(?P<sep>[./-])(?P<month>\d{1,2})(?P=sep)" + _CAL_YEAR
+)
+_CAL_WRITTEN_DATES = (
+    # 2 March 2026, 2nd of March 2026, 2. März 2026, 2 Mar. 2026
+    re.compile(
+        r"(?<![\w.])(?P<day>\d{1,2})(?:st|nd|rd|th)?\.?\s*(?:of\s+)?" + _CAL_MONTH + r",?\s+" + _CAL_YEAR,
+        re.I,
+    ),
+    # March 2, 2026
+    re.compile(r"\b" + _CAL_MONTH + r"\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?,?\s+" + _CAL_YEAR, re.I),
+)
+
+
+def _calendar_candidates(text: str) -> list[tuple[int, int, int]]:
+    """Year, month and day of each date the text writes, a numeric date in both orders."""
+    candidates = [(int(m["year"]), int(m["month"]), int(m["day"])) for m in _CAL_ISO_DATE.finditer(text)]
+    for m in _CAL_NUMERIC_DATE.finditer(text):
+        day, month, year = int(m["day"]), int(m["month"]), int(m["year"])
+        candidates += [(year, month, day), (year, day, month)]
+    for pattern in _CAL_WRITTEN_DATES:
+        candidates += [
+            (int(m["year"]), _CAL_MONTHS[m["name"].lower()], int(m["day"])) for m in pattern.finditer(text)
+        ]
+    return candidates
+
+
+def has_calendar_date(text: str) -> bool:
+    """True if the text names a day, month and year that exist: 2026-03-02, 02.03.2026 or 2 March 2026.
+
+    A numeric date reads day first, and month first where only that order exists (03/31/2026). A month
+    without a day ("March 2026") or a two-digit year ("02.03.26") is no calendar date.
+    """
+    return any(_date_exists(*candidate) for candidate in _calendar_candidates(text))
+
+
+def calendar_date_readings(text: str) -> set[date]:
+    """Every date the text can mean, in the forms has_calendar_date reads: 02.03.2026 gives 2 March and
+    3 February, since a numeric date that exists in both orders could mean either."""
+    return {date(*candidate) for candidate in _calendar_candidates(text) if _date_exists(*candidate)}
+
+
+def _date_exists(year: int, month: int, day: int) -> bool:
+    try:
+        date(year, month, day)
+    except ValueError:
+        return False
+    return True
+
+
+def calendar_dates_in(text: str) -> list[date]:
+    """Every calendar date the text names, in the forms has_calendar_date reads: a numeric date day first, and
+    month first only where the day-first reading does not exist."""
+    found: list[tuple[int, int, int]] = []
+    for m in _CAL_ISO_DATE.finditer(text):
+        found.append((int(m["year"]), int(m["month"]), int(m["day"])))
+    for m in _CAL_NUMERIC_DATE.finditer(text):
+        day, month, year = int(m["day"]), int(m["month"]), int(m["year"])
+        found.append((year, month, day) if _date_exists(year, month, day) else (year, day, month))
+    for pattern in _CAL_WRITTEN_DATES:
+        found += [
+            (int(m["year"]), _CAL_MONTHS[m["name"].lower()], int(m["day"])) for m in pattern.finditer(text)
+        ]
+    dates: list[date] = []
+    for year, month, day in found:
+        if _date_exists(year, month, day) and date(year, month, day) not in dates:
+            dates.append(date(year, month, day))
+    return dates
+
+
 # A number as a draft writes it: digits with commas, full stops or spaces between groups.
 _NUMBER_TOKEN = re.compile(r"(?<![\w.,])[+-]?\d(?:[\d.,]|[ \u00a0\u202f'](?=\d{3}(?!\d)))*(?<![.,])")
 
@@ -479,19 +573,67 @@ def _described_items(answer: str) -> list[str]:
     return [item for segment in segments for item in _items(_SPACED_DASH.split(segment, maxsplit=1)[0])]
 
 
+# Several DTIs, each with the name of the network that carries the token before or after it, as an issuer
+# lists them for a token on several networks: "Ethereum: 81PTSP744 Polygon: JVM0S87GB", "Ethereum G8GJ8R47H
+# Polygon DRVJRN9WZ", "Flow (deprecated) P7H2X1B9H", "8F9FV1RW0 Ethereum, Polygon, Base 4T8Q7PXDR Stellar".
+# Here a code is nine capital letters or digits, and the text before, between and after the codes holds
+# network names only: up to _NETWORK_WORDS words, or a list of names of up to _NAME_WORDS words each, set
+# apart by commas or semicolons, so a sentence with a code in it is no such list. White papers notified to
+# ESMA's register and read on 2026-12-16 list DTIs this way; the template asks for the code of "each of the
+# several crypto assets". An answer that describes a code after a spaced dash ("SYNTH0001 - token") is a list
+# of described codes (_described_items), whose every item must be a code.
+_LISTED_DTI = re.compile(r"(?<![\w-])[A-Z0-9]{9}(?![\w-])")
+_NETWORK_WORDS = 5
+_NAME_WORDS = 3
+
+
+def _network_names(text: str) -> bool:
+    """Whether a text between the codes of a DTI list holds network names only (_LISTED_DTI)."""
+    text = _BRACKETED.sub(" ", text)
+    if len(re.findall(r"[^\W_]+", text)) <= _NETWORK_WORDS:
+        return True
+    return all(len(re.findall(r"[^\W_]+", name)) <= _NAME_WORDS for name in re.split(r"[,;]", text))
+
+
+def _network_dtis(answer: str) -> tuple[str, ...]:
+    """The DTIs of an answer that lists them with the names of their networks (_LISTED_DTI), or ()."""
+    codes = _LISTED_DTI.findall(answer)
+    if not codes or _SPACED_DASH.search(answer):
+        return ()
+    if not all(_network_names(text) for text in _LISTED_DTI.split(answer)):
+        return ()
+    return tuple(codes)
+
+
 def extract_dti_codes(answer: str) -> tuple[str, ...]:
-    """Return normalized 9-character ISO 24165 DTI codes parsed from a DTI field answer."""
+    """Return normalized 9-character ISO 24165 DTI codes parsed from a DTI field answer, also from a list
+    that names each code's network (_network_dtis)."""
     bare = _bare(answer)
     if not bare:
         return ()
     items = _described_items(_LABEL_WORDS.sub("", bare))
-    return tuple(item.upper() for item in items if _DTI.match(item))
+    return tuple(item.upper() for item in items if _DTI.match(item)) or _network_dtis(bare)
 
 
 def _code_head(answer: str) -> list[str]:
     """The codes an answer opens with, before a description: "ATTR - admission to trading" gives ["ATTR"]."""
     head = re.split(r"\s[-\u2013\u2014]\s|\s?[:(\u2013\u2014]", _bare(answer), maxsplit=1)[0]
     return _items(head)
+
+
+@cache
+def _codes_by_name() -> dict[str, str]:
+    """Each name of a code (CODE_NAMES), as its words, with the code it stands for."""
+    return {" ".join(_words(name)): code for code, names in CODE_NAMES.items() for name in names}
+
+
+def _code_of(item: str, allowed: set[str]) -> str | None:
+    """The code of the closed list that an item gives, written as the code or as one of its names ("Modify",
+    "offer to the public"), in capitals; None for any other item."""
+    if item.upper() in allowed:
+        return item.upper()
+    code = _codes_by_name().get(" ".join(_words(item)))
+    return code if code in allowed else None
 
 
 def type_issue(field: FieldType, answer: str) -> str | None:
@@ -516,7 +658,8 @@ def type_issue(field: FieldType, answer: str) -> str | None:
         return None
     if kind == DTI:
         items = _described_items(_LABEL_WORDS.sub("", bare))
-        return None if items and all(_DTI.match(item) for item in items) else "dti"
+        listed = items and all(_DTI.match(item) for item in items)
+        return None if listed or _network_dtis(bare) else "dti"
     if kind == CURRENCY:
         items = _described_items(bare)
         return None if items and all(item in ISO_4217 for item in items) else "currency"
@@ -537,7 +680,7 @@ def type_issue(field: FieldType, answer: str) -> str | None:
         if {"TRUE", "FALSE"} <= allowed:
             allowed |= {"RICHTIG", "FALSCH"}
         items = _code_head(answer)
-        return None if items and all(item.upper() in allowed for item in items) else "codes"
+        return None if items and all(_code_of(item, allowed) for item in items) else "codes"
     if kind == MEMBER_STATES:
         if _ALL_STATES.match(bare):
             return None
@@ -593,6 +736,18 @@ def _expected(field: FieldType, is_de: bool) -> str:
     return german if is_de else english
 
 
+# Added to an issue on a field whose value the check read from its Inline XBRL facts (tagged_values in
+# tag_text.py, owner decision of 2026-12-16).
+TAGGED_VALUE_NOTE = (
+    " The value was read from the field's Inline XBRL fact.",
+    " Der Wert wurde aus dem Inline-XBRL-Fakt des Felds gelesen.",
+)
+
+
+def _tagged_note(number: str, tagged: frozenset[str], is_de: bool) -> str:
+    return TAGGED_VALUE_NOTE[1 if is_de else 0] if number in tagged else ""
+
+
 _LEI_REASONS = {
     "lei_none": ("no LEI-shaped code was found", "kein Code in LEI-Form gefunden"),
     "lei_malformed": (
@@ -613,14 +768,20 @@ def field_type_issues(
     is_de: bool,
     *,
     code_lists: bool,
+    tagged: Mapping[str, str] | None = None,
 ) -> tuple[list[str], int]:
     """The issues of the typed fields of the regime's table, either the code lists or the other data types,
     and how many such fields the draft carries under their number and template name.
 
     A field whose label is not the template's name for its number is skipped: the draft numbers its fields
-    otherwise. A field that is empty, holds only a placeholder or is marked not applicable is not checked;
-    the other checks report a missing answer.
+    otherwise. A field that is empty, holds only a placeholder or is marked not applicable, also where it
+    gives the reason after the mark ("N/A - no cap", "This field does not apply.", "Not available.";
+    opens_not_applicable), is not checked; the other checks report a missing answer.
+
+    ``tagged`` holds the value that the Inline XBRL facts of a field report (tagged_values in tag_text.py);
+    for such a field that value is checked in place of the answer, and an issue says so.
     """
+    tagged = tagged or {}
     names = FIELD_NAMES[regime]
     issues: list[str] = []
     present = 0
@@ -631,9 +792,10 @@ def field_type_issues(
         if not label_fits(labels.get(number, ""), own_names):
             continue
         present += 1
-        for line in str(answers[number]).split("\n"):
+        text = tagged.get(number, str(answers[number]))
+        for line in text.split("\n"):
             answer = strip_name(line, own_names)
-            if _blank(answer) or is_not_applicable(answer):
+            if _blank(answer) or opens_not_applicable(answer):
                 continue
             reason = type_issue(field, answer)
             if reason is None:
@@ -642,10 +804,11 @@ def field_type_issues(
             expected = _expected(field, is_de)
             detail = _NUMBER_REASONS.get(reason) or _LEI_REASONS.get(reason)
             suffix = f": {detail[1] if is_de else detail[0]}" if detail else ""
+            note = _tagged_note(number, frozenset(tagged), is_de)
             issues.append(
-                f"Feld {name} entspricht nicht dem Typ der Vorlage, die {expected} verlangt{suffix}."
+                f"Feld {name} entspricht nicht dem Typ der Vorlage, die {expected} verlangt{suffix}.{note}"
                 if is_de
-                else f"Field {name} does not hold {expected}{suffix}."
+                else f"Field {name} does not hold {expected}{suffix}.{note}"
             )
             break
     return issues, present
@@ -701,14 +864,157 @@ def field_flag(number: str, answer: str, regime: WhitepaperType) -> bool | None:
 
 
 def field_codes(number: str, answer: str, regime: WhitepaperType) -> set[str]:
-    """The codes of the field's closed list that its answer opens with, in capitals."""
+    """The codes of the field's closed list that its answer opens with, in capitals, each written as the code
+    or as one of its names (CODE_NAMES)."""
     allowed = {code.upper() for code in FIELD_TYPES[regime][number].codes}
     return {
-        item.upper()
+        code
         for line in _own_lines(number, answer, regime)
         for item in _code_head(line)
-        if item.upper() in allowed
+        if (code := _code_of(item, allowed))
     }
+
+
+# --- Values for comparing language versions ----------------------------------------------------------------
+
+# A number whose one separator stands before exactly three digits: "1.000" is one thousand in a German draft
+# and one in an English one, so both readings count.
+_AMBIGUOUS_GROUP = re.compile(r"^[+-]?\d{1,3}[.,]\d{3}$")
+
+
+@cache
+def _state_codes() -> dict[str, str]:
+    codes = {}
+    for code, names in MEMBER_STATES_BY_CODE.items():
+        for name in names:
+            words = _words(name)
+            codes[" ".join(words[1:] if words[:1] == ["the"] else words)] = "GR" if code == "EL" else code
+    return codes
+
+
+def _plain(value: Decimal) -> str:
+    return format(value.normalize(), "f")
+
+
+def number_readings(text: str) -> list[frozenset[str]] | None:
+    """The readings of each number the text writes, in plain notation: "1.000" gives one thousand and one, as
+    a group of three digits after one separator could be either. None where a number cannot be read or the
+    text writes none."""
+    readings = []
+    for token in _NUMBER_TOKEN.findall(text):
+        value, _problem = read_number(token)
+        if value is None:
+            return None
+        options = {_plain(value)}
+        if _AMBIGUOUS_GROUP.match(token):
+            sign = "-" if token.startswith("-") else ""
+            options.add(_plain(Decimal(sign + re.sub(r"[^\d]", "", token))))
+            options.add(_plain(Decimal(sign + re.sub(r"[^\d]", ".", token.lstrip("+-")))))
+        readings.append(frozenset(options))
+    return readings or None
+
+
+def _single(values) -> list[frozenset[str]] | None:
+    return [frozenset({value}) for value in values] or None
+
+
+def comparable_value(number: str, answer: str, regime: WhitepaperType) -> tuple[frozenset[str], ...] | None:
+    """The value of a typed field in a form that does not depend on the language of the draft: one set of
+    readings per item (a code, an ISO date, a number, a flag), sorted. Two language versions give the same
+    value where their items pair off with a reading in common; a number such as "1.000" has two readings.
+    None where the field has neither a data type nor a closed list (free text, the predefined texts, the
+    languages), or where the answer is empty, unanswered or cannot be read as its type, which
+    ITS.FIELD_FORMATS and ITS.CODE_LISTS report.
+
+    The sustainability indicators of Delegated Regulation (EU) 2025/422 count with their dates, amounts of
+    energy (in kWh) and other figures.
+    """
+    field = FIELD_TYPES[regime].get(number)
+    indicator = SUSTAINABILITY_FIELDS.get(number)
+    if field is None and indicator is not None:
+        english, german, kind = indicator
+        text = strip_name(answer, (english, german))
+        if _blank(text) or is_placeholder(text) or is_not_applicable(text):
+            return None
+        if kind == DATE:
+            readings = _single(sorted(day.isoformat() for day in iso_dates_in(text)))
+        elif kind in (ENERGY_KWH, ENERGY_OR_PERCENTAGE) and _UNIT.search(text):
+            kwh, _reasons = energy_kwh(text)
+            readings = None if kwh is None else _single([_plain(kwh)])
+        elif kind in (ENERGY_KWH, ENERGY_OR_PERCENTAGE, PERCENTAGE, QUANTITY):
+            readings = number_readings(text)
+        else:
+            return None
+        return None if readings is None else tuple(sorted(readings, key=sorted))
+    utility = number == UTILITY_FIELD and regime is WhitepaperType.OTHER
+    if field is None and not utility:
+        return None
+    lines = _own_lines(number, answer, regime)
+    if not lines and not utility:
+        return None
+    text = "\n".join(lines)
+    kind = FLAG if field is None else field.kind
+    readings: list[frozenset[str]] | None
+    if kind == FLAG:
+        flag = field_flag(number, answer, regime)
+        readings = None if flag is None else _single(["true" if flag else "false"])
+    elif kind in (AMOUNT, INTEGER, DECIMAL):
+        # A German version may write the German number form, which ITS.FIELD_FORMATS reports; its value is
+        # still read.
+        readings = number_readings(text)
+    elif any(type_issue(field, line) for line in lines):
+        return None
+    elif kind == DATE:
+        readings = _single(sorted(day.isoformat() for day in iso_dates_in(text)))
+    elif kind == DURATION:
+        readings = _single(str(int(days)) for days in re.findall(r"\d+", text))
+    elif kind == LEI:
+        readings = _single(sorted({code.upper() for code in _LEI_LIKE.findall(text)}))
+    elif kind == DTI:
+        readings = _single(sorted({code for line in lines for code in extract_dti_codes(line)}))
+    elif kind in (CURRENCY, CURRENCY_OR_DTI):
+        readings = _single(sorted({item.upper() for line in lines for item in _described_items(_bare(line))}))
+    elif kind == MIC:
+        items = (_described_items(_LABEL_WORDS.sub("", _bare(line))) for line in lines)
+        readings = _single(sorted({item.upper() for group in items for item in group}))
+    elif kind == CODES:
+        readings = _single(sorted(field_codes(number, answer, regime)))
+    elif kind == MEMBER_STATES:
+        if all(_ALL_STATES.match(_bare(line)) for line in lines):
+            readings = _single(["ALL"])
+        else:
+            codes = set()
+            for item in (item for line in lines for item in _described_items(_bare(line))):
+                words = _words(item)
+                name = " ".join(words[1:] if words[:1] == ["the"] else words)
+                code = item.upper() if item.isupper() and item.upper() in MEMBER_STATES_BY_CODE else None
+                code = code or _state_codes().get(name)
+                if code is None:
+                    return None
+                codes.add("GR" if code == "EL" else code)
+            readings = _single(sorted(codes))
+    else:
+        return None
+    return None if readings is None else tuple(sorted(readings, key=sorted))
+
+
+def same_value(first: tuple[frozenset[str], ...], second: tuple[frozenset[str], ...]) -> bool:
+    """True if the items of two values from comparable_value pair off, each pair with a reading in common."""
+    if len(first) != len(second):
+        return False
+    partner: dict[int, int] = {}
+
+    def place(index: int, seen: set[int]) -> bool:
+        for other, readings in enumerate(second):
+            if other in seen or not first[index] & readings:
+                continue
+            seen.add(other)
+            if other not in partner or place(partner[other], seen):
+                partner[other] = index
+                return True
+        return False
+
+    return all(place(index, set()) for index in range(len(first)))
 
 
 # --- Sustainability indicators (Delegated Regulation (EU) 2025/422) ----------------------------------------
@@ -812,8 +1118,14 @@ def _is_indicator_answered(answer: str) -> bool:
     return bool(answer.strip()) and not is_placeholder(answer) and not is_not_applicable(answer)
 
 
-def _format_issue(number: str, answer: str, is_de: bool) -> str | None:
-    """The format issue of an answered indicator S.6, S.7, S.10 to S.14, or S.17 to S.32."""
+def _format_issue(number: str, answer: str, is_de: bool, tagged: frozenset[str] = frozenset()) -> str | None:
+    """The format issue of an answered indicator S.6, S.7, S.10 to S.14, or S.17 to S.32, with the note of
+    TAGGED_VALUE_NOTE where the value was read from the field's facts."""
+    issue = _plain_format_issue(number, answer, is_de)
+    return None if issue is None else issue + _tagged_note(number, tagged, is_de)
+
+
+def _plain_format_issue(number: str, answer: str, is_de: bool) -> str | None:
     kind = SUSTAINABILITY_FIELDS[number][2]
     name = _indicator_name(number, is_de)
     if kind == DATE:
@@ -874,7 +1186,9 @@ def _format_issue(number: str, answer: str, is_de: bool) -> str | None:
     return f"Field {name} does not hold {expected[0]}: {detail[0]}."
 
 
-def sustainability_issues(answers: Mapping[str, str], is_de: bool) -> tuple[list[str], bool]:
+def sustainability_issues(
+    answers: Mapping[str, str], is_de: bool, tagged: Mapping[str, str] | None = None
+) -> tuple[list[str], bool]:
     """The issues of the indicators S.1 to S.36, and whether any of S.1 to S.9 holds an answer.
 
     S.1 to S.9 are mandatory (Art. 4(1) and Table 2 of the Annex to Delegated Regulation (EU) 2025/422).
@@ -882,7 +1196,14 @@ def sustainability_issues(answers: Mapping[str, str], is_de: bool) -> tuple[list
     voluntary disclosure of S.10-S.11 requires S.15 and S.12-S.14 requires S.16 (Art. 4(2) subpara. 2), and
     forms are checked wherever answered. Table 4 (S.17 to S.36) is optional (Art. 4(3)), with source fields
     S.33 to S.36 required for any disclosed optional group.
+
+    ``tagged`` holds the value that the Inline XBRL facts of an answered indicator report (tagged_values in
+    tag_text.py); the forms, the order of S.6 and S.7 and the threshold of S.8 are read from it, and an issue
+    on such a field says so. Whether a field is answered is read from the answer a reader sees.
     """
+    read = frozenset(tagged or {})
+    shown = answers
+    answers = {**answers, **(tagged or {})}
     issues: list[str] = []
     answered = False
     basis_en, basis_de = "Art. 4(1) of Delegated Regulation (EU) 2025/422", "Art. 4 Abs. 1 VO (EU) 2025/422"
@@ -895,7 +1216,7 @@ def sustainability_issues(answers: Mapping[str, str], is_de: bool) -> tuple[list
                 answered = True
             continue
         answered = True
-        if issue := _format_issue(number, answer, is_de):
+        if issue := _format_issue(number, answer, is_de, read):
             issues.append(issue)
     start, end = (_indicator_answer(answers, number) for number in ("S.6", "S.7"))
     if (
@@ -903,29 +1224,62 @@ def sustainability_issues(answers: Mapping[str, str], is_de: bool) -> tuple[list
         and is_iso_date(end)
         and date.fromisoformat(_bare(start)) > date.fromisoformat(_bare(end))
     ):
+        note = _tagged_note("S.6", read, is_de) or _tagged_note("S.7", read, is_de)
         issues.append(
-            "Der Beginn des Zeitraums (S.6) liegt nach seinem Ende (S.7)."
+            f"Der Beginn des Zeitraums (S.6) liegt nach seinem Ende (S.7).{note}"
             if is_de
-            else "The beginning of the period (S.6) is later than its end (S.7)."
+            else f"The beginning of the period (S.6) is later than its end (S.7).{note}"
         )
 
     energy = _indicator_answer(answers, "S.8")
     kwh: Decimal | None = None
+    # Where the tagged value of S.8 is read, the answer's amount also counts for the threshold, so that S.10
+    # to S.16 are required where either exceeds it (the tag check reports where the two differ).
+    shown_kwh = energy_kwh(_indicator_answer(shown, "S.8"))[0] if "S.8" in read else None
     if not _presence_issue("S.8", energy, is_de, basis_en, basis_de):
         kwh, reasons = energy_kwh(energy)
         if reasons:
             name = _indicator_name("S.8", is_de)
             details = "; ".join(_ENERGY_REASONS[reason][1 if is_de else 0] for reason in reasons)
+            note = _tagged_note("S.8", read, is_de)
             issues.append(
-                f"Feld {name} enthält keine Menge in Kilowattstunden (kWh) {{DEZIMALWERT-18/5}}: {details}."
+                f"Feld {name} enthält keine Menge in Kilowattstunden (kWh) {{DEZIMALWERT-18/5}}: "
+                f"{details}.{note}"
                 if is_de
                 else f"Field {name} does not hold an amount in kilowatt-hours (kWh) {{DECIMAL-18/5}}: "
-                f"{details}."
+                f"{details}.{note}"
             )
 
     supplementary = {number: _indicator_answer(answers, number) for number in SUPPLEMENTARY_INDICATORS}
     basis_en, basis_de = "Art. 4(2) of Delegated Regulation (EU) 2025/422", "Art. 4 Abs. 2 VO (EU) 2025/422"
-    if kwh is not None and kwh > ENERGY_THRESHOLD_KWH:
+    over = any(value is not None and value > ENERGY_THRESHOLD_KWH for value in (kwh, shown_kwh))
+    if kwh is not None and shown_kwh is not None and (kwh > ENERGY_THRESHOLD_KWH) != (
+        shown_kwh > ENERGY_THRESHOLD_KWH
+    ):
+        tagged_over = kwh > ENERGY_THRESHOLD_KWH
+        if is_de:
+            which = (
+                "Der getaggte Wert von Feld S.8 überschreitet 500 000 kWh, die Menge in der Antwort nicht"
+                if tagged_over
+                else "Die Menge in der Antwort auf Feld S.8 überschreitet 500 000 kWh, ihr getaggter Wert "
+                "nicht"
+            )
+            issues.append(
+                f"{which}; die Felder S.10 bis S.16 werden als erforderlich geprüft (Art. 4 Abs. 2 VO (EU) "
+                "2025/422), und ITS.TAG_TEXT_CONSISTENCY meldet die Abweichung."
+            )
+        else:
+            which = (
+                "The tagged value of field S.8 exceeds 500 000 kWh, the amount its answer shows does not"
+                if tagged_over
+                else "The amount the answer to field S.8 shows exceeds 500 000 kWh, its tagged value does "
+                "not"
+            )
+            issues.append(
+                f"{which}; fields S.10 to S.16 are checked as required (Art. 4(2) of Delegated Regulation "
+                "(EU) 2025/422), and ITS.TAG_TEXT_CONSISTENCY reports the difference."
+            )
+    if over:
         for number, answer in supplementary.items():
             if presence := _presence_issue(number, answer, is_de, basis_en, basis_de):
                 issues.append(presence)
@@ -940,14 +1294,14 @@ def sustainability_issues(answers: Mapping[str, str], is_de: bool) -> tuple[list
             "of Delegated Regulation (EU) 2025/422) cannot be decided, because field S.8 holds no readable "
             "amount."
         )
-    if kwh is None or kwh <= ENERGY_THRESHOLD_KWH:
+    if not over:
         for source_num, triggers in SUPPLEMENTARY_SOURCE_GROUPS:
             if any(_is_indicator_answered(supplementary[t]) for t in triggers) and (
                 presence := _presence_issue(source_num, supplementary[source_num], is_de, basis_en, basis_de)
             ):
                 issues.append(presence)
     for number, answer in supplementary.items():
-        if _is_indicator_answered(answer) and (issue := _format_issue(number, answer, is_de)):
+        if _is_indicator_answered(answer) and (issue := _format_issue(number, answer, is_de, read)):
             issues.append(issue)
 
     optional = {number: _indicator_answer(answers, number) for number in OPTIONAL_INDICATORS}
@@ -959,7 +1313,7 @@ def sustainability_issues(answers: Mapping[str, str], is_de: bool) -> tuple[list
         ):
             issues.append(presence)
     for number, answer in optional.items():
-        if _is_indicator_answered(answer) and (issue := _format_issue(number, answer, is_de)):
+        if _is_indicator_answered(answer) and (issue := _format_issue(number, answer, is_de, read)):
             issues.append(issue)
     return issues, answered
 
@@ -975,15 +1329,19 @@ def typed_fields(regime: WhitepaperType, code_lists: bool) -> dict[str, FieldTyp
 
 __all__ = [
     "CODES",
+    "calendar_date_readings",
+    "calendar_dates_in",
     "field_codes",
     "field_flag",
     "field_holds",
     "ENERGY_KWH",
     "energy_kwh",
     "field_type_issues",
+    "has_calendar_date",
     "is_iso_date",
     "iso_dates_in",
     "label_fits",
+    "number_readings",
     "predefined_text_issues",
     "read_number",
     "strip_name",

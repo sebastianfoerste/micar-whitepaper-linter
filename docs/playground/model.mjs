@@ -58,9 +58,15 @@ export function displayCitation(finding) {
 
 // iXBRL is a file-format check; adding a JSON section cannot satisfy it.
 export const FORMAT_GATE_RULES = new Set(["COMMON.IXBRL_TAGGING"]);
-// The LEI rules read every section. The report anchors them to "issuer" for line mapping (ADR 0007),
-// which says nothing about where the LEI is, or whether the draft has an issuer section at all.
-export const ALL_SECTION_RULES = new Set(["COMMON.LEI_CHECK_DIGITS", "COMMON.LEI_CONSISTENCY"]);
+// The LEI rules and the future-value rules read every section. The report anchors them to "issuer" (ADR 0007)
+// and "summary" (rules/future_value.py) for line mapping, which says nothing about where the LEI or the wording
+// is, or whether the draft has that section at all. ALL_SECTION_RULES in ci_outputs.py keeps the same list.
+export const ALL_SECTION_RULES = new Set([
+  "COMMON.LEI_CHECK_DIGITS",
+  "COMMON.LEI_CONSISTENCY",
+  "ANNEX_I.FUTURE_VALUE",
+  "ANNEX_II.FUTURE_VALUE",
+]);
 
 // The section key "Inspect section" selects, or null. Section navigation reads JSON keys, which an
 // XHTML draft does not have, and a rule that reads no section or every section points to none.

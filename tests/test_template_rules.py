@@ -265,8 +265,9 @@ def test_every_regime_runs_the_template_rules_with_stable_ids():
 
 def test_the_template_rule_ids_do_not_collide_with_other_rules():
     for regime in WhitepaperType:
-        # RTS.CLASSIFICATION_DATA has its own tests (test_classification_data.py).
-        own = (*TEMPLATE_RULE_IDS, "RTS.CLASSIFICATION_DATA")
+        # RTS.CLASSIFICATION_DATA and ITS.TAG_TEXT_CONSISTENCY have their own tests (test_classification_data.py,
+        # test_tag_text.py).
+        own = (*TEMPLATE_RULE_IDS, "RTS.CLASSIFICATION_DATA", "ITS.TAG_TEXT_CONSISTENCY")
         others = [rule.rule_id for rule in RULESETS[regime] if rule.rule_id not in own]
         assert not any(rule_id.startswith(("ITS.", "RTS.")) for rule_id in others)
 
@@ -317,7 +318,7 @@ def test_field_template_rules_do_not_run_on_a_json_draft(tmp_path, regime):
     assert "ITS.NOTIFICATION_DATE_FORMAT" in ran
     notes = [warning for warning in report.warnings if warning.startswith("Field-level checks")]
     assert len(notes) == 1
-    assert "6 template checks did not run" in notes[0]
+    assert "7 template checks did not run" in notes[0]
 
 
 def test_json_draft_without_the_sections_has_no_template_field_findings(tmp_path):
@@ -331,7 +332,7 @@ def test_german_json_draft_gets_the_note_in_german(tmp_path):
     notes = [warning for warning in report.warnings if "Feldebene" in warning]
     assert len(notes) == 1
     assert notes[0].startswith("Die Prüfungen auf Feldebene nach den Vorlagen der Durchführungsverordnung (EU) 2024/2984")
-    assert "6 Vorlagenprüfungen nicht" in notes[0]
+    assert "7 Vorlagenprüfungen nicht" in notes[0]
     assert not any(warning.startswith("Field-level checks") for warning in report.warnings)
 
 
@@ -596,6 +597,14 @@ def _formats(tmp_path, rows, regime=OTHER, **kwargs):
         ("F.13", "DTI: S9NTH0DT1", "pass"),
         ("F.13", "applied for", "review"),
         ("F.13", "N/A", "pass"),
+        # An answer that opens by saying the item does not apply, with or without its reason (opens_not_applicable).
+        ("F.13", "Not available.", "pass"),
+        ("E.12", "N/A \u2013 no cap", "pass"),
+        ("E.12", "Not applicable as the supply of the synthetic token is not limited", "pass"),
+        ("A.6", "This field does not apply.", "pass"),
+        ("E.12", "Unlimited, see the terms of the offer", "review"),
+        # Several DTIs with the names of their networks (validation run of 2026-12-16).
+        ("F.13", "Examplechain: S9NTH0DT1 Second Net: S9NTH0DT2", "pass"),
         ("F.13", "TBD", "pass"),
     ],
 )
@@ -657,13 +666,22 @@ def _codes(tmp_path, rows, regime=OTHER, **kwargs):
     [
         ("E.1", "ATTR - admission to trading", "pass"),
         ("E.1", "OTPC, ATTR", "pass"),
-        ("E.1", "Admission to trading", "review"),
+        # The template's description of a code, or the taxonomy label of its member, stands for the code.
+        ("E.1", "Admission to trading", "pass"),
+        ("E.1", "offer to the public and admission to trading", "pass"),
+        ("E.1", "Admission", "review"),
         ("E.13", "ALL", "pass"),
-        ("E.13", "retail investors", "review"),
+        ("E.13", "retail investors", "pass"),
+        ("E.13", "Kleinanleger", "pass"),
+        ("E.13", "retail clients", "review"),
         ("E.32", "NTAV", "pass"),
         ("F.4", "ARTW", "review"),
         ("F.5", "ERROR", "pass"),
-        ("F.5", "New", "review"),
+        ("F.5", "New", "pass"),
+        ("F.5", "Änderung", "pass"),
+        ("F.5", "Modified", "review"),
+        ("F.4", "Other crypto-asset token white paper", "pass"),
+        ("F.4", "E-money token white paper", "review"),
         ("F.18", "DE", "pass"),
         ("F.18", "Deutschland", "pass"),
         ("F.18", "Switzerland", "review"),
@@ -678,7 +696,7 @@ def test_code_lists_of_table_2(tmp_path, field, answer, status):
 
 
 def test_code_list_issue_lists_the_codes(tmp_path):
-    finding = _codes(tmp_path, _with(TABLE_2_TYPED, "E.13", "retail investors"))
+    finding = _codes(tmp_path, _with(TABLE_2_TYPED, "E.13", "retail clients"))
     assert finding.issues == (
         "Field E.13 (Targeted holders) does not hold a code of the template's list (RETL, PROF, ALL).",
     )
@@ -693,7 +711,14 @@ def test_code_list_issue_lists_the_codes(tmp_path):
         (ART, TABLE_3_TYPED, "B.7", "OTHR", "review"),
         (EMT, TABLE_4_TYPED, "B.4", "EMTW", "pass"),
         (EMT, TABLE_4_TYPED, "B.4", "ARTW", "review"),
-        (EMT, TABLE_4_TYPED, "C.1", "Offer to the public", "review"),
+        (EMT, TABLE_4_TYPED, "C.1", "Offer to the public", "pass"),
+        (EMT, TABLE_4_TYPED, "C.1", "Offer to public", "pass"),
+        (EMT, TABLE_4_TYPED, "C.1", "Public offer", "review"),
+        (EMT, TABLE_4_TYPED, "B.4", "E-money token white paper", "pass"),
+        (EMT, TABLE_4_TYPED, "B.4", "Asset-referenced token white paper", "review"),
+        (EMT, TABLE_4_TYPED, "B.5", "Modify", "pass"),
+        (ART, TABLE_3_TYPED, "A.17", "Exemption in accordance with Article 17", "pass"),
+        (ART, TABLE_3_TYPED, "C.23", "With a firm commitment basis", "pass"),
     ],
 )
 def test_code_lists_of_tables_3_and_4(tmp_path, regime, rows, field, answer, status):

@@ -30,7 +30,7 @@ def finding_lines(report: Report, source_path: Path) -> dict[str, int]:
         for finding in report.findings:
             offset = offsets.get(finding.rule.section)
             lines[finding.rule.rule_id] = text.count("\n", 0, offset) + 1 if offset is not None else 1
-    elif suffix in (".xhtml", ".html"):
+    elif suffix in (".xhtml", ".html") and report.document_kind == "white_paper":
         # A numbered-field layout takes its sections from template fields, not headings,
         # so a title heading must not be mistaken for a section anchor.
         heading_lines = {} if _is_numbered_layout(source_path) else _xhtml_heading_lines(source_path)

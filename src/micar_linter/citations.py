@@ -7,20 +7,31 @@ becomes ``Annex I, Part A``. The conversion is a fixed term mapping with no
 legal interpretation; ``tests/test_citations.py`` pins it for every rule.
 
 Links point to the cited act on EUR-Lex (act level, English), not to a
-specific article: article anchors are only added once verified.
+specific article: article anchors are only added once verified. Guidelines are
+not on EUR-Lex; the Joint Guidelines JC/GL/2024/28 link to the ESAs' English
+final report, which holds their text (GUIDELINE_URLS, ADR 0013).
 """
 
 from __future__ import annotations
 
 import re
 
-# Act-level ELI links for every act the rules cite.
+# Act-level ELI links for every act the rules cite. scripts/citation_watch.py polls the Publications Office
+# for amendments of each of them, so every entry needs its CELEX number in citation_watch_baseline.json.
 ACT_URLS: dict[str, str] = {
     "MiCAR": "https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng",
     "VO (EU) 2024/2984": "https://eur-lex.europa.eu/eli/reg_impl/2024/2984/oj/eng",
     "VO (EU) 2025/421": "https://eur-lex.europa.eu/eli/reg_del/2025/421/oj/eng",
     "VO (EU) 2025/422": "https://eur-lex.europa.eu/eli/reg_del/2025/422/oj/eng",
     "Richtlinie 2009/110/EG": "https://eur-lex.europa.eu/eli/dir/2009/110/oj/eng",
+}
+# The text of the guidelines the rules cite. Guidelines have no CELEX number, so the citation watch does not
+# cover them; a revision of the guidelines needs checking by hand.
+GUIDELINE_URLS: dict[str, str] = {
+    "JC/GL/2024/28": (
+        "https://eba.europa.eu/sites/default/files/2024-12/f4d876e5-5351-4314-b45f-ac3cd702f95b/"
+        "Joint%20ESA%20Final%20Report%20on%20Art%2097%20Guidelines%20MiCAR.pdf"
+    ),
 }
 
 _ORDINALS = {"1": "first", "2": "second", "3": "third", "4": "fourth"}
@@ -48,7 +59,8 @@ def to_english(citation: str) -> str:
         lambda m: f", {_ORDINALS.get(m.group(1), m.group(1) + 'th')} subparagraph",
         text,
     )
-    # Buchst. d -> , point (d)
+    # Buchst. d bis j -> , points (d) to (j); Buchst. d -> , point (d)
+    text = re.sub(r" Buchst\. ([a-z]) bis ([a-z])\b", r", points (\1) to (\2)", text)
     text = re.sub(r" Buchst\. ([a-z])", r", point (\1)", text)
     # A single numbered point of an article paragraph keeps its brackets: Art. 3(1) Nr. 34 -> Art. 3(1), point
     # (34). A list of points ("Nr. 9, 15 und 16") or a point with a letter ("Nr. 10 Buchst. c", by now
@@ -75,6 +87,9 @@ def to_english(citation: str) -> str:
     # Anhang VO (EU) 2025/421 -> Annex to Regulation (EU) 2025/421 (an act with one unnumbered Annex)
     text = re.sub(r"\bAnhang (?=VO \(EU\))", "Annex to ", text)
     text = re.sub(r"Anhang ([IVX]+)", r"Annex \1", text)
+    # Anhang A of guidelines -> Annex A (after the Roman numerals, so Anhang I stays Annex I)
+    text = re.sub(r"\bAnhang ([A-Z])\b", r"Annex \1", text)
+    text = text.replace("Gemeinsame Leitlinien", "Joint Guidelines")
     text = re.sub(r",? Teil ([A-Z])", r", Part \1", text)
     text = text.replace(" i.V.m. ", " in conjunction with ")
     text = text.replace("VO (EU)", "Regulation (EU)")
@@ -88,6 +103,7 @@ def render(citation: str, style: str = "en") -> str:
 
 
 def source_urls(citation: str) -> list[str]:
-    """EUR-Lex links for the acts named in a citation, in order of appearance."""
-    found = sorted((citation.find(name), url) for name, url in ACT_URLS.items() if name in citation)
+    """Links for the acts and guidelines named in a citation, in order of appearance."""
+    sources = {**ACT_URLS, **GUIDELINE_URLS}
+    found = sorted((citation.find(name), url) for name, url in sources.items() if name in citation)
     return [url for _, url in found]

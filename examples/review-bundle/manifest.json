@@ -1,6 +1,6 @@
 {
   "schema": "micar-whitepaper-linter.artifact-manifest.v1",
-  "generated_at": "2026-12-13T20:02:46.594590+00:00",
+  "generated_at": "2026-12-15T20:39:05.399358+00:00",
   "source": {
     "path": "examples/art-stablecoin.json",
     "sha256": "eb1fa481e730137719b20c81986c85a1a5343fc350f8e149ef1c55402df01024"
@@ -8,7 +8,7 @@
   "report": {
     "title": "Synthetic EuroStable ART White Paper",
     "whitepaper_type": "art",
-    "passed": 17,
+    "passed": 18,
     "review": 3,
     "missing": 1,
     "blockers": 4,
@@ -22,32 +22,32 @@
   "outputs": [
     {
       "path": "dist/review-bundle/compliance-checklist.md",
-      "sha256": "da63391e3cbe1e24a5921d54ef9a32b714dfadaa714bf7f7af02ee65c1e61daa",
+      "sha256": "5786f6e8eaca8638b917f191a799a49a347530a457ee1d55fa61cbfef4415b1a",
       "role": "compliance_checklist"
     },
     {
       "path": "dist/review-bundle/remediation-checklist.json",
-      "sha256": "429b4c8733b71168083bf0ec47a59e45d5726472d69fde11566ce0ee1beac6c4",
+      "sha256": "479f19450c7118ae5a04beb7981c2f8e53b1290d0c2ab2b116e97879b042e446",
       "role": "remediation_checklist"
     },
     {
       "path": "dist/review-bundle/coverage-matrix.json",
-      "sha256": "802c7316842548a6570cabe3a3eec9a31ca7ea7d1b82dc86d9c9db83b372b249",
+      "sha256": "f41887e2450c239641cc1446be15c1d2b15b78e89291813500d634ad99ae9f00",
       "role": "coverage_matrix"
     },
     {
       "path": "dist/review-bundle/review-table.json",
-      "sha256": "53d15e738c77cc0090ea3a58d9fd646325691ad47a285f67ba260a40ad19364c",
+      "sha256": "c901f757bd1c70721bb1c274e462e743a47ab4bc5ffa444edaf23001fa9649f3",
       "role": "review_table_json"
     },
     {
       "path": "dist/review-bundle/review-table.md",
-      "sha256": "a4c47a96a83d397a28ccde55316b1b7cd8efd8fb6bf097978f46a4b46dc86c1c",
+      "sha256": "0533cfc15b2cfd670a7cf2056682ab99f7db804d8e8241bd5577177adc152385",
       "role": "review_table_markdown"
     },
     {
       "path": "dist/review-bundle/reviewer-signoff.md",
-      "sha256": "b268080e0ccd2e14d1f666d2f303a1ed2b5ca63246ad3991f8503c1de974b272",
+      "sha256": "3a215c8bd462b3d4df72f8c6e415d3a13f218422c5f0d083c4f5a078e96eb4aa",
       "role": "lawyer_signoff"
     }
   ],
@@ -64,6 +64,6 @@
     "notice": "Automated linter output requires substantive lawyer review before external use."
   },
   "review_notice": "Manifest proves local artifact integrity only. It is not a legal opinion, signature, notification, or filing approval.",
-  "overall_digest": "b4631f15d0e6acfca05a675a55d1485aa5b78a608ab22382129b9da44c939125",
+  "overall_digest": "27c5e6e5dae9812d2157b5c9f66ea206786bbf0e9b8abf2ead6a694768ba1b6a",
   "bundle_schema": "micar-whitepaper-linter.review-bundle.v1"
 }
