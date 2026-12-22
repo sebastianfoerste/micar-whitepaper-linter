@@ -1970,8 +1970,39 @@ def test_opening_broken_after_a_unicode_hyphen_is_read_whole(
             "Zusammenfassung",
             GERMAN_SUMMARY_BODY,
         ],
+        # The same field, with invisible characters inside the opening words themselves.
+        [
+            "02 Erklärung gemäß Artikel 6 Absatz 3 der Verordnung (EU) 2023/1114 Dieses Krypto\u00adwerte-White\u00adpaper",
+            "wurde von keiner zuständigen Behörde eines Mitgliedstaats der Europäischen Union genehmigt. Der",
+            "Anbieter des Kryptowerts trägt die alleinige Verantwortung für den Inhalt dieses",
+            "Kryptowerte-Whitepapers.",
+            "Zusammenfassung",
+            GERMAN_SUMMARY_BODY,
+        ],
+        [
+            "02 Erklärung gemäß Artikel 6 Absatz 3 der Verordnung (EU) 2023/1114 Dieses Kryptowerte-\u200bWhitepaper",
+            "wurde von keiner zuständigen Behörde eines Mitgliedstaats der Europäischen Union genehmigt. Der",
+            "Anbieter des Kryptowerts trägt die alleinige Verantwortung für den Inhalt dieses",
+            "Kryptowerte-Whitepapers.",
+            "Zusammenfassung",
+            GERMAN_SUMMARY_BODY,
+        ],
+        [
+            "02 Statement in accordance with Article 6(3) of Regulation (EU) 2023/1114 This crypto-asset white pa\u00adper",
+            "has not been approved by any competent authority in any Member State of the European Union.",
+            "The offeror of the crypto-asset is solely responsible for the content of this crypto-asset white paper.",
+            "Summary",
+            SUMMARY_BODY,
+        ],
     ],
-    ids=["en", "de", "de-field-02"],
+    ids=[
+        "en",
+        "de",
+        "de-field-02",
+        "de-field-02-soft-hyphens",
+        "de-field-02-zero-width-space",
+        "en-field-02-soft-hyphen",
+    ],
 )
 @pytest.mark.parametrize("form", ["NFC", "NFD"])
 @patch("pypdf.PdfReader")

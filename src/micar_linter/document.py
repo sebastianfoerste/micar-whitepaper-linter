@@ -970,8 +970,17 @@ def _merge_wrapped(
 
 # The statement's first words as the answer of field 02 (Table 2) or I.02 (Table 4) of 2024/2984, where pypdf
 # reads the field number, the label and the start of the answer as one line.
+# The words may carry the hyphens and invisible characters that _plain_characters reads past; the pattern
+# allows them itself, because the line is split where the words start in the text as the file gives it.
 _STATEMENT_ANSWER = re.compile(
-    r"\b(?:this\s+crypto[-\u2010\u2011]asset\s+white\s+paper|dieses\s+kryptowerte[-\u2010\u2011]whitepaper)\b",
+    r"\b(?:"
+    + "|".join(
+        "[\u00ad\u200b\u200c\u200d\u2060\ufeff]*".join(
+            {" ": r"\s+", "-": "[-\u2010\u2011]"}.get(character, character) for character in words
+        )
+        for words in ("this crypto-asset white paper", "dieses kryptowerte-whitepaper")
+    )
+    + r")\b",
     re.IGNORECASE,
 )
 
