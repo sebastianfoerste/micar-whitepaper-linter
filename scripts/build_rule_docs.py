@@ -3976,8 +3976,8 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
     if rule.rule_id in NEVER_PASS:
         limitations.append(
             "This rule never reports Pass. A sign-off file (<code>--signoff</code>, ADR 0010) can acknowledge its "
-            "open finding for one version of the file, so that <code>--strict</code> does not count it; the "
-            "finding stays open."
+            "open finding for one version of the file, so that neither <code>--strict</code> nor "
+            "<code>--fail-on</code> (ADR 0016) counts it; the finding stays open."
         )
     example_html = []
     for variant, found in groups:

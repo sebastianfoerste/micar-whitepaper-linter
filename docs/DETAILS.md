@@ -105,6 +105,14 @@ uv run micar-lint whitepaper.xhtml --type other --strict --signoff signoff.json
 
 In the GitHub Action, pass it with `extra-args: --signoff signoff.json`.
 
+`--strict` reads BLOCKER findings only. `--fail-on major` also fails the run on open MAJOR findings, and `--fail-on minor` on every open finding ([ADR 0016](adr/0016-fail-on-severity.md)). A gate the sign-off file acknowledges is left out at each level, and without a matching entry it fails each level. No level lets a run pass that `--strict` fails.
+
+```bash
+uv run micar-lint whitepaper.xhtml --type other --fail-on major --signoff signoff.json
+```
+
+`--fail-on` is not in 1.4.0, the release `@v1` points to. Once `@v1` points to a release that has it, pass it in the Action with `extra-args: --fail-on major`; it applies with `strict: 'false'` too.
+
 ## Coverage caveats
 
 The Table 2 mapping (crypto-assets other than ARTs and EMTs) has been run against public register documents. The Table 3 and Table 4 mappings follow the Official Journal text. The Table 4 mapping was run locally on eleven EMT white papers from the register in December 2026; the Table 3 mapping has not yet been run against a real ART white paper, as the register listed none. Where a white paper runs its field labels into the answers, as a conversion from PDF can, the loader recognises the English field names of the template's three tables, also in slightly other words, and splits them off; a label in another language, or worded further from the template, stays in the answer, and the report warns about those fields. The iXBRL check tests well-formedness, the Inline XBRL 1.1 namespace, the ESMA MiCA taxonomy concepts and table entry points, and the offline rules of ESMA's Reporting Manual. It does not evaluate the taxonomy's existence and value assertions, so it never reports Pass. For a saved iXBRL viewer page it does not run at all and reports Missing.
@@ -138,7 +146,7 @@ Output: `sarif-file`, the path of the SARIF log, for other uploaders such as rev
 
 Versions: `@v1` follows the latest 1.x release. From v1.2.0, one tag such as `v1.2.0` marks both the Action and the PyPI package of the same version. The tags `v0.1.0` to `v0.2.1` mark package releases from before that; they are not Action versions, so do not use them in a workflow.
 
-The job fails while BLOCKER-severity findings are open. The iXBRL format check (`COMMON.IXBRL_TAGGING`) is a BLOCKER that never passes for a loaded draft: a JSON, DOCX, PDF or Markdown draft cannot meet it, and an XHTML or HTML draft gets Review at best because tag completeness is not checked. A strict job therefore fails on every draft; `strict: 'false'` (report mode) lists the findings without failing. A failing job means open blockers to review, or a draft that could not be loaded, not a legal conclusion. The summary, annotations and SARIF log carry rule IDs, statuses, citations and line numbers, never draft text or the draft title, and they change no status or exit code. The job log still prints the full text report, which includes the draft title and quoted figures such as reserve percentages; treat the log as being as sensitive as the draft. The `summary`, `annotations` and `upload-sarif` inputs and the `sarif-file` output need v1.2.0 or later. The iXBRL format check never passes, so it is listed in its own summary section and not annotated.
+The job fails while BLOCKER-severity findings are open. The iXBRL format check (`COMMON.IXBRL_TAGGING`) is a BLOCKER that never passes for a loaded draft: a JSON, DOCX, PDF or Markdown draft cannot meet it, and an XHTML or HTML draft gets Review at best because tag completeness is not checked. A strict job without a [sign-off file](#strict-mode-with-a-sign-off-file) therefore fails on every draft; `strict: 'false'` (report mode) lists the findings without failing. A failing job means open blockers to review, or a draft that could not be loaded, not a legal conclusion. The summary, annotations and SARIF log carry rule IDs, statuses, citations and line numbers, never draft text or the draft title, and they change no status or exit code. The job log still prints the full text report, which includes the draft title and quoted figures such as reserve percentages; treat the log as being as sensitive as the draft. The `summary`, `annotations` and `upload-sarif` inputs and the `sarif-file` output need v1.2.0 or later. The iXBRL format check never passes, so it is listed in its own summary section and not annotated.
 
 Line numbers point at the section key in a JSON draft or the first `h1` to `h6` heading that maps to the section in an XHTML or HTML draft, other than a heading the loader reads as part of the first-page statement; numbered-field XHTML, saved iXBRL viewer pages, DOCX, PDF, Markdown, sections absent from a JSON draft and sections with no matching `h1` to `h6` heading (one opened by a bold label, or the first-page statement found by its wording) point at line 1.
 
@@ -158,7 +166,7 @@ steps:
 
 Fastest start: the [micar-whitepaper-template](https://github.com/sebastianfoerste/micar-whitepaper-template) repo ships a preconfigured workflow in report mode (`strict: 'false'`). Click **Use this template**.
 
-The canonical template source lives at `templates/whitepaper-starter` in this repository. The public template repository remains the release surface. Run `make template-check` to validate its JSON and workflow contract, then `make template-export` to prepare a local path-export branch for human review. The export command never pushes.
+The canonical template source lives at `templates/whitepaper-starter` in this repository. The public template repository remains the release surface. The source folder holds one starter per token type in `starters/`; its `whitepaper.json` is the starter for asset-referenced tokens. Run `make template-check` to validate the starters and the workflow contract, then `make template-export` to prepare a local path-export branch for human review. The export command never pushes. The release steps are in [WHITEPAPER_STARTER_RELEASE.md](WHITEPAPER_STARTER_RELEASE.md).
 
 ## Reviewer route
 

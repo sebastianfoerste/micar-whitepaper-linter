@@ -76,13 +76,19 @@ def render_review_table(table: dict[str, Any]) -> str:
     return json.dumps(table, indent=2, ensure_ascii=False) + "\n"
 
 
-def build_review_table_comparison(
+def open_rows(table: dict[str, Any], level: Severity) -> list[dict[str, Any]]:
+    """The rows of a review table that --fail-on counts at `level`: not passed, of that severity or above."""
+    return [row for row in table["rows"] if row["status"] != "pass" and Severity[row["severity"]] >= level]
+
+
+def build_review_tables(
     source_paths: list[Path],
     *,
     generated_at: datetime | None = None,
-) -> dict[str, Any]:
+) -> list[dict[str, Any]]:
+    """Lint each draft and build its review table."""
     timestamp = _reproducible_timestamp(generated_at)
-    tables = [
+    return [
         build_review_table(
             lint_whitepaper(load_whitepaper(path)),
             source_path=path,
@@ -90,6 +96,19 @@ def build_review_table_comparison(
         )
         for path in source_paths
     ]
+
+
+def build_review_table_comparison(
+    source_paths: list[Path],
+    *,
+    generated_at: datetime | None = None,
+    tables: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Compare the drafts rule by rule. `tables`, their review tables from build_review_tables, saves linting
+    them twice."""
+    timestamp = _reproducible_timestamp(generated_at)
+    if tables is None:
+        tables = build_review_tables(source_paths, generated_at=timestamp)
     grouped: dict[str, dict[str, Any]] = {}
     for table in tables:
         source = table["source"]
@@ -559,6 +578,8 @@ __all__ = [
     "REVIEW_TABLE_SCHEMA",
     "build_review_table",
     "build_review_table_comparison",
+    "build_review_tables",
+    "open_rows",
     "render_review_table",
     "render_review_table_comparison",
     "render_review_table_markdown",
