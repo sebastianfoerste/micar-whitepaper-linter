@@ -19,9 +19,9 @@ Required fields:
 
 Use the existing severity contract. Severity belongs to the rule: it says what is at stake if the check fails, not whether the section is there, so a BLOCKER rule can give a `review` finding and a MAJOR rule a `missing` one. Which tier a rule gets is a judgement recorded per rule; the environmental-impact rules, for example, cite mandatory content but are MAJOR.
 
-1. `BLOCKER`: an open finding should keep the white paper from notification or submission for approval until it is cured, and makes `--strict` exit 1. Two BLOCKER rules never pass for a draft the loaders read (CLI, Action and playground), so they stay open in every such report that runs them: `COMMON.IXBRL_TAGGING` in every regime (the tool checks at most the iXBRL format; tag completeness needs a taxonomy validator) and `ANNEX_II.G.DEPOSIT_FLOOR_REVIEW` in ART reports (the floor needs lawyer review).
-2. `MAJOR`: the disclosure, if incomplete, is likely to mislead or need substantive review.
-3. `MINOR`: a drafting gap that should be cured before publication but does not gate notification, such as a disclosure that applies only in some cases (`ANNEX_I.C`, the trading platform operator, where applicable).
+1. `BLOCKER`: an open finding should keep the white paper from notification or submission for approval until it is cured, and makes `--strict` and every level of `--fail-on` exit 1. Two BLOCKER rules never pass for a draft the loaders read (CLI, Action and playground), so they stay open in every such report that runs them: `COMMON.IXBRL_TAGGING` in every regime (the tool checks at most the iXBRL format; tag completeness needs a taxonomy validator) and `ANNEX_II.G.DEPOSIT_FLOOR_REVIEW` in ART reports (the floor needs lawyer review).
+2. `MAJOR`: the disclosure, if incomplete, is likely to mislead or need substantive review. It counts under `--fail-on major` and `--fail-on minor` (ADR 0016).
+3. `MINOR`: a drafting gap that should be cured before publication but does not gate notification, such as a disclosure that applies only in some cases (`ANNEX_I.C`, the trading platform operator, where applicable). It counts under `--fail-on minor` only.
 
 The order is tested in `tests/test_linter.py`. Do not change it without updating that test and explaining the legal consequence.
 

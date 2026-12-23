@@ -4,8 +4,8 @@ Two rules never pass for a loaded draft: COMMON.IXBRL_TAGGING, because the linte
 iXBRL tags, and ANNEX_II.G.DEPOSIT_FLOOR_REVIEW, because a reserve floor needs a lawyer. Without this file,
 `--strict` exits 1 for every white paper. The file lives outside the draft, so a draft cannot acknowledge
 itself, and each entry names the SHA-256 of the exact file it was given for, so any change to the draft voids
-it. An acknowledged finding keeps its status (review or missing); `--strict` no longer counts it, and the
-outputs say it is acknowledged, never that it passed.
+it. An acknowledged finding keeps its status (review or missing); `--strict` and every level of `--fail-on`
+(ADR 0016) no longer count it, and the outputs say it is acknowledged, never that it passed.
 
 An acknowledgement of COMMON.IXBRL_TAGGING covers every issue the gate reports for that file, the defects
 against ESMA's Reporting Manual that ADR 0012 added among them: it records that a reviewer checked the
