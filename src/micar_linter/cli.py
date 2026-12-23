@@ -35,9 +35,12 @@ from micar_linter.review_bundle import write_review_bundle
 from micar_linter.review_table import (
     build_review_table,
     build_review_table_comparison,
+    build_review_tables,
+    open_rows,
     render_review_table,
     render_review_table_comparison,
 )
+from micar_linter.rules.base import Severity
 from micar_linter.signoff import SignoffError, apply_signoff, load_signoff
 from micar_linter.whitepaper import (
     WhitepaperType,
@@ -98,14 +101,25 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--fail-on",
+        choices=[severity.name.lower() for severity in sorted(Severity, reverse=True)],
+        help=(
+            "Exit with status 1 if any finding of this severity or above is open: 'major' also counts MAJOR "
+            "findings, 'minor' every open finding. --strict is the same as --fail-on blocker; given "
+            "together, the lower severity applies. For a directory, the conditions of --strict apply at "
+            "every level. Not available with --parity-output and --modification-output, whose results have "
+            "no severity; use --strict there."
+        ),
+    )
+    parser.add_argument(
         "--signoff",
         type=Path,
         help=(
             "Sign-off file (JSON, schema micar-whitepaper-linter.signoff.v1) that acknowledges the "
             "never-pass gates COMMON.IXBRL_TAGGING and ANNEX_II.G.DEPOSIT_FLOOR_REVIEW for this exact file "
             "(by SHA-256). "
-            "With --strict, an acknowledged gate no longer fails the run; its finding stays open. One white "
-            "paper file only."
+            "With --strict or --fail-on, an acknowledged gate no longer fails the run; its finding stays "
+            "open. One white paper file only."
         ),
     )
     parser.add_argument(
@@ -114,7 +128,8 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Check the file as a marketing communication under Art. 7 MiCAR (crypto-assets other than ARTs "
             "and EMTs) instead of a white paper: JSON with a 'text' value, Markdown, text, HTML, XHTML, "
-            "DOCX or PDF. Works with --json, --strict, --lang, --citation-style and the CI outputs."
+            "DOCX or PDF. Works with --json, --strict, --fail-on, --lang, --citation-style and the CI "
+            "outputs."
         ),
     )
     parser.add_argument(
@@ -124,7 +139,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Check the file as the explanation under Art. 8(4) MiCAR that accompanies the white paper of a "
             "crypto-asset other than an ART or EMT, against the template in Annex A to the Joint Guidelines "
             "JC/GL/2024/28: JSON with a 'sections' object, Markdown, text, HTML, XHTML, DOCX or PDF. Works "
-            "with --json, --strict, --lang, --citation-style and the CI outputs."
+            "with --json, --strict, --fail-on, --lang, --citation-style and the CI outputs."
         ),
     )
     parser.add_argument(
@@ -196,7 +211,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Print a console coverage table instead of the report, unless --review-bundle-dir is given. "
-            "Output files and --strict still apply."
+            "Output files, --strict and --fail-on still apply."
         ),
     )
     parser.add_argument(
@@ -267,6 +282,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate, inspect or run the supervised local white paper workflow.",
     )
     return parser
+
+
+def fail_level(args: argparse.Namespace) -> Severity | None:
+    """The lowest severity whose open findings fail the run, or None where the run only reports (ADR 0016).
+
+    --strict is the level BLOCKER, and every level counts BLOCKER findings, so --fail-on beside --strict can
+    add findings that fail the run and cannot remove one.
+    """
+    levels = [Severity.BLOCKER] if args.strict else []
+    if args.fail_on:
+        levels.append(Severity[args.fail_on.upper()])
+    return min(levels, default=None)
 
 
 def calculate_sha256(path: Path) -> str:
@@ -364,7 +391,10 @@ def main(argv: list[str] | None = None) -> int:
                     f"Supervised workflow run status: {workflow['run']['status']}. "
                     "External action remains disabled."
                 )
-        if args.strict and workspace["review_table"]["summary"]["blockers"]:
+        level = fail_level(args)
+        if level is not None and any(
+            open_rows(document["review_table"], level) for document in workspace["vault"]["documents"]
+        ):
             return 1
         return 0
 
@@ -404,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         report = replace(report, acknowledged=applied, warnings=(*report.warnings, *notes))
 
-    # --coverage only changes what is printed: output files and --strict still apply.
+    # --coverage only changes what is printed: output files, --strict and --fail-on still apply.
     if args.coverage and not args.review_bundle_dir:
         print(render_coverage_table(report))
     elif args.json:
@@ -515,9 +545,10 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
 
-    # A never-pass gate that the sign-off file acknowledges for this file version does not fail --strict
-    # (ADR 0010).
-    if args.strict and report.open_blockers:
+    # A never-pass gate that the sign-off file acknowledges for this file version fails neither --strict nor
+    # --fail-on (ADR 0010).
+    level = fail_level(args)
+    if level is not None and report.open_at(level):
         return 1
     return 0
 
@@ -633,14 +664,17 @@ def _finish_document_run(args: argparse.Namespace, report: Report, path: Path) -
             print(f"error: cannot write {name} to {output_path}: {exc}", file=sys.stderr)
             return 2
 
-    if args.strict and report.blockers:
+    level = fail_level(args)
+    if level is not None and report.open_at(level):
         return 1
     return 0
 
 
 # The outputs of a single white paper report and the other modes for many drafts: a language-version
-# comparison writes its own report only.
+# comparison writes its own report only. Its differences and the checks of _run_modification have no severity,
+# so --fail-on has no level to apply there (ADR 0016).
 _PARITY_UNSUPPORTED = (
+    "fail_on",
     "audit_log",
     "manifest_output",
     "remediation_output",
@@ -753,7 +787,8 @@ def _run_review_table_comparison(args: argparse.Namespace, paths: list[Path]) ->
         return 2
 
     try:
-        comparison = build_review_table_comparison(paths)
+        tables = build_review_tables(paths)
+        comparison = build_review_table_comparison(paths, tables=tables)
         args.compare_review_table_output.parent.mkdir(parents=True, exist_ok=True)
         args.compare_review_table_output.write_text(
             render_review_table_comparison(comparison),
@@ -780,7 +815,8 @@ def _run_review_table_comparison(args: argparse.Namespace, paths: list[Path]) ->
             )
         )
 
-    if args.strict and comparison["summary"]["blocker_groups"]:
+    level = fail_level(args)
+    if level is not None and any(open_rows(table, level) for table in tables):
         return 1
     return 0
 
@@ -853,11 +889,15 @@ def _run_batch(args: argparse.Namespace) -> int:
                 )
             )
 
-    # A file that could not be linted was not checked, so --strict fails closed on it, and on a run that
-    # linted no file at all.
+    # A file that could not be linted was not checked, so --strict and every level of --fail-on fail closed on
+    # it, and on a run that linted no file at all (ADR 0008).
+    level = fail_level(args)
     summary = (portfolio or pack)["summary"]
-    if args.strict and (
-        summary["blocked_files"] or summary["failed_files"] or not summary["supported_files"]
+    entries, _warnings = precollected
+    if level is not None and (
+        any(report.open_at(level) for *_, report in entries)
+        or summary["failed_files"]
+        or not summary["supported_files"]
     ):
         return 1
     return 0

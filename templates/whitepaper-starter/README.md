@@ -2,17 +2,25 @@
 
 A starter repository for drafting a MiCAR crypto-asset white paper with continuous linting. Click **Use this template**, fill in `whitepaper.json` section by section, and let CI tell you which mandatory disclosures are still open.
 
-Every push to `main` and every pull request runs [micar-whitepaper-linter](https://github.com/sebastianfoerste/micar-whitepaper-linter) and reports each open finding with its citation in the **Actions** tab. The default workflow runs in report mode (`strict: 'false'`), so open findings do not fail the check while you draft (a `whitepaper.json` the linter cannot load, such as invalid JSON or an unknown `"type"`, still does). Flip `strict` to `'true'` in `.github/workflows/micar-lint.yml` when you want the build to **fail on any open BLOCKER** before you notify the white paper or submit it for approval. The build then always fails: the iXBRL format BLOCKER can never pass for `whitepaper.json`, and for an asset-referenced token (the default `"type": "art"`) neither can the deposit-floor BLOCKER (see below). Read the log for the others.
+Every push to `main` and every pull request runs [micar-whitepaper-linter](https://github.com/sebastianfoerste/micar-whitepaper-linter) and reports each open finding with its citation in the **Actions** tab. The default workflow runs in report mode (`strict: 'false'`), so open findings do not fail the check while you draft (a `whitepaper.json` the linter cannot load, such as invalid JSON or an unknown `"type"`, still does). Flip `strict` to `'true'` in `.github/workflows/micar-lint.yml` when you want the build to **fail on any open BLOCKER** before you notify the white paper or submit it for approval. Without a sign-off file the build then always fails: the iXBRL format BLOCKER can never pass for `whitepaper.json`, and for an asset-referenced token (the default `"type": "art"`) neither can the deposit-floor BLOCKER (see below). Read the log for the others.
 
 Two BLOCKER checks never pass for this draft, by design. The iXBRL format check cannot be met by a JSON draft, because the notification format is XHTML with Inline XBRL tagging. For an asset-referenced token, the deposit floor of the reserve of assets (Art. 35(4), 36(4)(d), 45(3) and 45(7)(b) MiCAR) always stays open for a lawyer. A green pipeline never means the white paper is lawful, complete, or ready to notify or submit for approval. That judgment stays with your lawyer.
+
+A reviewer who has checked these points outside the linter can record that in a sign-off file for one exact version of a white paper file. The iXBRL point can be checked only on the XHTML file that will be notified or submitted for approval, so set `whitepaper:` in the workflow to that file before you sign it off. Pass the sign-off file with `extra-args: --signoff signoff.json` (linter 1.4.0 or later). A strict build then fails only on the other open BLOCKERs. The findings stay open in the report, and any change to the white paper file voids the entry. The [linter's documentation](https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/docs/DETAILS.md#strict-mode-with-a-sign-off-file) shows the format.
 
 You can also lint drafts [live in the browser](https://sebastianfoerste.github.io/micar-whitepaper-linter/playground/). Nothing you paste leaves the page.
 
 ## How to use it
 
 1. **Use this template** → create your repository (private is fine).
-2. Edit `whitepaper.json`. Replace every `REPLACE:` placeholder; each section's placeholder states the disclosure the section must carry, and some cite a MiCAR provision (check each citation against your token type). A section that still opens with `REPLACE:` reports Missing ("Section still holds the template's REPLACE: note.").
-3. Set `"type"` to `art`, `emt`, or `other` depending on your token. Section requirements follow the type (Anhang I-III MiCAR), but `whitepaper.json` holds the sections of an asset-referenced token (`art`), and its placeholders describe the requirements for that type (Art. 19 and Anhang II MiCAR). For `emt` or `other`, the linter warns about the keys that type does not read (`art`, `reserve_of_assets`, `redemption`). It reports as Missing each section that type's rules read and the template lacks: `emt` and `safeguarding` for `emt`; `offeror`, `trading_platform_operator`, `project` and `crypto_asset` for `other`; and, for both, `not_approved_statement` for the first-page statement check. Add those sections and rewrite the placeholders for your type.
+2. Choose the token type before you write anything. `whitepaper.json` starts as the draft of an asset-referenced token (`"type": "art"`), the same file as `starters/art.json`. For another type, copy its starter over `whitepaper.json`: `starters/other.json` for a crypto-asset other than an asset-referenced token or e-money token, `starters/emt.json` for an e-money token.
+
+   ```bash
+   cp starters/emt.json whitepaper.json
+   ```
+
+   Each starter sets `"type"` and holds the sections that the linter's rules for that type read (Art. 6, 19 and 51 and Anhang I to III MiCAR). The workflow lints `whitepaper.json` only.
+3. Edit `whitepaper.json`. Replace every `REPLACE:` placeholder; each section's placeholder states the disclosure the section must carry, and most cite the MiCAR provision (check each citation against your token). A section that still opens with `REPLACE:` reports Missing ("Section still holds the template's REPLACE: note.").
 4. Push to `main` or open a pull request. Open the **Actions** tab: the `micar-lint` run lists every open finding with its citation (article and paragraph, or annex part).
 5. Work the findings down, then hand the draft to counsel. The linter checks structure and required disclosure elements, not legal sufficiency.
 
