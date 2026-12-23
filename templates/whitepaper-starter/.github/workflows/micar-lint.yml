@@ -22,6 +22,6 @@ jobs:
         with:
           whitepaper: whitepaper.json
           # Report mode: open findings do not fail the check; they are listed in the log.
-          # Set to 'true' to fail the build on any open BLOCKER before you notify the white paper or submit it for approval. The build then
-          # always fails: the iXBRL format BLOCKER never passes for whitepaper.json (see README).
+          # Set to 'true' to fail the build on any open BLOCKER before you notify the white paper or submit it for approval. Without a
+          # sign-off file the build then always fails: the iXBRL format BLOCKER never passes for whitepaper.json (see README).
           strict: 'false'
