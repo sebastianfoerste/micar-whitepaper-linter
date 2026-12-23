@@ -84,8 +84,9 @@ def build_parser() -> argparse.ArgumentParser:
         choices=[item.value for item in WhitepaperType],
         help=(
             "Regime of a single PDF, DOCX, Markdown or XHTML draft; it overrides the type a draft declares "
-            "in the type field of the template (F.4 OTHR, B.7 ARTW, B.4 EMTW). Required for white papers in "
-            "the numbered-field layout that declare no type; a JSON draft states its own type."
+            "in the type field of the template (F.4 OTHR, B.7 ARTW, B.4 EMTW) and, for a PDF, the template "
+            "table it prints. Required for XHTML white papers in the numbered-field layout that declare no "
+            "type; a JSON draft states its own type."
         ),
     )
     parser.add_argument(
@@ -600,7 +601,7 @@ def _run_explanation(args: argparse.Namespace, paths: list[Path]) -> int:
     reference = None
     if args.whitepaper:
         # The regime the white paper states or declares (ADR 0011), so EXPLANATION.WHITE_PAPER_CONSISTENCY can
-        # name an ART or EMT white paper; a numbered-field draft that declares none is read as other.
+        # name an ART or EMT white paper; a numbered-field XHTML draft that declares none is read as other.
         try:
             reference = load_whitepaper(args.whitepaper, WhitepaperType(args.type) if args.type else None)
         except SystemExit:

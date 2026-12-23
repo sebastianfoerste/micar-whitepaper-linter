@@ -362,9 +362,10 @@ def build_parity_report(
             mode = "fields" if fields else "sections"
             if not fields:
                 notes.append(
-                    "At least one file is not in the numbered-field layout, so sections were compared. "
-                    "Sections are found by English and German headings only, so a version in another "
-                    "language can show every section as absent."
+                    "At least one file is not in the numbered-field layout (XHTML), so sections were "
+                    "compared. Sections are found by English and German headings only, or in a PDF by the "
+                    "field names in these languages, so a version in another language can show every section "
+                    "as absent."
                 )
             found, unread, compared_keys, values_compared = _compare_answers(
                 loaded, loaded[0][1].type, fields

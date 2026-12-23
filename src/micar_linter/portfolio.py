@@ -22,6 +22,7 @@ from micar_linter.linter import Report, lint_whitepaper
 from micar_linter.placeholders import is_not_applicable, is_placeholder
 from micar_linter.predefined_texts import PREDEFINED_TEXTS
 from micar_linter.template_checks import extract_dti_codes
+from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.whitepaper import Whitepaper, WhitepaperType, load_whitepaper
 
 PORTFOLIO_SCHEMA = "micar-whitepaper-linter.portfolio-report.v1"
@@ -39,6 +40,13 @@ _OPERATOR_IDENTITY_FIELDS = ("C.1", "C.2", "C.3", "C.4", "C.5", "C.6", "C.7", "C
 _LABELED_DTI = re.compile(
     r"\b(?:digital\s+token\s+identifier|dti)\b[^A-Za-z0-9\n]{0,12}((?=[A-Za-z0-9]*\d)[A-Za-z0-9]{9})\b",
     re.IGNORECASE,
+)
+
+
+# The fields of Part C that differ from token to token, by the start of their line ("label: answer") in a
+# section read from the field numbers a PDF prints (pdf_fields.py), which keeps no single answers.
+_TOKEN_LINES = tuple(
+    f"{FIELD_NAMES[WhitepaperType.OTHER][number]}:".casefold() for number in ("C.9", "C.13", "C.14")
 )
 
 
@@ -83,7 +91,11 @@ def _extract_operator_profile(whitepaper: Whitepaper) -> dict[str, Any]:
         contact_text = op_section
     else:
         leis = find_leis(op_section, party=True) if _answered(op_section) else ()
-        section_fp = _norm_hash(op_section) if _answered(op_section) else None
+        identity = op_section
+        if whitepaper.metadata.get("printed_field_numbers") is True:
+            lines = op_section.splitlines()
+            identity = "\n".join(line for line in lines if not line.casefold().startswith(_TOKEN_LINES))
+        section_fp = _norm_hash(identity) if _answered(identity) else None
         contact_text = op_section
 
     contact = extract_contact_values(contact_text) if _answered(contact_text) else {

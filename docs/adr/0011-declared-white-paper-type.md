@@ -44,6 +44,8 @@ The regime is taken, in this order, from:
 3. the type the draft declares in its type field (new);
 4. the phrase reading, unchanged, for a draft that is not in the numbered-field layout. A numbered-field draft that declares no type still needs `--type`.
 
+Added 2026-12-22 ([ADR 0016](0016-pdf-sections-by-field-number.md), Proposed): for a PDF, the table of the template whose field names it prints under their numbers comes between 3 and 4, with a note. Where no table can be told, the phrases decide as before.
+
 What declares a type (`read_declared_type`):
 
 - A type field is a line of the draft's text (the loaders' `document_text`; for a numbered-field draft the same text, one cell or block per line) that starts with one of the four names above, in any letter case, after nothing but a field number ("F.4", "F.4:", "F.04", "B.7 -") and the marks of a Markdown heading, quotation, bulleted list (`-`, `+`, `*`, `•`), table, emphasis or code span; or whose line before holds a field number alone. Any of the four names counts on any field number, since published papers print the Table 4 name on F.4.

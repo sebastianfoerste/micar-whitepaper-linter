@@ -1246,7 +1246,8 @@ def _not_run_example(rule: Rule, regime: WhitepaperType) -> Example:
         "Draft without field numbers",
         NOT_RUN,
         _draft(rule, regime, "Synthetic section text of a draft without field numbers."),
-        "A JSON, PDF, DOCX, Markdown or heading-based XHTML draft has no field numbers, so this check does not run. "
+        "A JSON, DOCX, Markdown or heading-based XHTML draft has no field numbers, and a PDF that prints them has no "
+        "table cells that keep one answer apart from the next, so this check does not run on any of them. "
         "The report has no finding for it, neither open nor passed, and one note names how many field-level checks "
         "did not run.",
     )
@@ -1759,8 +1760,8 @@ def _typed_fields_html(code_lists: bool) -> str:
 
 
 _NOT_RUN_ITEM = (
-    "<li><strong>Not run</strong>: in a draft without field numbers (JSON, PDF, DOCX, Markdown, heading-based XHTML) "
-    "the check does not run. The report has no finding for this rule, neither open nor passed; one note names how "
+    "<li><strong>Not run</strong>: in any draft but numbered-field XHTML (JSON, PDF, DOCX, Markdown, heading-based "
+    "XHTML; also a PDF that prints field numbers) the check does not run. The report has no finding for this rule, neither open nor passed; one note names how "
     "many field-level checks did not run.</li>"
 )
 
@@ -1967,7 +1968,7 @@ def _template_limitations(rule: Rule) -> list[str]:
     if rule.rule_id == "ITS.TAG_TEXT_CONSISTENCY":
         return [
             "Runs only on a numbered-field XHTML draft and reads the facts of that file with the field answers its "
-            "layout gives. It does not run on a draft without field numbers, and a saved iXBRL viewer page stays "
+            "layout gives. It runs on no other draft, and a saved iXBRL viewer page stays "
             "missing because its tags are not read.",
             "Placement is tested by the start of the tagged text. A fact counts as misplaced only where its first 60 "
             "letters and digits appear in the answer to another field and not in its own; a layout that moves text "
@@ -1996,7 +1997,7 @@ def _template_limitations(rule: Rule) -> list[str]:
     if rule.rule_id == "RTS.CLASSIFICATION_DATA":
         return [
             "Reads the fields of a numbered-field XHTML draft by their numbers; text elsewhere is not considered. It "
-            "does not run on a draft without field numbers; finding the items in free text is not built. Its "
+            "runs on no other draft; finding the items in free text is not built. Its "
             "finding is anchored to the section of the Part that carries the register data "
             "(<code>crypto_asset</code>, <code>art</code> or <code>emt</code>).",
             "Checks whether each field holds an answer, not what it says or whether it is correct; it does not "
@@ -2025,7 +2026,7 @@ def _template_limitations(rule: Rule) -> list[str]:
     reads = "Reads the fields of a numbered-field XHTML draft by their numbers; text elsewhere is not considered. " + (
         f"In a draft without field numbers it reads section <code>{_e(rule.section)}</code> for a date."
         if rule.rule_id == "ITS.NOTIFICATION_DATE_FORMAT"
-        else "It does not run on a draft without field numbers."
+        else "It does not run on any other draft."
     )
     shown = (
         "Reads the text a reader sees. An Inline XBRL document can show a tagged value in another form than the value "
@@ -3245,6 +3246,21 @@ UNREAD_PAGES_LIMITATION = (
     "pages need checking in the PDF itself."
 )
 
+# The rules that read a section which the numbered fields of a PDF fill (pdf_fields.py, ADR 0016).
+PDF_FIELDS_LIMITATION = (
+    "The sections of a PDF that prints the template's field numbers are read by them, of any other PDF by its "
+    "headings. A PDF has no table cells, so words of one cell can stand in the next field, and an answer whose "
+    "number and field name the reader does not find can be missing from its section. Compare a finding, and a Pass, "
+    "with the PDF itself."
+)
+
+
+def _reads_pdf_fields(rule: Rule) -> bool:
+    if rule.rule_id in CONTACT_POINT_RULE_IDS or rule.rule_id == "ITS.NOTIFICATION_DATE_FORMAT":
+        return True
+    own_reading = {*LEI_RULES, *FUTURE_VALUE_RULE_IDS, *TEMPLATE_RULES, *POINT_RULE_IDS, "COMMON.IXBRL_TAGGING"}
+    return rule.rule_id not in own_reading | {*MARKETING_RULE_IDS, *EXPLANATION_RULE_IDS}
+
 
 def status_logic(rule: Rule) -> str:
     logic = _status_logic(rule)
@@ -3665,8 +3681,8 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
             "languages, such as français, do not count."
             if rule.rule_id == "COMMON.LANGUAGE"
             else "Recognises the shape of each item. It cannot tell whose number or address it is or whether it "
-            "works, so in a draft without field numbers any telephone number, e-mail address and period in days in "
-            "the section count, a management body member's too, and the period need not be the response time. A "
+            "works, so in any draft but numbered-field XHTML every telephone number, e-mail address and period in days in "
+            "the section counts, a management body member's too, and the period need not be the response time. A "
             "number without its country code, a grouped area code or a label, an e-mail address written with (at) "
             "and a period in hours or weeks do not count."
             if rule.rule_id in CONTACT_POINT_RULE_IDS
@@ -3683,6 +3699,8 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
         limitations = [*_marketing_limitations(rule), limitations[-1]]
     if rule.rule_id in EXPLANATION_RULE_IDS:
         limitations = [*_explanation_limitations(rule), limitations[-1]]
+    if _reads_pdf_fields(rule):
+        limitations.append(PDF_FIELDS_LIMITATION)
     if rule.rule_id in UNTESTED_RULES:
         limitations.append(UNTESTED_RULES[rule.rule_id])
     elif family in UNTESTED_REGIMES:
@@ -3922,7 +3940,8 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
             "without one, from a line or paragraph that opens with the statement's first words in English or "
             "German, also where they wrap onto the next lines. Text after the statement in its last line "
             "or paragraph, such as the management body's statement written in the same paragraph, stays in this "
-            f"section and is missing from its own. Numbered-field XHTML fills it from field {field}. Table cells are not read in DOCX, nor "
+            f"section and is missing from its own. Numbered-field XHTML, and a PDF that prints the template's field "
+            f"numbers, fill it from field {field}. Table cells are not read in DOCX, nor "
             "in heading-based XHTML where the text sits directly in a td or th element rather than in a p, div, li "
             "or bold element inside it, so a statement kept only there is reported missing."
         )
