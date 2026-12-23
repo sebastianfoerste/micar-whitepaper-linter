@@ -17,8 +17,8 @@
 | [0013](0013-art-8-4-explanation.md) | The explanation under Art. 8(4) MiCAR | Accepted (2026-12-15) |
 | [0014](0014-esma-eba-qa-references.md) | ESMA and EBA Q&As linked to rules and documents | Accepted (2026-12-15) |
 | [0015](0015-tag-text-consistency.md) | Tagged Inline XBRL facts compared with the answers a reader sees | Accepted (2026-12-15) |
-| [0016](0016-pdf-sections-by-field-number.md) | Read the sections of a PDF by the field numbers it prints | Proposed (built 2026-12-22; three points for the owner) |
+| [0017](0017-pdf-sections-by-field-number.md) | Read the sections of a PDF by the field numbers it prints | Proposed (built 2026-12-22; three points for the owner) |
 
-Each record has Status, Context, Options, Decision, Consequences and a non-negotiables check. "Accepted" records describe code in this repository; "Proposed" records describe nothing built yet, except ADR 0005, whose point rules are built for every Annex point that a template field carries, and ADR 0016, whose reader is built and whose open points are the owner's.
+Each record has Status, Context, Options, Decision, Consequences and a non-negotiables check. "Accepted" records describe code in this repository; "Proposed" records describe nothing built yet, except ADR 0005, whose point rules are built for every Annex point that a template field carries, and ADR 0017, whose reader is built and whose open points are the owner's.
 
 The evidence tag after a statement about another tool says how the statement was checked. Observed: read in the tool's source code, documentation or package metadata. Claimed: taken only from marketing, a search-result snippet or another party's statement. Each record names the sources of its tagged statements.

@@ -8,7 +8,7 @@ rules of ADR 0005 (ANNEX_I.A.P6) or with the study's IDs (batch.py). Every regim
 follows from the regime.
 
 Any draft but numbered-field XHTML (JSON, PDF, DOCX, Markdown and heading-based XHTML) cannot show the single
-fields, a PDF that prints their numbers included (ADR 0016), so
+fields, a PDF that prints their numbers included (ADR 0017), so
 these rules do not run on it (linter.runs_on): no finding, and one note in the report says how many did not
 run (owner decision of 2026-11-10, ADR 0005); ITS.NOTIFICATION_DATE_FORMAT instead reads the
 notification_date section for a date written YYYY-MM-DD. linter.py dispatches all of them by rule ID; the

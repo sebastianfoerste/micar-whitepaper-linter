@@ -3246,7 +3246,7 @@ UNREAD_PAGES_LIMITATION = (
     "pages need checking in the PDF itself."
 )
 
-# The rules that read a section which the numbered fields of a PDF fill (pdf_fields.py, ADR 0016).
+# The rules that read a section which the numbered fields of a PDF fill (pdf_fields.py, ADR 0017).
 PDF_FIELDS_LIMITATION = (
     "The sections of a PDF that prints the template's field numbers are read by them, of any other PDF by its "
     "headings. A PDF has no table cells, so words of one cell can stand in the next field, and an answer whose "

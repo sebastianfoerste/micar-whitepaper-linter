@@ -44,7 +44,7 @@ The regime is taken, in this order, from:
 3. the type the draft declares in its type field (new);
 4. the phrase reading, unchanged, for a draft that is not in the numbered-field layout. A numbered-field draft that declares no type still needs `--type`.
 
-Added 2026-12-22 ([ADR 0016](0016-pdf-sections-by-field-number.md), Proposed): for a PDF, the table of the template whose field names it prints under their numbers comes between 3 and 4, with a note. Where no table can be told, the phrases decide as before.
+Added 2026-12-22 ([ADR 0017](0017-pdf-sections-by-field-number.md), Proposed): for a PDF, the table of the template whose field names it prints under their numbers comes between 3 and 4, with a note. Where no table can be told, the phrases decide as before.
 
 What declares a type (`read_declared_type`):
 

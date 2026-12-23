@@ -1,4 +1,4 @@
-# 0016. Read the sections of a PDF by the field numbers it prints
+# 0017. Read the sections of a PDF by the field numbers it prints
 
 Status: Proposed. Built on 2026-12-22 (`src/micar_linter/pdf_fields.py`) on the user's instruction to fix the reading of PDFs; the owner has not reviewed the points under "For the owner".
 

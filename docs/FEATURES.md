@@ -5,7 +5,7 @@ This document details the functional features implemented in the MiCAR Whitepape
 ---
 
 ## 1. Multiple Document Input Formats
-- **Description**: Reads white papers saved as JSON, XHTML or HTML (including Inline XBRL and the numbered-field layout of Implementing Regulation (EU) 2024/2984), DOCX, PDF or Markdown. The sections of a PDF that prints the template's field numbers are read by those numbers, of any other PDF by its headings (ADR 0016).
+- **Description**: Reads white papers saved as JSON, XHTML or HTML (including Inline XBRL and the numbered-field layout of Implementing Regulation (EU) 2024/2984), DOCX, PDF or Markdown. The sections of a PDF that prints the template's field numbers are read by those numbers, of any other PDF by its headings (ADR 0017).
 - **Related Files**:
   - [src/micar_linter/whitepaper.py](../src/micar_linter/whitepaper.py)
   - [src/micar_linter/document.py](../src/micar_linter/document.py)
