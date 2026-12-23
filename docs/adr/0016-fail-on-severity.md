@@ -1,6 +1,6 @@
 # 0016. A severity threshold for the exit code: `--fail-on`
 
-Status: Proposed (2026-12-22). `--fail-on` is built as described here and listed under "Unreleased" in `CHANGELOG.md`. Any change to an exit code is an owner decision ([ADR 0008](0008-strict-exit-codes.md)), and the decision on this flag is open.
+Status: Accepted (2026-12-23). `--fail-on` is built as described here and listed under "Unreleased" in `CHANGELOG.md`. Any change to an exit code is an owner decision ([ADR 0008](0008-strict-exit-codes.md)).
 
 ## Context
 
@@ -16,7 +16,7 @@ Severity is ranked BLOCKER, MAJOR, MINOR (`docs/rule-extension-guide.md`, "Sever
 
 ## Decision
 
-Proposed: option 2.
+Option 2.
 
 - **Levels.** `blocker` counts BLOCKER findings, `major` BLOCKER and MAJOR findings, `minor` every finding. A finding counts when its status is review or missing. Another value exits 2.
 - **`--strict`.** `--strict` equals `--fail-on blocker` and keeps its exit codes. Given together, the lower severity applies. Every level counts BLOCKER findings, so `--fail-on` can add findings that fail a strict run and cannot take one away.
@@ -31,6 +31,7 @@ Proposed: option 2.
 - A rule that did not run has no finding (ADR 0005), so it counts at no level, as under `--strict`. A draft without field numbers is therefore not failed for the point rules and field-only template rules it did not run.
 - `--signoff` takes one white paper file. On a directory, in a comparison and in the workspace, collaboration and workflow modes the format gate therefore stays open in every white paper, and every level exits 1, as `--strict` does.
 - For ART and EMT white papers, marketing communications and explanations, `minor` gives the same result as `major` as long as they run no MINOR rule.
+- Some MAJOR and MINOR rules check content that a white paper needs only in some cases. `ANNEX_I.B` (MAJOR) stays open where the issuer is the offeror and Part B says so in a few words, `ANNEX_I.C` (MINOR) where no operator of a trading platform draws up the white paper and Part C says so in a few words, and `ANNEX_III.SAFEGUARDING` (MAJOR) where an e-money token white paper has no text on safeguarding, which no Annex III item asks for. A sign-off file cannot acknowledge these rules, so such a run exits 1 at `major`, or at `minor` for `ANNEX_I.C`, until the section holds the text the rule looks for.
 - `tests/test_fail_on.py` pins the exit codes per level, with and without an acknowledged gate, and the conditions of ADR 0008 at each level.
 
 ## Non-negotiables check

@@ -155,4 +155,4 @@ This document details the functional features implemented in the MiCAR Whitepape
   - [src/micar_linter/linter.py](../src/micar_linter/linter.py) (`Report.open_at`)
   - [src/micar_linter/review_table.py](../src/micar_linter/review_table.py) (`open_rows`)
   - `tests/test_fail_on.py`
-- **Status**: Implemented, with the decision on ADR 0016 open. The language-version and modification comparisons refuse the flag, because their results have no severity.
+- **Status**: Implemented. The language-version and modification comparisons refuse the flag, because their results have no severity.
