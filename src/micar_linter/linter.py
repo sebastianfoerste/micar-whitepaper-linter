@@ -72,7 +72,7 @@ class Report:
     # for a report of lint_explanation (ADR 0013).
     document_kind: str = "white_paper"
     # The never-pass gates that a sign-off file acknowledges for this file version (signoff.py, ADR 0010).
-    # Their findings keep their status; open_blockers, which --strict reads, leaves them out.
+    # Their findings keep their status; open_at, which --strict and --fail-on read, leaves them out.
     acknowledged: tuple[Acknowledgement, ...] = field(default_factory=tuple)
 
     @property
@@ -82,7 +82,18 @@ class Report:
     @property
     def open_blockers(self) -> tuple[Finding, ...]:
         """The blockers that no sign-off acknowledges: what --strict fails on."""
-        return tuple(f for f in self.blockers if f.rule.rule_id not in self.acknowledged_rule_ids)
+        return self.open_at(Severity.BLOCKER)
+
+    def open_at(self, level: Severity) -> tuple[Finding, ...]:
+        """The findings of severity `level` or above that have not passed and that no sign-off acknowledges:
+        what --fail-on fails on (ADR 0016)."""
+        return tuple(
+            f
+            for f in self.findings
+            if not f.passed
+            and f.rule.severity >= level
+            and f.rule.rule_id not in self.acknowledged_rule_ids
+        )
 
     @property
     def passed(self) -> tuple[Finding, ...]:
