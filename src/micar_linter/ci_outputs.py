@@ -279,9 +279,9 @@ def render_summary(report: Report, source_path: Path) -> str:
         # A fixed sentence with a count: no draft text, so the summary stays byte-reproducible.
         out += [
             "",
-            f"{len(report.not_run)} field-level checks did not run: this draft has no field numbers of "
-            "Implementing Regulation (EU) 2024/2984. They run only on drafts in the numbered-field layout "
-            "and are neither counted nor listed here.",
+            f"{len(report.not_run)} field-level checks did not run: they run only on XHTML drafts in the "
+            "numbered-field layout of Implementing Regulation (EU) 2024/2984, and this draft is none. They "
+            "are neither counted nor listed here.",
         ]
     passed = [f.rule.rule_id for f in report.findings if f.passed]
     if passed:

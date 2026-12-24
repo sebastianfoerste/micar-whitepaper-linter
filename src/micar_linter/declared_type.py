@@ -263,16 +263,22 @@ def problem_sentence(declared: DeclaredType) -> str:
 
 
 def declared_type_notes(
-    declared: DeclaredType, stated: WhitepaperType | None, inferred: WhitepaperType | None = None
+    declared: DeclaredType,
+    stated: WhitepaperType | None,
+    inferred: WhitepaperType | None = None,
+    by_table: bool = False,
 ) -> tuple[str, ...]:
     """The extraction notes on the declared type, given the regime stated with --type (None: none) and the
-    regime the wording of the draft reads as (None: not read).
+    regime the wording of the draft reads as (None: not read). by_table is whether the table of the template
+    that a PDF prints decided the regime in place of the wording; a note of its own says so (whitepaper.py).
 
     No note where the draft holds no type field, or where a stated regime is the declared one or the draft
     declares none."""
     if declared.problems:
         if stated is not None:
             return ()
+        if by_table:
+            return (problem_sentence(declared),)
         return (
             f"{problem_sentence(declared)} The regime was inferred from the wording of the draft instead.",
         )

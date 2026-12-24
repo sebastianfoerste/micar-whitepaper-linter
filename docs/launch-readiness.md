@@ -12,7 +12,7 @@ The core proof is legal automation discipline: rule IDs, citations, severity lev
 
 ```mermaid
 flowchart TD
-  A[White paper draft: JSON, XHTML or HTML, DOCX, PDF or Markdown] --> B[Regime: --type, JSON type field, declared type field or inferred]
+  A[White paper draft: JSON, XHTML or HTML, DOCX, PDF or Markdown] --> B[Regime: --type, JSON type field, declared type field, table a PDF prints or inferred]
   B --> C[Rule set selection]
   C --> D[Deterministic checks]
   D --> E[Findings with citations and severity]

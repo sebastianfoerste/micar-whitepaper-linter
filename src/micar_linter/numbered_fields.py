@@ -19,7 +19,7 @@ from pathlib import Path
 
 from lxml import etree
 
-from micar_linter.placeholders import is_not_applicable, is_placeholder
+from micar_linter.placeholders import is_not_applicable, is_placeholder, opens_not_applicable
 from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.whitepaper import WhitepaperType
 from micar_linter.xhtml_parser import element_text, parse_html, text_fragments
@@ -123,7 +123,7 @@ _DIGITS = re.compile(r"\d+")
 # Part letter -> section keys, from Tables 2, 3 and 4 of the Annex to Implementing
 # Regulation (EU) 2024/2984 (OJ text read on 2026-10-09). Fields S.1 to S.36 are the
 # sustainability indicators of Delegated Regulation (EU) 2025/422.
-# Table 2 has been run against real white papers. Tables 3 and 4 follow the OJ text only.
+# Tables 2 and 4 have been run against real white papers. Table 3 follows the OJ text only.
 _PART_SECTIONS: dict[WhitepaperType, dict[str, tuple[str, ...]]] = {
     WhitepaperType.OTHER: {
         "A": ("offeror",),
@@ -209,10 +209,12 @@ _SUMMARY_SECTIONS: dict[WhitepaperType, dict[str, tuple[str, ...]]] = {
 _LANGUAGE_LABEL = re.compile(r"\blanguages?\b|\bsprachen?\b", re.I)
 # Where the label shares a cell or paragraph with its answer, the field has no separate label and its
 # content opens with the template label ("Language or languages of the white paper English", "Sprache
-# oder Sprachen des Whitepaper Deutsch").
+# oder Sprachen des Whitepaper Deutsch"), or with its first words where the columns of the table run into
+# each other ("Language or languages of English the white paper").
 _LANGUAGE_CONTENT = re.compile(
     r"^\W*(?:languages?(?:\s+or\s+languages)?\s+of\s+the\s+(?:crypto-?\s*assets?\s+)?white\s+paper"
-    r"|sprachen?(?:\s+oder\s+sprachen)?\s+des\s+(?:kryptowerte-?\s*)?whitepapers?)\b",
+    r"|sprachen?(?:\s+oder\s+sprachen)?\s+des\s+(?:kryptowerte-?\s*)?whitepapers?"
+    r"|languages?\s+or\s+languages\s+of|sprachen?\s+oder\s+sprachen\s+des)\b",
     re.I,
 )
 # Table 4 has no field for the safeguarding of funds received (Art. 54 MiCAR), so for an EMT the
@@ -573,6 +575,11 @@ _NAME_GOES_ON = re.compile(r"(?:of|for|and|or)\b|['\u2019]s\b")
 _VARIANT_WORDS = 30
 _VARIANT_SHARE = 0.6
 _OTHER_WORDING_SHARE = 0.75
+# A number or a negation that the name does not hold belongs to the answer: "Response time (Days) Response
+# time: 7 days", "Conflicts of Interest Disclosure No conflict of interest detected".
+_ANSWERING_WORD = re.compile(r"\b(?:no|not|none|never|kein\w*|nicht)\b|\d+", re.I)
+# Copies of a name that are taken off one answer; a text that repeats a name further is no field name.
+_NAME_COPIES = 10
 # An acronym in brackets after a name ("Distributed ledger technology (DLT)").
 _ACRONYM = re.compile(r"\(([A-Z]{2,6})\)")
 _LISTED_FIELDS = 10
@@ -626,10 +633,13 @@ def _name_after_variant(text: str) -> tuple[str, int] | None:
 
 def _other_wording_end(text: str, name: str) -> int | None:
     """Where another wording of the name ends, if the text starts with one: the closest of the
-    text's first words, up to two more than the name has."""
+    text's first words, up to two more than the name has, before any that answers (_ANSWERING_WORD)."""
     target = _stems(name)
+    own = {word.casefold() for word in _ANSWERING_WORD.findall(name)}
     best, end = 0.0, None
     for word in islice(re.finditer(r"\S+", text), target.total() + 2):
+        if any(found.casefold() not in own for found in _ANSWERING_WORD.findall(word[0])):
+            break
         start = _stems(text[: word.end()])
         share = (start & target).total() / max(start.total(), target.total())
         if share > best:
@@ -641,7 +651,7 @@ def _answer_after(rest: str, name: str) -> str:
     """The text after a field name without the further copies of the name, in its own words or
     others, or the acronym of the name in brackets."""
     answer = _JOINT.sub("", rest)
-    while True:
+    for _ in range(_NAME_COPIES):
         acronym = _ACRONYM.match(answer)
         initials = "".join(word[0] for word in re.findall(r"[^\W_]+", name)).upper()
         if acronym and initials.endswith(acronym.group(1)):
@@ -649,8 +659,9 @@ def _answer_after(rest: str, name: str) -> str:
         elif match := _name_pattern(name).match(answer):
             end = match.end()
         elif not (end := _other_wording_end(answer, name)):
-            return answer
+            break
         answer = _JOINT.sub("", answer[end:])
+    return answer
 
 
 def _with_template_label(field: NumberedField) -> NumberedField:
@@ -720,8 +731,33 @@ def is_numbered_layout(fields: list[NumberedField]) -> bool:
     )
 
 
+NO_LEADING_FIELDS_NOTE = (
+    "No leading numbered fields were found. The summary, statements, warning and notification date "
+    "may sit under other headings; those checks report Missing because of the layout."
+)
+NO_LANGUAGE_FIELD_NOTE = (
+    "No answered field labelled as the language of the white paper was found; "
+    "the language check reports Missing because of the layout."
+)
+NO_SAFEGUARDING_FIELD_NOTE = (
+    "The template has no numbered field for the safeguarding of funds, and no answered field "
+    "mentions safeguarding or segregated funds; the safeguarding check reports Missing."
+)
+
+
+# An answer that only says the value is not known; "Not available" opens as not applicable does.
+_NOT_KNOWN = re.compile(r"^(?:unknown|unbekannt)\W*$", re.I)
+
+
+def section_keys(field: NumberedField, whitepaper_type: WhitepaperType) -> tuple[str, ...]:
+    """The sections a field fills by its number and, for the language, by its label, answered or not."""
+    parts = _PART_SECTIONS[whitepaper_type]
+    keys = parts.get(field.part) or _SUMMARY_SECTIONS[whitepaper_type].get(field.field_id, ())
+    return (*keys, "language") if field.part in parts and _is_language_field(field) else keys
+
+
 def sections_from_numbered_fields(
-    fields: list[NumberedField], whitepaper_type: WhitepaperType
+    fields: list[NumberedField], whitepaper_type: WhitepaperType, reasons_unanswered: bool = False
 ) -> tuple[dict[str, str], tuple[str, ...], dict[str, tuple[str, ...]]]:
     """Map numbered fields to section texts, extraction notes and placeholder fields.
 
@@ -735,6 +771,10 @@ def sections_from_numbered_fields(
     where a layout runs labels into answers. The third value lists, per section, the fields
     that hold only a placeholder, as the table prints their numbers ("A.10", "08", "I.05"),
     so a section with answered fields beside them is not read as complete.
+
+    With reasons_unanswered (a PDF, on which no point rule reads the single fields), an answer that opens by
+    saying the field does not apply and gives a reason ("Not applicable, as ..."), or that the value is not
+    known, contributes its text without the label too, and counts as not applicable for the note on a part.
     """
     parts = _PART_SECTIONS[whitepaper_type]
     summary = _SUMMARY_SECTIONS[whitepaper_type]
@@ -743,6 +783,12 @@ def sections_from_numbered_fields(
     has_leading_fields = any(field.field_id in summary and field.content.strip() for field in fields)
     fields = [_with_template_label(field) for field in fields]
     lettered = [field for field in fields if field.part in parts and field.content.strip()]
+
+    def declined(field: NumberedField) -> bool:
+        text = field.content.strip()
+        no_value = opens_not_applicable(text) or bool(_NOT_KNOWN.match(text))
+        return reasons_unanswered and field.answered and no_value
+
     answered_parts = {field.part for field in lettered if field.answered}
     placeholder_parts = {field.part for field in lettered if field.placeholder} - answered_parts
 
@@ -762,7 +808,7 @@ def sections_from_numbered_fields(
             if field.part in placeholder_parts:
                 continue
             line = "N/A"
-        elif field.label:
+        elif field.label and ("language" in keys or not declined(field)):
             line = f"{field.label}: {field.content}"
         else:
             line = field.content
@@ -787,15 +833,9 @@ def sections_from_numbered_fields(
     elif merged_layout and unlabelled:
         notes.append(_unlabelled_fields_note(unlabelled))
     if not has_leading_fields:
-        notes.append(
-            "No leading numbered fields were found. The summary, statements, warning and notification date "
-            "may sit under other headings; those checks report Missing because of the layout."
-        )
+        notes.append(NO_LEADING_FIELDS_NOTE)
     if "language" not in sections:
-        notes.append(
-            "No answered field labelled as the language of the white paper was found; "
-            "the language check reports Missing because of the layout."
-        )
+        notes.append(NO_LANGUAGE_FIELD_NOTE)
     if whitepaper_type is WhitepaperType.EMT:
         if safeguarding_fields:
             notes.append(
@@ -803,13 +843,10 @@ def sections_from_numbered_fields(
                 f"reads the fields that mention it: {', '.join(safeguarding_fields)}."
             )
         else:
-            notes.append(
-                "The template has no numbered field for the safeguarding of funds, and no answered field "
-                "mentions safeguarding or segregated funds; the safeguarding check reports Missing."
-            )
+            notes.append(NO_SAFEGUARDING_FIELD_NOTE)
     for part in sorted({field.part for field in lettered}):
         in_part = [field for field in lettered if field.part == part]
-        if not any(field.answered or field.placeholder for field in in_part):
+        if all(not (field.answered or field.placeholder) or declined(field) for field in in_part):
             notes.append(
                 f"Part {part}: all {len(in_part)} numbered fields are marked not applicable. "
                 "Confirm that the part does not apply."

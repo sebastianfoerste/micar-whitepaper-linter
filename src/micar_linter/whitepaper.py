@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 
 class WhitepaperType(StrEnum):
@@ -86,14 +86,18 @@ _RESERVED_METADATA_KEYS = (
     # Set by the XHTML loader for a saved iXBRL viewer page; the iXBRL message reads it.
     "script_packed_source",
     # Set by the XHTML loader for a numbered-field draft: the fields of each section that hold only a
-    # placeholder, which the shared checks name, the answer of every field, which the point rules read, and
-    # each field's label, which the checks of the template's data types compare with the template's names.
+    # placeholder, which the shared checks name (the PDF loader sets these too, see printed_field_numbers),
+    # the answer of every field, which the point rules read, and each field's label, which the checks of the
+    # template's data types compare with the template's names.
     "placeholder_fields",
     "numbered_fields",
     "numbered_field_labels",
     # Set by the XHTML loader for a numbered-field draft that is no saved viewer page: its tagged facts of the
     # regime's table (tagged_facts.py), which ITS.TAG_TEXT_CONSISTENCY compares with the field answers.
     "tagged_facts",
+    # Set by the PDF loader where it read the sections by the field numbers the PDF prints (pdf_fields.py).
+    # The note on the checks that did not run reads it, and the operator fingerprint of portfolio.py.
+    "printed_field_numbers",
     # Set by the document loaders: the whole text of the file, headings, tables and text in no section
     # included, and the text of each section the regime drops, which COMMON.LEI_CHECK_DIGITS reads besides the
     # sections, and the whole text of the file without what a reader cannot see (DOCX, PDF, XHTML and HTML;
@@ -198,7 +202,8 @@ def unreadable_pages_note(pages: tuple[tuple[int, str], ...], sections: bool = T
     unreadable_pages), each named by its number and pypdf's error, which carry no text of the draft.
 
     With sections (a white paper), it says that a section printed only on those pages is missing and that
-    text after them counts toward no section until the next heading (document._line_sections); a marketing
+    text after them counts toward no section until the next heading (document._line_sections) or numbered
+    field (pdf_fields.py); a marketing
     communication is one text, so its note leaves that out."""
     named = [f"{number} ({error})" for number, error in pages]
     one = len(named) == 1
@@ -210,7 +215,8 @@ def unreadable_pages_note(pages: tuple[tuple[int, str], ...], sections: bool = T
         after = "the page" if one else "each of them"
         parts.append(
             f"A section printed only there is reported missing, text after {after} counts toward no section "
-            "until the next heading, and every other result, a Pass included, rests on the other pages alone."
+            "until the next heading or numbered field, and every other result, a Pass included, rests on the "
+            "other pages alone."
         )
     else:
         parts.append("Every result, a Pass included, rests on the other pages alone.")
@@ -259,6 +265,138 @@ def pdf_page_notes(parsed: Any, sections: bool = True) -> tuple[str, ...]:
     if parsed.partly_read_pages:
         notes.append(partly_read_pages_note(parsed.partly_read_pages, sections))
     return tuple(notes)
+
+
+PDF_FIELDS_NOTE = (
+    "This PDF prints the field numbers of Implementing Regulation (EU) 2024/2984, so its sections were read "
+    "from its numbered fields."
+)
+
+
+# The sections that the leading fields of the template fill (numbered_fields._SUMMARY_SECTIONS).
+_LEADING_FIELD_SECTIONS = {
+    "notification_date",
+    "not_approved_statement",
+    "management_statement",
+    "risk_warning",
+    "summary",
+}
+
+
+def _table_type_note(regime: WhitepaperType) -> str:
+    table = {WhitepaperType.OTHER: 2, WhitepaperType.ART: 3, WhitepaperType.EMT: 4}[regime]
+    return (
+        f"No regime was stated. The PDF prints the fields of Table {table} of Implementing Regulation (EU) "
+        f"2024/2984, so the checks ran under the regime of that table ({regime.value}). Check which regime "
+        "applies."
+    )
+
+
+def _by_heading_note(keys: list[str]) -> str:
+    return (
+        f"No numbered field was read for: {', '.join(keys)}. The text under the heading that names each was "
+        "read instead."
+    )
+
+
+def _blank_fields_note(keys: list[str]) -> str:
+    return (
+        f"The PDF prints numbered fields for: {', '.join(keys)}, but no answer was read in them, so the "
+        "checks that read them report Missing."
+    )
+
+
+def _pdf_table_type(parsed: Any, fields: list[Any]) -> WhitepaperType | None:
+    """The regime whose table a parsed PDF prints, given its fields, or None. Text that a reader cannot see
+    does not decide it (as in ADR 0011): the text as a reader sees it must give the same table."""
+    from micar_linter.document import TextLine
+    from micar_linter.pdf_fields import read_pdf_fields, table_regime
+
+    regime = table_regime(fields)
+    if regime and parsed.shown_text:
+        shown = read_pdf_fields([TextLine(line, None) for line in parsed.shown_text.splitlines()])
+        return regime if table_regime(shown) is regime else None
+    return regime
+
+
+class _FieldSections(NamedTuple):
+    """The sections, notes and placeholder fields read from the field numbers a PDF prints."""
+
+    sections: dict[str, str]
+    notes: tuple[str, ...]
+    placeholder_fields: dict[str, tuple[str, ...]]
+
+
+def _pdf_field_sections(parsed: Any, read_pdf: Any, regime: WhitepaperType) -> _FieldSections | None:
+    """What the fields read from a parsed PDF (document.DocumentSections, pdf_fields.PdfFields) give under the
+    regime, or None where it does not print enough of the template's fields (pdf_fields.is_field_layout).
+
+    A section none of whose fields was read keeps the text under the heading that names it, as in a PDF
+    without field numbers: an author may print the summary or a part that does not apply without the numbers.
+    The entries of a table of contents are left out of that text, and for a part every line that belongs to a
+    field, so that no part passes on the fields of the next one. A section whose fields were read and hold no
+    answer stays empty, so its checks report Missing and never read the names of the fields as text. Notes
+    name both, in place of the notes that call the checks missing because of the layout.
+
+    The statement that no authority approved the paper belongs on its first page (Art. 6(3), 19(4) and 51(3)
+    MiCAR), where it carries no field number, so the text that a heading or its wording marks as that
+    statement outside the fields is kept beside field 02. The page is not checked."""
+    from micar_linter.lei import PARTY_SECTIONS
+    from micar_linter.numbered_fields import (
+        _PART_SECTIONS,
+        NO_LANGUAGE_FIELD_NOTE,
+        NO_LEADING_FIELDS_NOTE,
+        NO_SAFEGUARDING_FIELD_NOTE,
+        section_keys,
+        sections_from_numbered_fields,
+    )
+    from micar_linter.pdf_fields import is_contents_line, is_field_layout, text_outside_fields
+    from micar_linter.rules import RULESETS
+
+    fields, outside, declined = read_pdf
+    if not is_field_layout(fields, regime):
+        return None
+    sections, notes, placeholder_fields = sections_from_numbered_fields(
+        fields, regime, reasons_unanswered=True
+    )
+    read = {rule.section for rule in RULESETS[regime]} | set(PARTY_SECTIONS)
+    printed = {key for field in fields for key in section_keys(field, regime)}
+    part_keys = {key for keys in _PART_SECTIONS[regime].values() for key in keys}
+    by_heading = {
+        key: text
+        for part, text in declined.items()
+        for key in _PART_SECTIONS[regime].get(part, ())
+        if key in read and key not in printed
+    }
+    for key, text in parsed.sections.items():
+        if key not in read or key in printed or key in sections or key in by_heading:
+            continue
+        if key in part_keys or key in PARTY_SECTIONS:
+            text = text_outside_fields(text, outside)
+        else:
+            text = "\n".join(line for line in text.splitlines() if not is_contents_line(line))
+        if text.strip():
+            by_heading[key] = text
+    stated = "not_approved_statement"
+    if stated in printed and stated in read and stated in parsed.sections:
+        first_page = text_outside_fields(parsed.sections[stated], outside)
+        if both := "\n".join(filter(None, (sections.get(stated), first_page))):
+            sections = {**sections, stated: both}
+    # The notes on the layout say that a check reports Missing, which text under a heading makes untrue.
+    leading = {
+        key for key in _LEADING_FIELD_SECTIONS & read if key not in sections and key not in by_heading
+    }
+    untrue = {
+        NO_LEADING_FIELDS_NOTE: not leading,
+        NO_LANGUAGE_FIELD_NOTE: "language" in by_heading,
+        NO_SAFEGUARDING_FIELD_NOTE: "safeguarding" in by_heading,
+    }
+    notes = (PDF_FIELDS_NOTE, *(note for note in notes if not untrue.get(note)))
+    if by_heading:
+        notes = (*notes, _by_heading_note(sorted(by_heading)))
+    if blank := sorted((printed & read) - sections.keys()):
+        notes = (*notes, _blank_fields_note(blank))
+    return _FieldSections({**sections, **by_heading}, notes, placeholder_fields)
 
 
 def _unpack_viewer_page(path: Path) -> bytes:
@@ -625,15 +763,31 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     # 0011): the XHTML loader reads it itself, before it reads the fields under the regime.
     numbered = False
     declared = None
+    # For a PDF without a stated or declared regime, the regime whose table it prints (pdf_fields.py), and
+    # whether the sections of a PDF were read by the field numbers it prints.
+    table_type: WhitepaperType | None = None
+    printed_field_numbers = False
     try:
         if suffix == ".pdf":
             from micar_linter.document import parse_pdf
+            from micar_linter.pdf_fields import read_pdf
 
             parsed = parse_pdf(path)
             sections, extracted, headings = parsed.sections, parsed.text, parsed.headings
             document_text, shown_text = parsed.document_text, parsed.shown_text
             extraction_notes = pdf_page_notes(parsed)
             unread_pages = unread_pdf_pages(parsed)
+            declared = read_declared_type(document_text, shown_text)
+            by_number = read_pdf(parsed.lines, [number - 1 for number, _ in parsed.unreadable_pages])
+            regime = whitepaper_type or declared.type
+            if regime is None and (table_type := _pdf_table_type(parsed, by_number.fields)):
+                extraction_notes = (*extraction_notes, _table_type_note(table_type))
+            regime = regime or table_type or _inferred_type(suffix, sections, extracted, headings)
+            by_field = _pdf_field_sections(parsed, by_number, regime)
+            if by_field is not None:
+                printed_field_numbers, sections = True, by_field.sections
+                placeholder_fields = by_field.placeholder_fields
+                extraction_notes = (*extraction_notes, *by_field.notes)
         elif suffix == ".docx":
             from micar_linter.document import parse_docx
 
@@ -711,8 +865,13 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
         if not numbered:
             inferred = _inferred_type(suffix, sections, extracted, headings)
     else:
-        wp_type = _inferred_type(suffix, sections, extracted, headings)
-    extraction_notes = (*extraction_notes, *declared_type_notes(declared, whitepaper_type, inferred))
+        # A PDF that prints the names and numbers of one of the template's tables is of that table's regime,
+        # whatever its wording mentions: the template's own wording names every regime.
+        wp_type = table_type or _inferred_type(suffix, sections, extracted, headings)
+    extraction_notes = (
+        *extraction_notes,
+        *declared_type_notes(declared, whitepaper_type, inferred, by_table=table_type is not None),
+    )
 
     if is_xhtml and not script_packed:
         try:
@@ -774,6 +933,8 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
         metadata["numbered_field_labels"] = numbered_field_labels
     if tagged_facts is not None:
         metadata["tagged_facts"] = tagged_facts
+    if printed_field_numbers:
+        metadata["printed_field_numbers"] = True
 
     return Whitepaper(
         title=title,

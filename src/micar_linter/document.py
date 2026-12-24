@@ -420,6 +420,14 @@ _DASHES = "-\u2013\u2014"
 _QUOTES = "\"'\u2018\u2019\u201c\u201d"
 
 
+class TextLine(NamedTuple):
+    """A non-empty text line of a PDF and the page it is on, counted from 0. pdf_fields.py reads the numbered
+    fields of the template from these."""
+
+    text: str
+    page: int | None = None
+
+
 @dataclass(frozen=True)
 class DocumentSections:
     """The section texts of a DOCX or PDF draft and, apart from them, the text of its headings, its
@@ -440,7 +448,7 @@ class DocumentSections:
     each page whose text pypdf could not extract, counted from 1, with the name of pypdf's error; none of
     the texts above holds anything from it. partly_read_pages gives each page, counted from 1, on which pypdf
     left out the text of a form XObject (_pypdf_forms_left_out); the texts above hold the rest of that page
-    (_pdf_lines).
+    (_pdf_lines). For a PDF, lines gives the lines the extracted text is made of.
     """
 
     sections: dict[str, str]
@@ -451,6 +459,7 @@ class DocumentSections:
     heading_positions: tuple[int, ...] = ()
     unreadable_pages: tuple[tuple[int, str], ...] = ()
     partly_read_pages: tuple[int, ...] = ()
+    lines: tuple[TextLine, ...] = ()
 
 
 def _words(text: str) -> list[str]:
@@ -2466,6 +2475,7 @@ def parse_pdf(path: Path) -> DocumentSections:
         shown_text=shown_text,
         unreadable_pages=tuple(unreadable),
         partly_read_pages=tuple(partly),
+        lines=tuple(TextLine(line.text, line.page) for line in lines),
     )
 
 
