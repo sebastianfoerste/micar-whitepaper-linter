@@ -123,9 +123,9 @@ class Linter:
         self.rules = rules
 
     def lint(self, whitepaper: Whitepaper) -> tuple[Finding, ...]:
-        """One finding per rule that runs on the draft; the field-level rules of a draft without field numbers
-        give none (field_rules_not_run). On a PDF that pypdf could not read in full, a rule whose Pass the
-        text it could not read may overturn reports Review instead (unread_pages_finding)."""
+        """One finding per rule that runs on the draft; the field-level rules give none on any draft but
+        numbered-field XHTML (field_rules_not_run). On a PDF that pypdf could not read in full, a rule whose
+        Pass the text it could not read may overturn reports Review instead (unread_pages_finding)."""
         return tuple(
             unread_pages_finding(self._apply(rule, whitepaper), whitepaper)
             for rule in self.rules
@@ -375,7 +375,8 @@ def lint_whitepaper(whitepaper: Whitepaper) -> Report:
     valid_sections = {rule.section for rule in rules} | set(PARTY_SECTIONS)
     warnings: list[str] = list(whitepaper.metadata.get("extraction_notes", ()))
     if not_run:
-        warnings.append(not_run_note(not_run, whitepaper.language == "de"))
+        printed = whitepaper.metadata.get("printed_field_numbers") is True
+        warnings.append(not_run_note(not_run, whitepaper.language == "de", printed))
     for section_name in whitepaper.sections:
         if section_name not in valid_sections:
             warnings.append(
@@ -1124,7 +1125,7 @@ def _contact_point_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     """Annex I and III Part A point 6: a telephone number, an e-mail address and a response time in days.
 
     A numbered-field draft is checked in the template fields that carry the point, each for its own item
-    (contact.py). Any other draft has no field numbers, so the rule's section is searched for all three.
+    (contact.py). Any other draft keeps no single answers, so the rule's section is searched for all three.
     """
     is_de = whitepaper.language == "de"
     answers = whitepaper.metadata.get("numbered_fields")
@@ -1261,7 +1262,7 @@ _SUMMARY_PAR_VALUE = re.compile(r"\bpar[\s-]*value\b|\bat par\b|\bzum nennwert\b
 def _summary_field(whitepaper: Whitepaper, number: str, text: str, is_de: bool) -> tuple[str, str | None]:
     """The text a summary statement is read from, and why it counts as absent when its field is empty.
 
-    A draft without field numbers is read as a whole: the section text and None. A numbered-field draft
+    A draft that keeps no single answers is read as a whole: the section text and None. A numbered-field draft
     is read by the field that carries the statement: its answer and None, or an empty text and the reason
     (the field is empty or not in the draft, or holds only a placeholder such as TBD).
     """
@@ -1370,11 +1371,11 @@ def _summary_words(text: str, whitepaper: Whitepaper) -> int:
 
 
 # The template rules (rules/templates.py). A numbered-field draft carries the answer and the label of every
-# field (metadata keys numbered_fields and numbered_field_labels); any other draft has no field numbers.
+# field (metadata keys numbered_fields and numbered_field_labels); any other draft keeps none.
 #
 # The rules that read nothing but template fields: the point rules built from POINTS (not the two contact
 # rules, which search their section in any draft) and the template rules other than
-# ITS.NOTIFICATION_DATE_FORMAT, which reads the notification_date section of a draft without field numbers.
+# ITS.NOTIFICATION_DATE_FORMAT, which reads the notification_date section of any other draft.
 # On such a draft they do not run and give no finding; the report carries one note instead (owner decision
 # of 2026-11-10, ADR 0005).
 FIELD_TEMPLATE_RULE_IDS = frozenset(
@@ -1391,20 +1392,31 @@ FIELD_TEMPLATE_RULE_IDS = frozenset(
 FIELD_ONLY_RULE_IDS = POINT_RULE_IDS | FIELD_TEMPLATE_RULE_IDS
 _NOT_RUN_NOTE = (
     "Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated "
-    "Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This "
-    "draft has no field numbers, so {points} and {templates} did not run. They are left out of this report "
+    "Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). "
+    "{reason}, so {points} and {templates} did not run. They are left out of this report "
     "and count neither as passed nor as open; check the white paper in the numbered-field layout to run "
     "them.",
     "Die Prüfungen auf Feldebene nach den Vorlagen der Durchführungsverordnung (EU) 2024/2984 und der "
     "Delegierten Verordnungen (EU) 2025/421 und 2025/422 laufen nur bei Entwürfen im Layout mit nummerierten "
-    "Feldern (XHTML). Dieser Entwurf hat keine Feldnummern, daher liefen {points} und {templates} nicht. Sie "
+    "Feldern (XHTML). {reason}, daher liefen {points} und {templates} nicht. Sie "
     "fehlen in diesem Bericht und zählen weder als bestanden noch als offen; prüfen Sie das Whitepaper im "
     "Layout mit nummerierten Feldern, um sie auszuführen.",
 )
 
 
+# Why the field-level checks did not run: the draft has no field numbers, or it is a PDF that prints them
+# and whose sections, but not its single answers, were read by them (pdf_fields.py).
+_NO_FIELD_NUMBERS = ("This draft has no field numbers", "Dieser Entwurf hat keine Feldnummern")
+_PRINTED_FIELD_NUMBERS = (
+    "This PDF prints field numbers, but no table cells that keep the answer of one field apart from the next",
+    "Dieses PDF druckt Feldnummern, aber keine Tabellenzellen, die die Antwort eines Feldes von der des "
+    "nächsten trennen",
+)
+
+
 def has_field_numbers(whitepaper: Whitepaper) -> bool:
-    """Whether the draft carries the numbered fields of the template (only the XHTML loader sets them)."""
+    """Whether the draft carries the numbered fields of the template (only the XHTML loader sets them; the PDF
+    loader reads sections by the field numbers a PDF prints and keeps no single answers)."""
     return _numbered(whitepaper) is not None
 
 
@@ -1424,16 +1436,20 @@ def field_rules_not_run(rules: tuple[Rule, ...], whitepaper: Whitepaper) -> tupl
     return tuple(rule for rule in rules if not runs_on(rule, whitepaper))
 
 
-def not_run_note(not_run: tuple[Rule, ...], is_de: bool) -> str:
-    """The one report note that names how many point and template checks did not run."""
+def not_run_note(not_run: tuple[Rule, ...], is_de: bool, printed: bool = False) -> str:
+    """The one report note that names how many point and template checks did not run, and why: printed is
+    whether the draft is a PDF whose sections were read by the field numbers it prints."""
+    reason = (_PRINTED_FIELD_NUMBERS if printed else _NO_FIELD_NUMBERS)[is_de]
     points = sum(rule.rule_id in POINT_RULE_IDS for rule in not_run)
     templates = len(not_run) - points
     if is_de:
         return _NOT_RUN_NOTE[1].format(
+            reason=reason,
             points=f"{points} {'Prüfung' if points == 1 else 'Prüfungen'} von Anhangspunkten",
             templates=f"{templates} {'Vorlagenprüfung' if templates == 1 else 'Vorlagenprüfungen'}",
         )
     return _NOT_RUN_NOTE[0].format(
+        reason=reason,
         points=f"{points} point {'check' if points == 1 else 'checks'}",
         templates=f"{templates} template {'check' if templates == 1 else 'checks'}",
     )

@@ -197,7 +197,7 @@ def build_modification_report(
                 "submission_type",
                 NOT_CHECKED,
                 basis,
-                "The template's type of submission is read only in the numbered-field layout.",
+                "The template's type of submission is read only in the numbered-field layout (XHTML).",
             )
         )
     else:
@@ -252,7 +252,7 @@ def build_modification_report(
                     NOT_CHECKED,
                     basis,
                     f"The {label} is read only in the numbered-field "
-                    "layout, in two versions under the same regime.",
+                    "layout (XHTML), in two versions under the same regime.",
                 )
             )
             continue
@@ -310,8 +310,8 @@ def build_modification_report(
                 "predefined_texts_unchanged",
                 NOT_CHECKED,
                 "Implementing Regulation (EU) 2024/2984",
-                "The predefined texts are compared only in the numbered-field layout, where a version holds "
-                "a field with one, in two versions under the same regime.",
+                "The predefined texts are compared only in the numbered-field layout (XHTML), where a "
+                "version holds a field with one, in two versions under the same regime.",
             )
         )
 
