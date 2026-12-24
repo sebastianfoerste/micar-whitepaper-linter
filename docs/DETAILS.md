@@ -251,7 +251,7 @@ Pass: 2  |  Review: 13  |  Missing: 7  |  Blockers: 16
            Text:  https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng
            Section: 'management_statement'  (1 words)
            -  Section is thin: 1 words, expected at least 40.
-           -  Missing review terms: management body, complies, fair, clear, not misleading.
+           -  Missing review terms: management body, complies, fair, clear, not misleading, omission.
 ...
 ```
 

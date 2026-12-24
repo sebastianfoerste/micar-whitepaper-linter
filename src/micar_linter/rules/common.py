@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from micar_linter.rules.base import Rule, Severity
-from micar_linter.rules.terms import TITLE_DE
+from micar_linter.rules.terms import OMISSION_DE, OMISSION_EN, TITLE_DE
 
 # Wording that turns a required statement of the risk warning into its opposite: the listed terms appear,
 # but the text says that the crypto-asset cannot lose its value, is always transferable or liquid, or is
@@ -115,11 +115,15 @@ COMMON_RULES: tuple[Rule, ...] = (
         section="management_statement",
         label="Statement by the management body on completeness, fairness, and clarity",
         required_terms=("management body", "complies", "fair", "clear", "not misleading"),
+        # All three paragraphs also have the statement confirm that the white paper makes no omission.
+        # "Complete", which Art. 51(5) alone adds, is not asked for: the template (Table 4 field I.03) leaves
+        # it out.
+        required_patterns=(OMISSION_EN,),
         # The German paragraphs use three verbs ("Rechnung trägt", "entspricht", "erfüllt"), and the
         # predefined statement of the templates in VO (EU) 2024/2984 says "erfüllt"; all name the Title
         # ("diesem Titel", "Titel II"), which the pattern tells apart from the white paper's own title.
         required_terms_de=("leitungsorgan", "redlich", "eindeutig", "nicht irreführend"),
-        required_patterns_de=(TITLE_DE,),
+        required_patterns_de=(TITLE_DE, OMISSION_DE),
         min_words=40,
         severity=Severity.BLOCKER,
     ),

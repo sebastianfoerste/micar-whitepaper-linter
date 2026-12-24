@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 import statistics
+import unicodedata
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
@@ -193,9 +194,17 @@ _SENTENCE_MAX_WORDS = 30
 _HEADING_MAX_WORDS = 12
 
 
+def _plain_characters(text: str) -> str:
+    """The text without soft hyphens and zero-width characters, with U+2010 and U+2011 as "-" and with composed
+    umlauts, as linter.py reads it before it looks for the statutory words. A line break after a soft hyphen
+    goes with it, since the word runs on in the next line."""
+    text = re.sub(r"\u00ad\s*|[\u200b\u200c\u200d\u2060\ufeff]", "", unicodedata.normalize("NFC", text))
+    return text.replace("\u2010", "-").replace("\u2011", "-")
+
+
 def is_statement_start(text: str) -> bool:
     """True where a line or paragraph opens with the Art. 6(3) / Art. 51(3) statement."""
-    return bool(_STATEMENT_START.match(text))
+    return bool(_STATEMENT_START.match(_plain_characters(text)))
 
 
 # A narrow column, a box or a statement set a line per paragraph can wrap its opening words
@@ -208,7 +217,7 @@ def opens_statement(texts: list[str], index: int) -> bool:
     if not re.search(r"\w", texts[index]):
         # A separator line ("---", "* * *") or a bullet above the statement is not part of it.
         return False
-    window = "\n".join(texts[index : index + _STATEMENT_START_LINES])
+    window = _plain_characters("\n".join(texts[index : index + _STATEMENT_START_LINES]))
     return is_statement_start(re.sub(r"-[ \t]*\n\s*", "-", window))
 
 
@@ -239,13 +248,16 @@ def statement_extent(lines: list[str], start: int, is_heading: Callable[[int], b
     sentence, from the person it names to the end of the clause, are recognised by their
     words and never read as a heading, whatever their layout or spacing.
     """
-    window = lines[start : start + _STATEMENT_MAX_LINES]
-    text = " ".join(window)
+    # The characters are made plain line by line, so that the index returned still counts the given lines. A
+    # word broken at a soft hyphen runs on in the next line without a space.
+    text = ""
+    window: list[str] = []
     line_ends: list[int] = []
-    offset = 0
-    for line in window:
-        line_ends.append(offset + len(line))
-        offset += len(line) + 1
+    for line in lines[start : start + _STATEMENT_MAX_LINES]:
+        window.append(_plain_characters(line))
+        text += window[-1]
+        line_ends.append(len(text))
+        text += "" if line.rstrip().endswith("\u00ad") else " "
 
     def line_at(position: int) -> int:
         return next(i for i, line_end in enumerate(line_ends) if line_end >= position)
@@ -336,9 +348,10 @@ def paragraph_statement_extent(
     """
     end = statement_extent(paragraphs, start, is_heading)
     for index in range(start + 1, end):
-        if _STATEMENT_SENTENCE_END.search(" ".join(paragraphs[start:index])):
+        if _STATEMENT_SENTENCE_END.search(_plain_characters(" ".join(paragraphs[start:index]))):
             break
-        joined = re.sub(r"-[ \t]*\n\s*", "-", "\n".join(paragraphs[start : index + 1]))
+        joined = _plain_characters("\n".join(paragraphs[start : index + 1]))
+        joined = re.sub(r"-[ \t]*\n\s*", "-", joined)
         joined = re.sub(r"^\W+", "", " ".join(joined.split()).lower())
         if not any(
             opening.startswith(joined) or joined.startswith(opening)
@@ -966,8 +979,18 @@ def _merge_wrapped(
 
 # The statement's first words as the answer of field 02 (Table 2) or I.02 (Table 4) of 2024/2984, where pypdf
 # reads the field number, the label and the start of the answer as one line.
+# The words may carry the hyphens and invisible characters that _plain_characters reads past; the pattern
+# allows them itself, because the line is split where the words start in the text as the file gives it.
 _STATEMENT_ANSWER = re.compile(
-    r"\b(?:this\s+crypto-asset\s+white\s+paper|dieses\s+kryptowerte-whitepaper)\b", re.IGNORECASE
+    r"\b(?:"
+    + "|".join(
+        "[\u00ad\u200b\u200c\u200d\u2060\ufeff]*".join(
+            {" ": r"\s+", "-": "[-\u2010\u2011]"}.get(character, character) for character in words
+        )
+        for words in ("this crypto-asset white paper", "dieses kryptowerte-whitepaper")
+    )
+    + r")\b",
+    re.IGNORECASE,
 )
 
 
@@ -988,7 +1011,7 @@ def _split_statement_fields(
         if (
             answer
             and _template_kind(line.text) in ("field", "summary")
-            and "not_approved_statement" in match_heading_to_section(label)
+            and "not_approved_statement" in match_heading_to_section(_plain_characters(label))
         ):
             parts = [replace(line, text=label), replace(line, text=line.text[answer.start() :])]
             starts.add(len(result[0]) + 1)
@@ -1111,7 +1134,8 @@ def _line_sections(
                 # A statement cut off before its first full stop ends at a line read as a heading, which
                 # does not continue its sentence ("approved by the"). A statement that ends with a full
                 # sentence may share its last line with the next sentence, which runs on as body text.
-                cut = not _STATEMENT_SENTENCE_END.search(" ".join(line_texts[index:statement_end]))
+                opening = _plain_characters(" ".join(line_texts[index:statement_end]))
+                cut = not _STATEMENT_SENTENCE_END.search(opening)
                 statement_role = _BREAK if cut else _BODY
             sections.setdefault("not_approved_statement", []).append(line.text)
             previous, previous_role, previous_styled = line.text, statement_role, styled[index]

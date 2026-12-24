@@ -90,6 +90,52 @@ def test_german_template_statement_meets_the_management_statement_terms(whitepap
     assert finding.status == "pass"
 
 
+# Art. 6(6), 19(5) and 51(5) MiCAR have the management body also confirm that the white paper "makes no omission
+# likely to affect its import" ("keine Auslassungen aufweist, die seine Aussagekraft beeinträchtigen
+# könnten"). Art. 51(5) alone adds "complete" ("vollständig"), which field I.03 of Table 4 leaves out.
+STATEMENT_WITHOUT_OMISSION = {
+    "en": "The management body confirms that this crypto-asset white paper complies with Title {} of Regulation "
+    "(EU) 2023/1114 and that, to the best of the knowledge of the management body, the information presented in "
+    "the crypto-asset white paper is fair, clear and not misleading",
+    "de": "Das Leitungsorgan bestätigt, dass das Kryptowerte-Whitepaper Titel {} der Verordnung (EU) 2023/1114 "
+    "erfüllt und dass die in ihm enthaltenen Informationen nach bestem Wissen des Leitungsorgans redlich, "
+    "eindeutig und nicht irreführend sind",
+}
+OMISSION_CLAUSES = [
+    ("en", " and that the crypto-asset white paper makes no omission likely to affect its import."),
+    ("en", ". No information has been omitted that would be material to the assessment of the token."),
+    ("en", ", without omitting any material fact."),
+    (
+        "de",
+        " und dass das Kryptowerte-Whitepaper keine Auslassungen aufweist, die seine Aussagekraft "
+        "beeinträchtigen könnten.",
+    ),
+    ("de", ". Es wurden keine wesentlichen Angaben ausgelassen oder weggelassen."),
+]
+TITLES = [(WhitepaperType.OTHER, "II"), (WhitepaperType.ART, "III"), (WhitepaperType.EMT, "IV")]
+
+
+@pytest.mark.parametrize(("whitepaper_type", "title"), TITLES)
+@pytest.mark.parametrize(("lang", "term"), [("en", "omission"), ("de", "auslassung")])
+def test_management_statement_without_the_omission_confirmation_goes_to_review(
+    whitepaper_type, title, lang, term
+):
+    text = STATEMENT_WITHOUT_OMISSION[lang].format(title) + "."
+    finding = _finding(whitepaper_type, "COMMON.MANAGEMENT_STATEMENT", "management_statement", text, lang)
+    assert finding.status == "review"
+    prefix = "Fehlende Begriffe" if lang == "de" else "Missing review terms"
+    assert finding.issues == (f"{prefix}: {term}.",)
+
+
+@pytest.mark.parametrize(("whitepaper_type", "title"), TITLES)
+@pytest.mark.parametrize(("lang", "clause"), OMISSION_CLAUSES)
+def test_management_statement_with_the_omission_confirmation_passes(whitepaper_type, title, lang, clause):
+    # The statement of an e-money token passes without "complete", as the template words it.
+    text = STATEMENT_WITHOUT_OMISSION[lang].format(title) + clause
+    finding = _finding(whitepaper_type, "COMMON.MANAGEMENT_STATEMENT", "management_statement", text, lang)
+    assert finding.status == "pass", finding.issues
+
+
 def test_emt_offer_section_follows_annex_iii_part_c():
     english = (
         "This crypto-asset white paper concerns an offer to the public of the e-money token. The total "

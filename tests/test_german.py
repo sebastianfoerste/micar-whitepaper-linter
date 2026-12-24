@@ -70,7 +70,8 @@ def test_german_draft_linting():
                 "entspricht und "
                 "inhaltlich vollständig, redlich, eindeutig sowie nicht irreführend gestaltet ist. "
                 "Alle wesentlichen Angaben wurden nach bestem Wissen und Gewissen sorgfältig "
-                "geprüft, detailliert verifiziert und freigegeben."
+                "geprüft, detailliert verifiziert und freigegeben. Der Entwurf weist keine Auslassungen auf, "
+                "die seine Aussagekraft beeinträchtigen könnten."
             ),
             "notification_date": "Datum der Notifizierung ist heute am 29. Mai 2026.",
             "language": "Die offizielle Sprache dieses Dokuments ist Deutsch, wie gesetzlich vorgesehen.",

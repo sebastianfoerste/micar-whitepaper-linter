@@ -18,6 +18,7 @@ those sentences pass in a German draft.
 
 import re
 import textwrap
+import unicodedata
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -26,6 +27,7 @@ import pytest
 import test_heading_detection
 from test_heading_detection import _write_docx, _write_pdf
 
+from micar_linter.document import statement_extent
 from micar_linter.lei import check_digits_for
 from micar_linter.linter import Linter, lint_whitepaper
 from micar_linter.rules import RULESETS
@@ -1862,3 +1864,172 @@ def test_german_opening_broken_after_its_hyphen_is_read_whole(tmp_path: Path, fm
     whitepaper = load_whitepaper(_draft(tmp_path, fmt, blocks), WhitepaperType.OTHER)
     finding = _section_findings(whitepaper)[TITLE_II]
     assert finding.status == "pass", finding.issues
+
+
+# Regression: the statement word for word went to review or was reported missing where the draft sets its
+# hyphens as U+2010 or U+2011, carries soft hyphens or zero-width characters, or gives an umlaut as a letter
+# and a combining mark. None of them changes the statutory words.
+CHARACTERS = {
+    "hyphen U+2010": lambda text: text.replace("-", "\u2010"),
+    "non-breaking hyphen U+2011": lambda text: text.replace("-", "\u2011"),
+    "soft hyphens": lambda text: re.sub(r"(?<=[^\W\d_]{4})(?=[^\W\d_]{4})", "\u00ad", text),
+    "zero-width space": lambda text: text.replace("-", "-\u200b"),
+    "combining marks": lambda text: unicodedata.normalize("NFD", text),
+}
+CHARACTER_CASES = [
+    (WhitepaperType.OTHER, TITLE_II, "en", STATUTORY),
+    (WhitepaperType.EMT, EMT, "en", _statement("The issuer")),
+    (WhitepaperType.OTHER, TITLE_II, "de", GERMAN_STATEMENT),
+    (WhitepaperType.EMT, EMT, "de", f"{GERMAN_OPENING} {GERMAN_RESPONSIBILITY['emittent'][1]}"),
+]
+CHARACTER_IDS = ["title-ii", "emt", "title-ii-de", "emt-de"]
+
+
+@pytest.mark.parametrize("characters", sorted(CHARACTERS))
+@pytest.mark.parametrize(("wp_type", "rule_id", "language", "statement"), CHARACTER_CASES, ids=CHARACTER_IDS)
+def test_statement_set_in_other_characters_passes(wp_type, rule_id, language, statement, characters):
+    text = CHARACTERS[characters](statement)
+    finding = _finding(wp_type, rule_id, {"not_approved_statement": text}, language=language)
+    assert finding.status == "pass", finding.issues
+
+
+@pytest.mark.parametrize("characters", sorted(CHARACTERS))
+@pytest.mark.parametrize("fmt", ["md", "docx", "xhtml"])
+@pytest.mark.parametrize("width", [None, 45], ids=["paragraph", "a line per paragraph"])
+@pytest.mark.parametrize(("wp_type", "rule_id", "language", "statement"), CHARACTER_CASES, ids=CHARACTER_IDS)
+def test_statement_set_in_other_characters_is_found_whole(
+    tmp_path: Path, fmt, width, wp_type, rule_id, language, statement, characters
+):
+    # Without a heading of its own, and with the next section left as it is.
+    heading, body = ("Zusammenfassung", GERMAN_SUMMARY_BODY) if language == "de" else ("Summary", SUMMARY_BODY)
+    lines = [CHARACTERS[characters](line) for line in (textwrap.wrap(statement, width) if width else [statement])]
+    blocks = [*[("plain", line) for line in lines], ("heading", heading), ("plain", body)]
+    whitepaper = load_whitepaper(_draft(tmp_path, fmt, blocks), wp_type)
+    finding = _section_findings(whitepaper)[rule_id]
+    assert finding.status == "pass", finding.issues
+    assert whitepaper.section("not_approved_statement").splitlines() == lines
+    assert whitepaper.section("summary") == body
+
+
+@pytest.mark.parametrize("characters", sorted(CHARACTERS))
+@pytest.mark.parametrize("statement", [STATUTORY, GERMAN_STATEMENT], ids=["en", "de"])
+def test_responsibility_lines_set_as_headings_in_other_characters_stay_in_the_statement(statement, characters):
+    # The lines of the responsibility sentence are recognised by their words, so a heading font does not end
+    # the statement there, whichever hyphen or umlaut they are set in.
+    opening, _, responsibility = statement.partition(". ")
+    lines = [f"{opening}.", *textwrap.wrap(responsibility, 40)]
+    draft = [*[CHARACTERS[characters](line) for line in lines], "Summary", "Text."]
+    assert statement_extent(draft, 0, lambda index: index > 0) == len(lines)
+
+
+@pytest.mark.parametrize("fmt", ["md", "docx", "xhtml"])
+@pytest.mark.parametrize("hyphen", ["\u2010", "\u2011"])
+@pytest.mark.parametrize(
+    ("first", "statement", "heading", "body"),
+    [
+        ("This crypto-", STATUTORY, "Summary", SUMMARY_BODY),
+        ("Dieses Kryptowerte-", GERMAN_STATEMENT, "Zusammenfassung", GERMAN_SUMMARY_BODY),
+    ],
+    ids=["en", "de"],
+)
+def test_opening_broken_after_a_unicode_hyphen_is_read_whole(
+    tmp_path: Path, fmt, hyphen, first, statement, heading, body
+):
+    lines = [first, *textwrap.wrap(statement.removeprefix(first), 60, break_on_hyphens=False)]
+    blocks = [*[("plain", line.replace("-", hyphen)) for line in lines], ("heading", heading), ("plain", body)]
+    whitepaper = load_whitepaper(_draft(tmp_path, fmt, blocks), WhitepaperType.OTHER)
+    finding = _section_findings(whitepaper)[TITLE_II]
+    assert finding.status == "pass", finding.issues
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [
+            "This crypto\u2011asset white paper has not been ap\u00ad",
+            "proved by any competent authority in any Member State of the European Union.",
+            "The offeror of the crypto\u2011asset is solely respon\u00ad",
+            "sible for the content of this crypto\u2011asset white paper.",
+            "Summary",
+            SUMMARY_BODY,
+        ],
+        [
+            "Dieses Kryptowerte\u2011Whitepaper wurde von keiner zustän\u00ad",
+            "digen Behörde eines Mitgliedstaats der Europäischen Union genehmigt.",
+            "Der Anbieter des Kryptowerts trägt die alleinige Verant\u00ad",
+            "wortung für den Inhalt dieses Kryptowerte\u2011Whitepapers.",
+            "Zusammenfassung",
+            GERMAN_SUMMARY_BODY,
+        ],
+        [
+            # Field 02 of the summary table, with its label and the start of the answer on one line.
+            "02 Erklärung gemäß Artikel 6 Absatz 3 der Verordnung (EU) 2023/1114 Dieses Kryptowerte\u2011Whitepaper",
+            "wurde von keiner zuständigen Behörde eines Mitgliedstaats der Europäischen Union genehmigt. Der",
+            "Anbieter des Kryptowerts trägt die alleinige Verantwortung für den Inhalt dieses",
+            "Kryptowerte\u2011Whitepapers.",
+            "Zusammenfassung",
+            GERMAN_SUMMARY_BODY,
+        ],
+        # The same field, with invisible characters inside the opening words themselves.
+        [
+            "02 Erklärung gemäß Artikel 6 Absatz 3 der Verordnung (EU) 2023/1114 Dieses Krypto\u00adwerte-White\u00adpaper",
+            "wurde von keiner zuständigen Behörde eines Mitgliedstaats der Europäischen Union genehmigt. Der",
+            "Anbieter des Kryptowerts trägt die alleinige Verantwortung für den Inhalt dieses",
+            "Kryptowerte-Whitepapers.",
+            "Zusammenfassung",
+            GERMAN_SUMMARY_BODY,
+        ],
+        [
+            "02 Erklärung gemäß Artikel 6 Absatz 3 der Verordnung (EU) 2023/1114 Dieses Kryptowerte-\u200bWhitepaper",
+            "wurde von keiner zuständigen Behörde eines Mitgliedstaats der Europäischen Union genehmigt. Der",
+            "Anbieter des Kryptowerts trägt die alleinige Verantwortung für den Inhalt dieses",
+            "Kryptowerte-Whitepapers.",
+            "Zusammenfassung",
+            GERMAN_SUMMARY_BODY,
+        ],
+        [
+            "02 Statement in accordance with Article 6(3) of Regulation (EU) 2023/1114 This crypto-asset white pa\u00adper",
+            "has not been approved by any competent authority in any Member State of the European Union.",
+            "The offeror of the crypto-asset is solely responsible for the content of this crypto-asset white paper.",
+            "Summary",
+            SUMMARY_BODY,
+        ],
+    ],
+    ids=[
+        "en",
+        "de",
+        "de-field-02",
+        "de-field-02-soft-hyphens",
+        "de-field-02-zero-width-space",
+        "en-field-02-soft-hyphen",
+    ],
+)
+@pytest.mark.parametrize("form", ["NFC", "NFD"])
+@patch("pypdf.PdfReader")
+def test_pdf_statement_broken_at_soft_hyphens_is_read_whole(mock_reader_cls, tmp_path: Path, form, lines):
+    page = MagicMock()
+    page.extract_text.return_value = unicodedata.normalize(form, "\n".join(lines) + "\n")
+    mock_reader_cls.return_value = MagicMock(pages=[page])
+    path = tmp_path / "draft.pdf"
+    path.write_bytes(b"%PDF-1.4")
+    whitepaper = load_whitepaper(path, WhitepaperType.OTHER)
+    finding = _section_findings(whitepaper)[TITLE_II]
+    assert finding.status == "pass", finding.issues
+    assert whitepaper.section("summary") == unicodedata.normalize(form, lines[-1])
+
+
+@pytest.mark.parametrize("characters", sorted(CHARACTERS))
+@pytest.mark.parametrize(
+    ("language", "text"),
+    [
+        ("en", STATUTORY.replace("has not been approved", "was not approved")),
+        ("en", _statement("The issuer")),
+        ("de", GERMAN_STATEMENT.replace("genehmigt", "geprüft")),
+        ("de", GERMAN_STATEMENT.replace("Anbieter", "Emittent")),
+    ],
+)
+def test_other_words_in_other_characters_still_go_to_review(language, text, characters):
+    finding = _finding(
+        WhitepaperType.OTHER, TITLE_II, {"not_approved_statement": CHARACTERS[characters](text)}, language=language
+    )
+    assert finding.status == "review"

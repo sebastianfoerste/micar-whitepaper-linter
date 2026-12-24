@@ -61,3 +61,11 @@ VALUATION_DE = r"(?P<bewertung>bewert)"
 # vorliegenden Titels"), but not the white paper's own title ("mit dem Titel"). The pattern does not check
 # that the Title fits the regime (II, III or IV).
 TITLE_DE = r"(?P<titel_ii_iii_oder_iv>titels?\s+(?:ii|iii|iv)\b|(?:diese[mrs]?|vorliegenden)\s+titels?\b)"
+# COMMON.MANAGEMENT_STATEMENT: the confirmation that the white paper "makes no omission likely to affect its
+# import" ("keine Auslassungen aufweist, die seine Aussagekraft beeinträchtigen könnten"; Art. 6(6),
+# Art. 19(5) and Art. 51(5)), as a noun or as a verb ("no information has been omitted", "nichts Wesentliches
+# wurde weggelassen"). The patterns look for the word and do not check that the statement denies an omission.
+OMISSION_EN = r"(?P<omission>\bomissions?\b|\bomit(?:s|ted|ting)?\b)"
+OMISSION_DE = (
+    r"(?P<auslassung>\bauslassung\w*|\b(?:ausgelassen|auszulassen|weggelassen|wegzulassen)\w*)"
+)

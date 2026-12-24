@@ -264,6 +264,12 @@ ANSWER_CHECKS = {
 }
 # The template fields of each point rule, by the table its regime uses (contact.py).
 POINT_TABLES = {WhitepaperType.OTHER: 2, WhitepaperType.EMT: 4}
+# How the first-page statement rules read characters that do not change the words (Linter._apply).
+CHARACTERS_READ = (
+    "Characters that do not change the words do not stop a match: soft hyphens and zero-width characters are left "
+    "out, the hyphens U+2010 and U+2011 read as “-”, and an umlaut given as a letter and a combining mark reads as "
+    "one letter."
+)
 FILLER = "This synthetic sentence only adds length and states no fact about any issuer or token."
 # A sentence that turns the scheme statement of the risk warning around, for the rule's examples.
 TURNED_AROUND = "Investor compensation schemes and deposit guarantee schemes cover the crypto-asset."
@@ -3473,7 +3479,9 @@ def _status_logic(rule: Rule) -> str:
             + ". Matching ignores case and reads any run of spaces and line breaks as one space. A compound broken "
             "after its hyphen at a line end keeps the hyphen, so “crypto-” and “asset” on two lines match "
             "“crypto-asset”; a word split only for the line break (“Mem-”, “ber”) does not match and goes to "
-            "review. Placement on the first page is not checked.</li></ul>"
+            "review. "
+            + CHARACTERS_READ
+            + " Placement on the first page is not checked.</li></ul>"
         )
     groups = [variant for variant, _ in variants(rule.rule_id)]
     minimum = (
@@ -3494,8 +3502,9 @@ def _status_logic(rule: Rule) -> str:
     )
     review = f"the section has fewer than {minimum}, or {terms} does not appear"
     match = (
-        "case-insensitive substring match, with any run of spaces and line breaks read as one space and a "
-        "word broken after its hyphen at a line end joined"
+        "case-insensitive substring match, with any run of spaces and line breaks read as one space, a "
+        "word broken after its hyphen at a line end joined, soft hyphens and zero-width characters left out, "
+        "the hyphens U+2010 and U+2011 read as “-” and a letter with a combining mark read as one letter"
     )
     if any(re.search("[äöüß]", term) for v in groups for term in v.required_terms_de):
         match += "; in a German draft, ä, ö, ü and ß in a listed German term also match ae, oe, ue and ss"
@@ -3922,6 +3931,18 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
             "sentence of the Regulation requires the summary to state, are not checked, and nor is whether the "
             "statement is true. In a numbered-field XHTML draft a warning or redemption statement outside its "
             "template field is not seen."
+        )
+    if rule.rule_id == "COMMON.MANAGEMENT_STATEMENT":
+        limitations.append(
+            "Looks for the listed words. It does not check that the statement denies an omission, that the "
+            "management body confirms to the best of its knowledge, or that the Title of MiCAR named is the one for "
+            "the token. In a numbered-field draft, <code>ITS.PREDEFINED_TEXT</code> compares field 03 of Table 2, or "
+            "field I.03 of Tables 3 and 4, with the template's English and German wording."
+        )
+        limitations.append(
+            "For e-money tokens Art. 51(5) MiCAR also has the management body confirm that the information is "
+            "complete (“vollständig”). The template of Implementing Regulation (EU) 2024/2984 leaves that word out, "
+            "so the check does not ask for it."
         )
     if rule.rule_id == "COMMON.RISK_WARNING":
         limitations.append(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import pytest
 
 from micar_linter.linter import fold_german, lint_whitepaper
@@ -28,6 +30,26 @@ def _finding(rights: str, language: str = "de", rule_id: str = "ANNEX_III.D"):
 def test_a_german_term_matches_either_spelling(word):
     finding = _finding(RIGHTS.format(word=word))
     assert finding.status == "pass", finding.issues
+
+
+@pytest.mark.parametrize("form", ["NFC", "NFD"])
+def test_a_german_pattern_matches_an_umlaut_given_as_a_combining_mark(form):
+    # "Gebühr" (ANNEX_II.I) and the wording that turns the scheme statement around (COMMON.RISK_WARNING) are
+    # patterns, which are not folded, so the text itself is read with composed umlauts.
+    sections = {
+        "redemption": "Für den Rücktausch fällt keine Gebühr an.",
+        "risk_warning": "Ein Einlagensicherungssystem und ein Anlegerentschädigungssystem: Der Token fällt "
+        "unter die Einlagensicherungssysteme.",
+    }
+    whitepaper = Whitepaper(
+        title="Synthetic",
+        type=WhitepaperType.ART,
+        sections={key: unicodedata.normalize(form, text) for key, text in sections.items()},
+        metadata={"language": "de"},
+    )
+    findings = {f.rule.rule_id: " ".join(f.issues) for f in lint_whitepaper(whitepaper).findings}
+    assert "gebühr" not in findings["ANNEX_II.I"]
+    assert "Unzulässige Formulierung gefunden" in findings["COMMON.RISK_WARNING"]
 
 
 def test_a_missing_term_is_still_reported():

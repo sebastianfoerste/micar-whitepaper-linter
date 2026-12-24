@@ -239,6 +239,22 @@ CASES = [
         "redlich, eindeutig und nicht irreführend ist.",
         "Dieses Kryptowerte-Whitepaper erfüllt Titel II der Verordnung (EU) 2023/1114.",
     ),
+    (
+        WhitepaperType.OTHER,
+        "COMMON.MANAGEMENT_STATEMENT",
+        "en",
+        "omission",
+        "The management body confirms the terms of the admission to trading and the commission charged.",
+        "The crypto-asset white paper makes no omission likely to affect its import.",
+    ),
+    (
+        WhitepaperType.OTHER,
+        "COMMON.MANAGEMENT_STATEMENT",
+        "de",
+        "auslassung",
+        "Das Leitungsorgan bestätigt die Angaben zur Zulassung zum Handel und zu ihrer Auslegung.",
+        "Das Kryptowerte-Whitepaper weist keine Auslassungen auf, die seine Aussagekraft beeinträchtigen könnten.",
+    ),
 ]
 
 

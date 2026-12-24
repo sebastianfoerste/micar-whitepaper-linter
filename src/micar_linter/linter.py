@@ -195,8 +195,12 @@ class Linter:
 
         issues: list[str] = []
         # PDF, Markdown and DOCX loaders keep line breaks, so a statutory sentence that wraps
-        # across lines must still match a single-line term.
-        text = _collapse_whitespace(text)
+        # across lines must still match a single-line term. A soft hyphen, a zero-width character, a Unicode
+        # hyphen or a letter given as a base letter and a combining mark changes how the words are set, not
+        # the words.
+        text = _collapse_whitespace(
+            _SOFT_BREAK.sub("", unicodedata.normalize("NFC", text)).translate(_UNICODE_HYPHENS)
+        )
         normalized = text.lower()
 
         if counted < rule.min_words:
@@ -215,9 +219,8 @@ class Linter:
         req_terms = rule.required_terms_de if (is_de and rule.required_terms_de) else rule.required_terms
         missing_terms = [term for term in req_terms if term.lower() not in normalized]
         if is_de and missing_terms and rule.rule_id not in NOT_APPROVED_STATEMENT_RULE_IDS:
-            # A German draft may write ä, ö, ü and ß as ae, oe, ue and ss, and a PDF may give an umlaut as a
-            # letter and a combining mark. The first-page statement is prescribed word for word, so it is not
-            # folded.
+            # A German draft may write ä, ö, ü and ß as ae, oe, ue and ss. The first-page statement is
+            # prescribed word for word, so it is not folded.
             folded = fold_german(normalized)
             missing_terms = [term for term in missing_terms if fold_german(term.lower()) not in folded]
 
