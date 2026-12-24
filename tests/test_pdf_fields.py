@@ -8,10 +8,13 @@ from __future__ import annotations
 import textwrap
 import time
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 from test_declared_type import _pdf_with_hidden
 from test_heading_detection import _write_pdf
+from test_not_approved_statement import CHARACTER_CASES, CHARACTER_IDS, CHARACTERS
+from test_statutory_terms import OMISSION_CLAUSES, STATEMENT_WITHOUT_OMISSION, TITLES
 
 from micar_linter.document import TextLine, parse_pdf
 from micar_linter.linter import lint_whitepaper
@@ -949,3 +952,51 @@ def test_a_portfolio_compares_the_operator_and_not_the_reason_for_each_paper(tmp
     _pdf(tmp_path / "Corvane.pdf", _lines(_paper(C_2="AG of another operator")))
     kinds = {finding["check_id"] for finding in build_portfolio_report(tmp_path)["cross_file_findings"]}
     assert "OPERATOR_SECTION_DIVERGENCE" in kinds
+
+
+# The first-page statement in the characters a publisher may set it in, and the omission confirmation of the
+# management statement, read from the numbered fields of a PDF.
+
+
+def _finding_in_field(tmp_path: Path, regime: WhitepaperType, number: str, answer: str, rule_id: str, lang: str):
+    """The finding of a rule on a PDF that gives the answer in the field. The text comes from a stand-in for
+    pypdf, since the fonts of _write_pdf hold neither the hyphens U+2010 and U+2011 nor combining marks."""
+    lines = _lines([(n, name, answer if n == number else text) for n, name, text in _paper(regime)])
+    pages = [MagicMock(**{"extract_text.return_value": "\n".join(lines[i : i + 50])}) for i in range(0, len(lines), 50)]
+    path = tmp_path / "quillmoor.pdf"
+    path.write_bytes(b"%PDF-1.4")
+    with patch("pypdf.PdfReader", return_value=MagicMock(pages=pages)):
+        whitepaper = load_whitepaper(path, regime)
+    assert whitepaper.metadata["printed_field_numbers"] is True
+    # The names of the template are English in every paper here, so the language is stated, as with --lang.
+    whitepaper.metadata["language"] = lang
+    return next(finding for finding in lint_whitepaper(whitepaper).findings if finding.rule.rule_id == rule_id)
+
+
+@pytest.mark.parametrize("characters", sorted(CHARACTERS))
+@pytest.mark.parametrize(("regime", "rule_id", "lang", "statement"), CHARACTER_CASES, ids=CHARACTER_IDS)
+def test_the_statement_of_a_field_passes_in_other_characters_and_not_in_other_words(
+    tmp_path: Path, regime, rule_id: str, lang: str, statement: str, characters: str
+):
+    number = "02" if regime is OTHER else "I.02"
+    finding = _finding_in_field(tmp_path, regime, number, CHARACTERS[characters](statement), rule_id, lang)
+    assert finding.status == "pass", finding.issues
+    changed = statement.replace("has not been approved", "was not approved").replace("genehmigt", "geprüft")
+    assert changed != statement
+    finding = _finding_in_field(tmp_path, regime, number, CHARACTERS[characters](changed), rule_id, lang)
+    assert finding.status == "review"
+
+
+@pytest.mark.parametrize(("regime", "title"), TITLES)
+@pytest.mark.parametrize(("lang", "term"), [("en", "omission"), ("de", "auslassung")])
+def test_the_management_statement_of_a_field_needs_the_omission_confirmation(
+    tmp_path: Path, regime, title: str, lang: str, term: str
+):
+    number, rule_id = "03" if regime is OTHER else "I.03", "COMMON.MANAGEMENT_STATEMENT"
+    statement = STATEMENT_WITHOUT_OMISSION[lang].format(title)
+    clause = next(clause for language, clause in OMISSION_CLAUSES if language == lang)
+    finding = _finding_in_field(tmp_path, regime, number, statement + clause, rule_id, lang)
+    assert finding.status == "pass", finding.issues
+    finding = _finding_in_field(tmp_path, regime, number, f"{statement}.", rule_id, lang)
+    assert finding.status == "review"
+    assert any(issue.endswith(f": {term}.") for issue in finding.issues), finding.issues
