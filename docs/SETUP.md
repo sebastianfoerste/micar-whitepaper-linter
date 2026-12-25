@@ -101,7 +101,11 @@ uv run micar-lint examples/sample-draft.docx
 ```bash
 uv run micar-lint examples/incomplete.json --review-bundle-dir /tmp/micar-incomplete-review-bundle
 ```
-This also writes a review bundle to `/tmp/micar-incomplete-review-bundle`: compliance and remediation checklists, a coverage matrix, a review table, a reviewer sign-off record and an artifact manifest. Or write single artifacts:
+This also writes a review bundle to `/tmp/micar-incomplete-review-bundle`: compliance and remediation checklists, a coverage matrix, a review table, a reviewer sign-off record and an artifact manifest. Check later that its files are still the ones the manifest lists:
+```bash
+uv run micar-lint /tmp/micar-incomplete-review-bundle --verify-bundle --whitepaper examples/incomplete.json
+```
+Or write single artifacts:
 ```bash
 uv run micar-lint examples/incomplete.json \
   --audit-log /tmp/micar-incomplete-audit.md \
