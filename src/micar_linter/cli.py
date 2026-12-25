@@ -12,6 +12,11 @@ from pathlib import Path
 from micar_linter import __version__
 from micar_linter.artifact_manifest import build_artifact_manifest, render_artifact_manifest
 from micar_linter.batch import build_batch_review_pack, collect_batch_entries, render_batch_review_pack
+from micar_linter.bundle_verification import (
+    render_bundle_verification,
+    render_bundle_verification_summary,
+    verify_review_bundle,
+)
 from micar_linter.ci_outputs import render_annotations, render_sarif, render_summary
 from micar_linter.collaboration_workspace import (
     build_change_set,
@@ -149,7 +154,8 @@ def build_parser() -> argparse.ArgumentParser:
             "With --marketing: the white paper the communication must be consistent with "
             "(Art. 7(1)(c) MiCAR). Without it, MARKETING.CONSISTENCY does not run. With --explanation: the "
             "white paper the explanation refers to. Without it, EXPLANATION.WHITE_PAPER_CONSISTENCY does not "
-            "run."
+            "run. With --verify-bundle: the white paper the bundle was written for, whose SHA-256 is "
+            "compared with the one the manifest records."
         ),
     )
     parser.add_argument(
@@ -218,6 +224,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--review-bundle-dir",
         type=Path,
         help="Directory to write the complete review bundle.",
+    )
+    parser.add_argument(
+        "--verify-bundle",
+        action="store_true",
+        help=(
+            "Verify a review bundle instead of checking a draft: the input path is the directory that "
+            "--review-bundle-dir wrote, or its manifest.json. Compares the SHA-256 of every file the "
+            "manifest lists and the manifest's overall digest, and with --whitepaper the SHA-256 of the "
+            "white paper the bundle was written for. Exit 0 when everything matches and 1 otherwise; with "
+            "--strict, also 1 on a file in the directory that the manifest does not list. Works with "
+            "--json. The manifest is not signed, so a match shows integrity, not origin."
+        ),
     )
     parser.add_argument(
         "--batch-output",
@@ -312,13 +330,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     paths: list[Path] = args.paths
 
+    if args.verify_bundle:
+        return _run_verify_bundle(args, paths, parser)
     if args.marketing and args.explanation:
         print("error: --marketing and --explanation exclude each other", file=sys.stderr)
         return 2
     if args.whitepaper and not (args.marketing or args.explanation):
         print(
-            "error: --whitepaper names the white paper of a marketing communication or an explanation; it "
-            "needs --marketing or --explanation",
+            "error: --whitepaper names the white paper of a marketing communication or an explanation, or "
+            "the white paper a review bundle was written for; it needs --marketing or --explanation, or "
+            "--verify-bundle",
             file=sys.stderr,
         )
         return 2
@@ -767,6 +788,43 @@ def _run_parity(args: argparse.Namespace, paths: list[Path]) -> int:
         print(render_parity_summary(parity, args.parity_output), end="")
     summary = parity["summary"]
     if args.strict and (summary["differences"] or summary["failed_files"] or summary["loaded_files"] < 2):
+        return 1
+    return 0
+
+
+# What --verify-bundle reads besides the input path. It checks no draft, so every other option is refused:
+# the options are compared with the parser's defaults, and an option added later is refused without a change
+# here.
+_VERIFY_SUPPORTED = ("paths", "verify_bundle", "json", "strict", "whitepaper")
+
+
+def _run_verify_bundle(args: argparse.Namespace, paths: list[Path], parser: argparse.ArgumentParser) -> int:
+    """Compare the files of a review bundle with its manifest (bundle_verification.py).
+
+    Exit 0 only where the bundle is verified. A bundle that is not verified, a manifest that cannot be read
+    among them, exits 1 without --strict: a verification that reported a changed file with exit 0 would pass
+    in a script that reads the exit code alone.
+    """
+    unsupported = [
+        f"--{name.replace('_', '-')}"
+        for name, value in vars(args).items()
+        if name not in _VERIFY_SUPPORTED and value != parser.get_default(name)
+    ]
+    if unsupported:
+        print(f"error: --verify-bundle does not support {', '.join(unsupported)}", file=sys.stderr)
+        return 2
+    if len(paths) != 1:
+        print(
+            "error: --verify-bundle takes one review bundle directory or its manifest.json",
+            file=sys.stderr,
+        )
+        return 2
+    result = verify_review_bundle(paths[0], source_path=args.whitepaper)
+    if args.json:
+        print(render_bundle_verification(result), end="")
+    else:
+        print(render_bundle_verification_summary(result), end="")
+    if not result["verified"] or (args.strict and result["summary"]["unlisted_files"]):
         return 1
     return 0
 

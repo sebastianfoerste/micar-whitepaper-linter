@@ -54,7 +54,7 @@ from micar_linter.template_checks import (
 from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.template_types import NOTIFICATION_DATE_FIELDS, NOTIFICATION_DATE_NAMES
 from micar_linter.value_assertions import assertion_names
-from micar_linter.whitepaper import Whitepaper, WhitepaperType
+from micar_linter.whitepaper import RuleLanguage, Whitepaper, WhitepaperType
 
 
 @dataclass(frozen=True)
@@ -74,6 +74,8 @@ class Report:
     # The never-pass gates that a sign-off file acknowledges for this file version (signoff.py, ADR 0010).
     # Their findings keep their status; open_at, which --strict and --fail-on read, leaves them out.
     acknowledged: tuple[Acknowledgement, ...] = field(default_factory=tuple)
+    # Which language's terms and patterns the rules applied; set by lint_whitepaper only.
+    rule_language: RuleLanguage | None = None
 
     @property
     def acknowledged_rule_ids(self) -> frozenset[str]:
@@ -366,6 +368,19 @@ def unread_pages_finding(finding: Finding, whitepaper: Whitepaper) -> Finding:
     return replace(finding, status="review", issues=(*finding.issues, issue))
 
 
+def other_language_note(language: RuleLanguage) -> str:
+    """The note on a draft whose text reads as neither English nor German. It quotes nothing from the draft
+    and changes no finding."""
+    applied = "German" if language.applied == "de" else "English"
+    return (
+        "The draft's sections hold few of the common English and German words by which this linter tells a "
+        "draft's language, so the text may be in another language. The rules have listed terms and patterns "
+        f"in English and German only, and the {applied} ones were applied. If the text is in another "
+        "language, a finding or a pass that rests on those terms does not show whether the disclosure is "
+        "there: check it by hand, or run the linter on an English or German version."
+    )
+
+
 def lint_whitepaper(whitepaper: Whitepaper) -> Report:
     """Convenience entry point: pick the right ruleset and lint."""
     rules = RULESETS[whitepaper.type]
@@ -380,6 +395,9 @@ def lint_whitepaper(whitepaper: Whitepaper) -> Report:
     if not_run:
         printed = whitepaper.metadata.get("printed_field_numbers") is True
         warnings.append(not_run_note(not_run, whitepaper.language == "de", printed))
+    rule_language = whitepaper.rule_language
+    if rule_language.neither:
+        warnings.append(other_language_note(rule_language))
     for section_name in whitepaper.sections:
         if section_name not in valid_sections:
             warnings.append(
@@ -394,6 +412,7 @@ def lint_whitepaper(whitepaper: Whitepaper) -> Report:
         warnings=tuple(warnings),
         source_anchors=build_source_anchors(whitepaper, findings),
         not_run=not_run,
+        rule_language=rule_language,
     )
 
 

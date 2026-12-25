@@ -155,6 +155,12 @@ def render_json(report: Report) -> str:
         },
         **({"acknowledged": [ack.to_json() for ack in report.acknowledged]} if report.acknowledged else {}),
         "warnings": list(report.warnings),
+        # The language of the terms and patterns the rules applied to a white paper: "en" or "de", and why.
+        **(
+            {"rule_language": {"applied": report.rule_language.applied, "basis": report.rule_language.basis}}
+            if report.rule_language
+            else {}
+        ),
         # The ESMA and EBA Q&As on when this document is required and who is responsible for it (ADR 0014).
         "document_qa_references": [
             link.to_json()

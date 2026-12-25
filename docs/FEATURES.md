@@ -138,7 +138,7 @@ This document details the functional features implemented in the MiCAR Whitepape
 
 ## 15. Tagged facts compared with the answers
 
-- **Description**: `ITS.TAG_TEXT_CONSISTENCY` (MAJOR) compares the Inline XBRL facts of a numbered-field XHTML white paper with the field answers a reader sees, under Art. 2(1) and (2) of Implementing Regulation (EU) 2024/2984 ([ADR 0015](adr/0015-tag-text-consistency.md)). Each fact belongs to the field the ESMA MiCA Taxonomy 2025 gives its element. The finding names fields with a misplaced tag, a hidden text the page does not show, a value that differs from the answer, a scale or sign the answer does not show, a nil fact on a typed answer, no fact, or text facts covering less than half of a long answer. Since 2026-12-16 `ITS.FIELD_FORMATS`, `ITS.CODE_LISTS`, `ITS.NOTIFICATION_DATE_FORMAT` and `RTS.SUSTAINABILITY_INDICATORS` read a field's tagged date, true or false value, code or number where its facts agree, and the visible text where the field has none; this rule then reports a hidden value the answer does not show and a shown number whose text does not give its fact's value.
+- **Description**: `ITS.TAG_TEXT_CONSISTENCY` (MAJOR) compares the Inline XBRL facts of a numbered-field XHTML white paper with the field answers a reader sees, under Art. 2(1) and (2) of Implementing Regulation (EU) 2024/2984 ([ADR 0015](adr/0015-tag-text-consistency.md)). Each fact belongs to the field the ESMA MiCA Taxonomy 2025 gives its element. The finding names fields with a misplaced tag, a hidden text the page does not show, a value that differs from the answer, a scale or sign the answer does not show, a nil fact on a typed answer, no fact (with the names of the elements the table has for the field), or text facts covering less than half of a long answer. Since 2026-12-16 `ITS.FIELD_FORMATS`, `ITS.CODE_LISTS`, `ITS.NOTIFICATION_DATE_FORMAT` and `RTS.SUSTAINABILITY_INDICATORS` read a field's tagged date, true or false value, code or number where its facts agree, and the visible text where the field has none; this rule then reports a hidden value the answer does not show and a shown number whose text does not give its fact's value.
 - **Files**:
   - [src/micar_linter/tagged_facts.py](../src/micar_linter/tagged_facts.py)
   - [src/micar_linter/tag_text.py](../src/micar_linter/tag_text.py)
@@ -156,3 +156,22 @@ This document details the functional features implemented in the MiCAR Whitepape
   - [src/micar_linter/review_table.py](../src/micar_linter/review_table.py) (`open_rows`)
   - `tests/test_fail_on.py`
 - **Status**: Implemented. The language-version and modification comparisons refuse the flag, because their results have no severity.
+
+## 17. Verification of a review bundle
+
+- **Description**: `micar-lint <bundle> --verify-bundle` compares the files of a review bundle with its `manifest.json`: the SHA-256 of every listed file, the manifest's overall digest and, with `--whitepaper`, the SHA-256 of the white paper the bundle was written for. Files are looked up by name beside the manifest, whatever path it records. Exit 0 only when everything matches; files the manifest does not list are named, and fail the run only with `--strict`. The manifest is not signed, so a match shows that the files are the ones it lists, not who wrote them.
+- **Files**:
+  - [src/micar_linter/bundle_verification.py](../src/micar_linter/bundle_verification.py)
+  - [src/micar_linter/review_bundle.py](../src/micar_linter/review_bundle.py)
+  - [src/micar_linter/artifact_manifest.py](../src/micar_linter/artifact_manifest.py)
+  - `tests/test_bundle_verification.py`
+- **Status**: Implemented. The command signs nothing and writes no file.
+
+## 18. Language of the applied terms
+
+- **Description**: The rules have listed terms and patterns in English and German only. The `--json` report of a white paper names the language applied and why (`rule_language`), and a warning says so where a draft of at least 100 words holds few of the common words of either language. No finding, status or exit code depends on it.
+- **Files**:
+  - [src/micar_linter/whitepaper.py](../src/micar_linter/whitepaper.py) (`Whitepaper.rule_language`)
+  - [src/micar_linter/linter.py](../src/micar_linter/linter.py) (`other_language_note`)
+  - `tests/test_rule_language.py`
+- **Status**: Implemented. Terms for a further language need wording that a lawyer has reviewed, and none are included.

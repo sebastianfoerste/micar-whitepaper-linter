@@ -22,7 +22,8 @@ A hidden true or false value, date or code counts as shown only where the answer
 form this module reads: since 2026-12-16 the format checks judge the value of a field's facts in place of its
 answer (tagged_values), so a hidden value that the answer does not show must give an issue here.
 
-No message quotes the draft: issues name field numbers and the kind of value.
+No message quotes the draft: issues name field numbers and the kind of value, and for an answered field
+without a fact the elements that the regime's table has for that field (CONCEPT_FIELDS, TABLE_CONCEPTS).
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from functools import cache
 
 from micar_linter.mica_taxonomy import CONCEPT_FIELDS, TABLE_CONCEPTS
 from micar_linter.placeholders import is_placeholder, opens_not_applicable
@@ -326,7 +328,23 @@ def _sign_shown(fact: TaggedFact, answer: str) -> bool:
     return False
 
 
-def _listed(fields: set[str] | Mapping[str, set[str]], is_de: bool) -> str:
+# The number of each regime's table in the Annex to Implementing Regulation (EU) 2024/2984.
+_TABLE_NUMBERS = {WhitepaperType.OTHER: 2, WhitepaperType.ART: 3, WhitepaperType.EMT: 4}
+
+
+@cache
+def table_elements(regime: WhitepaperType) -> Mapping[str, frozenset[str]]:
+    """The elements that the regime's table has for each of its fields: CONCEPT_FIELDS read the other way
+    round, for the elements in TABLE_CONCEPTS alone. A field has one to four elements (an address with its
+    country and subdivision, a target in a currency or in units); which of them an answer needs is for the
+    taxonomy's own assertions, which are not evaluated here (ADR 0004)."""
+    elements: dict[str, set[str]] = {}
+    for concept in TABLE_CONCEPTS[regime]:
+        elements.setdefault(CONCEPT_FIELDS[concept], set()).add(concept)
+    return {number: frozenset(names) for number, names in elements.items()}
+
+
+def _listed(fields: set[str] | Mapping[str, set[str] | frozenset[str]], is_de: bool) -> str:
     """At most _MAX_LISTED field numbers in table order, each with the kinds of value a mapping gives it."""
     ordered = sorted(fields, key=field_order)
     items = [
@@ -375,7 +393,7 @@ def tag_text_issues(
     layout, which can lose or move text; a hidden text found anywhere in the visible text counts as shown, and
     a fact a reader sees counts as misplaced only where its text starts in the answer to another field."""
     if not facts:
-        table = {WhitepaperType.OTHER: 2, WhitepaperType.ART: 3, WhitepaperType.EMT: 4}[regime]
+        table = _TABLE_NUMBERS[regime]
         return "missing", (
             f"Kein Fakt in der Datei ist mit einem Element der Tabelle {table} der ESMA-Taxonomie für MiCA "
             "ausgezeichnet, sodass kein Tag mit einer Antwort verglichen werden kann; COMMON.IXBRL_TAGGING "
@@ -432,12 +450,34 @@ def tag_text_issues(
             if fact.negative and not _sign_shown(fact, answer):
                 unsigned.add(fact.field)
 
-    table_fields = {CONCEPT_FIELDS[concept] for concept in TABLE_CONCEPTS[regime]}
+    elements = table_elements(regime)
     untagged = {
         number
         for number, answer in answers.items()
-        if number in table_fields and number not in by_field and _answered(str(answer))
+        if number in elements and number not in by_field and _answered(str(answer))
     }
+    # The elements of the table for each untagged field, so the issue names the tags that are missing. Where
+    # a listed field has several, the issue says that it does not decide which of them the answer needs.
+    untagged_elements = {number: elements[number] for number in untagged}
+    several = any(
+        len(untagged_elements[number]) > 1 for number in sorted(untagged, key=field_order)[:_MAX_LISTED]
+    )
+    table = _TABLE_NUMBERS[regime]
+    untagged_german = (
+        "Das Feld ist beantwortet, aber kein Fakt zeichnet die Antwort aus. Elemente der Tabelle "
+        f"{table} der ESMA-Taxonomie für MiCA zu dem Feld: {_listed(untagged_elements, True)}."
+    )
+    untagged_english = (
+        "The field is answered, but no fact tags the answer. Elements of Table "
+        f"{table} of the ESMA MiCA taxonomy for the field: {_listed(untagged_elements, False)}."
+    )
+    if several:
+        untagged_german += (
+            " Wo mehrere Elemente genannt sind, wird hier nicht geprüft, welche davon die Antwort braucht."
+        )
+        untagged_english += (
+            " Where more than one element is named, which of them the answer needs is not checked here."
+        )
     partial = set()
     for number, field_facts in by_field.items():
         answer = str(answers.get(number, ""))
@@ -491,11 +531,7 @@ def tag_text_issues(
             "Wert enthalten.",
             "The field is answered, but its fact is nil, so the machine-readable data hold no value for it.",
         ),
-        (
-            untagged,
-            "Das Feld ist beantwortet, aber kein Fakt zeichnet die Antwort aus.",
-            "The field is answered, but no fact tags the answer.",
-        ),
+        (untagged, untagged_german, untagged_english),
         (
             partial,
             "Die Textfakten decken weniger als die Hälfte der Antwort ab; der Rest ist nicht ausgezeichnet.",
