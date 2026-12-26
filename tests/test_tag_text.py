@@ -12,15 +12,16 @@ from micar_linter.lei import check_digits_for
 from micar_linter.linter import FIELD_TEMPLATE_RULE_IDS, lint_whitepaper
 from micar_linter.mica_taxonomy import (
     CONCEPT_FIELDS,
+    CONCEPT_TYPES,
     ENTRY_POINT_HREFS,
     ENUMERATION_CODES,
     TABLE_CONCEPTS,
 )
 from micar_linter.rules import RULESETS
 from micar_linter.rules.base import Severity
-from micar_linter.tag_text import BOOLEAN, NUMBER, TEXT, TaggedFact, tag_text_issues
+from micar_linter.tag_text import BOOLEAN, NUMBER, TEXT, TaggedFact, table_elements, tag_text_issues
 from micar_linter.tagged_facts import boolean_value, date_value, enumeration_value
-from micar_linter.template_fields import FIELD_NAMES
+from micar_linter.template_fields import FIELD_NAMES, field_order
 from micar_linter.template_types import FIELD_TYPES, MEMBER_STATES_BY_CODE, SUSTAINABILITY_FIELDS
 from micar_linter.whitepaper import WhitepaperType, load_whitepaper
 
@@ -348,8 +349,126 @@ def test_a_fact_placed_only_where_the_layout_lost_its_text_is_not_reported():
     answers = {"D.4": "The first part of the answer.", "D.5": "Another answer."}
     assert tag_text_issues((fact,), answers, {}, OTHER, False, "") == (
         "review",
-        ("Field D.5: The field is answered, but no fact tags the answer.",),
+        (
+            "Field D.5: The field is answered, but no fact tags the answer. Elements of Table 2 of the ESMA MiCA "
+            "taxonomy for the field: D.5 (BusinessAddressOfPersonInvolvedInImplementationOfOtherToken, "
+            "DomicileOfCompanyOfPersonInvolvedInImplementationOfOtherToken, "
+            "NameOfPersonInvolvedInImplementationOfOtherToken, TypeOfPersonInvolvedInImplementationOfOtherToken). "
+            "Where more than one element is named, which of them the answer needs is not checked here.",
+        ),
     )
+
+
+# --- The elements named for an untagged field --------------------------------------------------------------------
+
+# A fact of Table 2 on another field, so the comparison runs and the fields under test stay untagged.
+_OFFEROR_NAME = TaggedFact("NameOfOtherTokenOfferor", "A.1", TEXT, "x", "x", False)
+_SEVERAL = " Where more than one element is named, which of them the answer needs is not checked here."
+
+
+def test_an_untagged_field_names_the_element_of_its_table(tmp_path: Path):
+    """Through the loader: the issue names the one element Table 2 has for field A.2, and nothing else."""
+    finding = _finding(tmp_path, {**AGREEING, "A.2": "Limited liability company"})
+    assert finding.status == "review"
+    assert finding.issues == (
+        "Field A.2: The field is answered, but no fact tags the answer. Elements of Table 2 of the ESMA MiCA "
+        "taxonomy for the field: A.2 (OfferorsLegalForm).",
+    )
+
+
+def test_a_field_with_several_elements_names_them_all_and_says_what_is_not_checked():
+    status, issues = tag_text_issues((_OFFEROR_NAME,), {"A.1": "x", "E.3": "EUR 5 million"}, {}, OTHER, False)
+    assert status == "review"
+    assert issues == (
+        "Field E.3: The field is answered, but no fact tags the answer. Elements of Table 2 of the ESMA MiCA "
+        "taxonomy for the field: E.3 (FundraisingTargetExpressedInCurrency, FundraisingTargetExpressedInUnits, "
+        "FundraisingTargetExpressedInUnitsDigitalTokenIdentifier)." + _SEVERAL,
+    )
+    # Fields with one element each carry no such sentence.
+    _status, single = tag_text_issues((_OFFEROR_NAME,), {"A.1": "x", "A.2": "y", "C.1": "z"}, {}, OTHER, False)
+    assert single == (
+        "Fields A.2, C.1: The field is answered, but no fact tags the answer. Elements of Table 2 of the ESMA "
+        "MiCA taxonomy for the field: A.2 (OfferorsLegalForm), C.1 (NameOfOtherTokenOperator).",
+    )
+
+
+def test_the_elements_of_untagged_fields_are_listed_in_german_up_to_ten_fields():
+    answers = {f"G.{number}": "Ein Text" for number in range(1, 13)}
+    _status, issues = tag_text_issues((_OFFEROR_NAME,), answers, {}, OTHER, True)
+    assert len(issues) == 1
+    assert issues[0].startswith(
+        "Felder G.1, G.2, G.3, G.4, G.5, G.6, G.7, G.8, G.9, G.10 und 2 weitere: Das Feld ist beantwortet, aber "
+        "kein Fakt zeichnet die Antwort aus. Elemente der Tabelle 2 der ESMA-Taxonomie für MiCA zu dem Feld: "
+        "G.1 (InformationAboutPurchaserRightsAndObligationsExplanatory), G.2 ("
+    )
+    assert issues[0].endswith("G.10 (OtherTokensPurchaseOrSaleModalitiesExplanatory) und 2 weitere.")
+    # G.11 and G.12 are counted, not named: their elements stay out of the issue.
+    assert "OtherTokensTransferRestrictionsExplanatory" not in issues[0]
+    assert "SupplyAdjustmentProtocolsIndicator" not in issues[0]
+    # D.5 has four elements, so with it among the listed fields the German sentence on several elements follows.
+    _status, several = tag_text_issues((_OFFEROR_NAME,), {"D.5": "Ein Text"}, {}, OTHER, True)
+    assert several[0].endswith(
+        "TypeOfPersonInvolvedInImplementationOfOtherToken). Wo mehrere Elemente genannt sind, wird hier nicht "
+        "geprüft, welche davon die Antwort braucht."
+    )
+
+
+def test_a_field_with_several_elements_beyond_the_ten_listed_adds_no_sentence():
+    # A.2, A.4, A.5, A.6, A.7 ... in table order: ten fields with one element each, then E.3 with three.
+    single = [number for number in sorted(table_elements(OTHER), key=field_order) if len(table_elements(OTHER)[number]) == 1]
+    first_ten = [number for number in single if field_order(number) < field_order("E.3")][:10]
+    assert len(first_ten) == 10
+    answers = {number: "An answer" for number in (*first_ten, "E.3")}
+    fact = TaggedFact("OfferorsWebsite", "zz", TEXT, "x", "x", False)
+    _status, issues = tag_text_issues((fact,), answers, {}, OTHER, False)
+    untagged = next(issue for issue in issues if "no fact tags the answer" in issue)
+    assert untagged.endswith(" and 1 more.")
+    assert "FundraisingTargetExpressedInCurrency" not in untagged
+
+
+@pytest.mark.parametrize(("regime", "table"), [(OTHER, 2), (WhitepaperType.ART, 3), (WhitepaperType.EMT, 4)])
+def test_the_elements_named_are_the_elements_the_taxonomy_data_gives_the_field(regime: WhitepaperType, table: int):
+    """No element is invented: for every field of every table the issue names exactly the elements of
+    TABLE_CONCEPTS whose field CONCEPT_FIELDS gives as that field, each a concrete concept of the taxonomy."""
+    elements = table_elements(regime)
+    assert set(elements) == {CONCEPT_FIELDS[concept] for concept in TABLE_CONCEPTS[regime]}
+    assert sorted(name for names in elements.values() for name in names) == sorted(TABLE_CONCEPTS[regime])
+    # A fact on a field number no table has, so every field of the table can be the untagged one.
+    fact = TaggedFact("NameOfOtherTokenOfferor", "zz", TEXT, "x", "x", False)
+    for number, names in elements.items():
+        expected = {concept for concept in TABLE_CONCEPTS[regime] if CONCEPT_FIELDS[concept] == number}
+        assert names == expected and expected, number
+        assert expected <= set(CONCEPT_TYPES), number
+        status, issues = tag_text_issues((fact,), {number: "An answer"}, {}, regime, False)
+        assert status == "review", number
+        assert issues == (
+            f"Field {number}: The field is answered, but no fact tags the answer. Elements of Table {table} of "
+            f"the ESMA MiCA taxonomy for the field: {number} ({', '.join(sorted(expected))})."
+            + (_SEVERAL if len(expected) > 1 else ""),
+        ), number
+
+
+def test_a_field_no_table_has_is_not_reported_as_untagged():
+    # Field 09 is in Table 2 alone, and "X.1" in none: an answer under a number outside the table names nothing.
+    assert "09" in table_elements(OTHER) and "09" not in table_elements(WhitepaperType.EMT)
+    for regime, number in ((WhitepaperType.EMT, "09"), (OTHER, "X.1")):
+        fact = TaggedFact("NameOfOtherTokenOfferor", "zz", TEXT, "x", "x", False)
+        assert tag_text_issues((fact,), {number: "An answer"}, {}, regime, False) == ("pass", ())
+
+
+def test_the_untagged_issue_does_not_depend_on_the_order_of_the_answers():
+    numbers = ["G.3", "A.2", "E.3", "D.5", "C.1"]
+    forward = tag_text_issues((_OFFEROR_NAME,), {number: "An answer" for number in numbers}, {}, OTHER, False)
+    backward = tag_text_issues((_OFFEROR_NAME,), {number: "An answer" for number in reversed(numbers)}, {}, OTHER, False)
+    assert forward == backward
+    assert forward[1][0].startswith("Fields A.2, C.1, D.5, E.3, G.3: ")
+
+
+def test_the_untagged_issue_names_no_text_of_the_answer():
+    answers = {"A.1": "x", "A.2": "Unique Legal Form 4711", "E.3": "Singular amount 987654"}
+    _status, issues = tag_text_issues((_OFFEROR_NAME,), answers, {}, OTHER, False)
+    text = " ".join(issues)
+    assert "Unique" not in text and "4711" not in text and "Singular" not in text and "987654" not in text
 
 
 def test_no_fact_gives_missing_in_both_languages():

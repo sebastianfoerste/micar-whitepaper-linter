@@ -183,6 +183,12 @@ The compliance review check was run via the following command:
 ```bash
 make review-bundle
 ```
+To check that the files of a bundle are still the ones its manifest lists, verify it. The command recomputes the SHA-256 of every listed file and the manifest's overall digest, and with `--whitepaper` the SHA-256 of the white paper the bundle was written for. It exits 1 when a file changed or is missing:
+```bash
+uv run micar-lint dist/review-bundle --verify-bundle --whitepaper examples/art-stablecoin.json
+```
+The committed copy verifies the same way (`uv run micar-lint examples/review-bundle --verify-bundle`): files are looked up beside the manifest, whatever path it records. The manifest is not signed, so a match shows that the files are the ones this manifest lists, not who wrote them (see `--verify-bundle` in the [API reference](API.md#cli)).
+
 The test suite runs with the command below. One test is skipped unless the local study cache is present.
 ```bash
 make test

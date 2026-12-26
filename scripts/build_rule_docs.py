@@ -1331,6 +1331,18 @@ def _tag_text_examples(regime: WhitepaperType, no_fields: Example) -> list[Examp
             facts=tuple(fact(name, tag_text.TEXT, token, token) if f.field == name else f for f in agreeing),
         ),
     ]
+    untagged = _tag_concept(regime, name)
+    found.append(
+        Example(
+            "Answered field without a tag",
+            "review",
+            {"title": "Synthetic rule example", "type": regime.value, "sections": {}},
+            f"A reader sees the answer to {name}, but no fact tags it. The finding names the element the regime's "
+            f"table has for the field, {untagged}.",
+            fields,
+            facts=tuple(f for f in agreeing if f.field != name),
+        )
+    )
     if target:
         found.append(
             Example(
@@ -1931,7 +1943,8 @@ def _template_status_logic(rule: Rule) -> str:
             "magnitude (thousand, million, billion, trillion in English or German, or a unit prefix such as MWh). "
             "(5) A number with <code>@sign=\"-\"</code> whose text has no minus sign or opening bracket right "
             "before it. (6) A nil fact on a field whose answer gives a value of the field's data type, closed list "
-            "or indicator type. (7) An answered field of the table without a fact. (8) A field tagged with text "
+            "or indicator type. (7) An answered field of the table without a fact; the finding names the elements "
+            "that the regime's table of the ESMA MiCA Taxonomy 2025 has for the field. (8) A field tagged with text "
             "facts alone whose answer holds at least 80 letters and digits, of which the facts a reader sees "
             "cover less than half.</li>"
             f"{no_fields}<li><strong>Pass</strong>: at least one fact of the table was read and none of the above "
@@ -1940,8 +1953,8 @@ def _template_status_logic(rule: Rule) -> str:
             '<span lang="de">\u201eEntf\u00e4llt, da \u2026\u201c</span>). Each fact belongs to the field that '
             "the taxonomy gives its element: the English terse label of an element of the ESMA MiCA Taxonomy 2025 "
             "starts with the field number, and an element without one takes the field of the nearest element "
-            "above it in the table's presentation. The finding names field numbers and the kind of value, never "
-            "the draft's text.</p>"
+            "above it in the table's presentation. The finding names field numbers, the kind of value and, for a "
+            "field without a fact, taxonomy elements, never the draft's text.</p>"
         )
     return (
         '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of fields S.1 to S.9 '
@@ -1993,6 +2006,12 @@ def _template_limitations(rule: Rule) -> list[str]:
             "it appears anywhere in the visible text of the file.",
             "A nil fact is reported only on a field with a data type, a closed list or an indicator type whose "
             "answer gives a value of that type; a nil fact on a free-text field is not reported.",
+            "For an answered field without a fact, the finding names every element the table has for the field, one to "
+            "four. It does not say which of several the answer needs (a target in a currency or in units, an address "
+            "with its country and subdivision), and it reports no field that carries a fact for one of its elements "
+            "only: that is for the taxonomy's existence assertions, which are not evaluated here. An element outside "
+            "the taxonomy or the regime's table is named by "
+            '<a href="COMMON.IXBRL_TAGGING.html">COMMON.IXBRL_TAGGING</a>.',
             "The share of an answer that text facts cover is measured only for fields tagged with text facts alone "
             "and answers of at least 80 letters and digits. The threshold of one half is the linter's own, and no "
             "provision sets it.",

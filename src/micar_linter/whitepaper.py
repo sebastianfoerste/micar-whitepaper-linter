@@ -46,21 +46,64 @@ class Whitepaper:
         meta_lang = self.metadata.get("language")
         if meta_lang in ("en", "de"):
             return meta_lang
-        # Every rule asks for the language, so the count is kept per section text.
-        return _detected_language(tuple(self.sections.values()))
+        return _detected_language(self._section_texts())
+
+    @property
+    def rule_language(self) -> RuleLanguage:
+        """Which language's terms and patterns the rules apply, why, and whether the text reads as neither.
+
+        ``language`` decides alone which ones apply; this only reports it."""
+        texts = self._section_texts()
+        german, english, words = _common_words(texts)
+        if self.metadata.get("language") in ("en", "de"):
+            basis = "stated"
+        else:
+            basis = "default" if german == english else "detected"
+        neither = words >= _LANGUAGE_MIN_WORDS and max(german, english) < _LANGUAGE_MIN_SHARE * words
+        return RuleLanguage(self.language, basis, neither)
+
+    def _section_texts(self) -> tuple[str, ...]:
+        return tuple(str(value) for value in self.sections.values())
+
+
+class RuleLanguage(NamedTuple):
+    """The language whose terms and patterns the rules apply to a draft.
+
+    applied: "en" or "de"; the rules have terms in no other language.
+    basis:   "stated" (--lang, or "language" in a JSON draft), "detected" (more common words of that
+             language) or "default" (as many of one as of the other, none among them, which gives "en").
+    neither: the sections hold too few common words of either language for a text in one of them.
+    """
+
+    applied: str
+    basis: str
+    neither: bool
 
 
 _GERMAN_WORDS = frozenset({"der", "die", "das", "und", "ist", "mit", "von", "eine", "oder"})
 _ENGLISH_WORDS = frozenset({"the", "and", "is", "of", "with", "for", "that", "this", "or"})
+# A text of at least this many words, of which less than this share are the common words of English or of
+# German, reads as a text in another language. Both values are the project's own: the example drafts hold 10%
+# to 28% of them, and short synthetic texts in French, Spanish, Italian, Polish, Swedish and Danish 0% to 4%.
+# Dutch shares "is", "of" and "die" with the two lists and can lie above the threshold.
+_LANGUAGE_MIN_WORDS = 100
+_LANGUAGE_MIN_SHARE = 0.05
 
 
+# Every rule asks for the language, so the count is kept per section text.
 @lru_cache(maxsize=8)
+def _common_words(texts: tuple[str, ...]) -> tuple[int, int, int]:
+    """The common German words, the common English words and all words with a letter in the texts."""
+    words = [w.strip(".,;:?!()[]{}") for w in " ".join(texts).lower().split()]
+    german = sum(1 for w in words if w in _GERMAN_WORDS)
+    english = sum(1 for w in words if w in _ENGLISH_WORDS)
+    return german, english, sum(1 for w in words if any(char.isalpha() for char in w))
+
+
 def _detected_language(texts: tuple[str, ...]) -> str:
     """de where the section texts hold more common German words than common English ones, en otherwise."""
-    words = [w.strip(".,;:?!()[]{}") for w in " ".join(texts).lower().split()]
-    de_count = sum(1 for w in words if w in _GERMAN_WORDS)
-    en_count = sum(1 for w in words if w in _ENGLISH_WORDS)
-    return "de" if de_count > en_count else "en"
+    german, english, _words = _common_words(texts)
+    return "de" if german > english else "en"
 
 
 def load_whitepaper(path: Path, whitepaper_type: WhitepaperType | None = None) -> Whitepaper:
