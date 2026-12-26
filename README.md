@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/sebastianfoerste/micar-whitepaper-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/sebastianfoerste/micar-whitepaper-linter/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/micar-whitepaper-linter.svg)](https://pypi.org/project/micar-whitepaper-linter/)
 [![Python >=3.13](https://img.shields.io/badge/python-%3E%3D3.13-blue.svg)](https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/pyproject.toml)
 
 **Flags missing and thin disclosures in draft MiCAR white papers before legal review, with cited Annex I to III checks.**
