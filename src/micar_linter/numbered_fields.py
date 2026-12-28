@@ -12,14 +12,20 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from itertools import islice
 from pathlib import Path
 
 from lxml import etree
 
-from micar_linter.placeholders import is_not_applicable, is_placeholder, opens_not_applicable
+from micar_linter.placeholders import (
+    declined,
+    is_not_applicable,
+    is_placeholder,
+    opens_not_applicable,
+    without_declined_lines,
+)
 from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.whitepaper import WhitepaperType
 from micar_linter.xhtml_parser import element_text, parse_html, text_fragments
@@ -100,7 +106,8 @@ _DATA_TYPE_CELLS = frozenset(
     }
 )
 _ROW_END_MARK = "."
-# Between the printings of a field none of which holds an answer (_answers_first).
+# Before each printing of a field that holds no answer, where the field is printed more than once
+# (_answers_first).
 _LINE = "\n"
 # A layout prints that column when at least this many fields, and this share of the fields with content, carry
 # such a cell.
@@ -248,11 +255,24 @@ class NumberedField:
     @property
     def placeholder(self) -> bool:
         """The content is a placeholder such as "TBD", "TBC", "[●]" or "to be confirmed"."""
-        return is_placeholder(self.content)
+        return is_placeholder(self.content) or all(map(is_placeholder, self._lines))
 
     @property
     def answered(self) -> bool:
-        return not (is_not_applicable(self.content) or self.placeholder)
+        """One line of the content is neither "N/A" nor a placeholder: a field printed in several rows has a
+        line for each row without an answer (_answers_first)."""
+        if is_not_applicable(self.content) or self.placeholder:
+            return False
+        return not all(is_not_applicable(line) or is_placeholder(line) for line in self._lines)
+
+    @property
+    def open_row(self) -> bool:
+        """One row of the field holds only a placeholder beside a row with an answer."""
+        return self.answered and any(map(is_placeholder, self._lines))
+
+    @property
+    def _lines(self) -> list[str]:
+        return [line for line in self.content.split(_LINE) if line.strip()]
 
 
 def _tag(element: etree._Element) -> str:
@@ -486,8 +506,8 @@ def _collect(
     skipped: set[etree._Element],
 ) -> tuple[dict[str, str], dict[str, list[str]]]:
     """The label and the text blocks of each field number, leaving out the blocks in ``skipped``. Where a
-    field is printed more than once, the text blocks follow each other, an answer before the printings that
-    say only "N/A" (_answers_first)."""
+    field is printed more than once, the answers follow each other and the printings without one come after
+    them, each on a line of its own (_answers_first)."""
     labels: dict[str, str] = {}
     contents: dict[str, list[str]] = {}
     # Where in the text blocks of a field each printing of its number starts.
@@ -539,39 +559,42 @@ def _answers_first(field_id: str, label: str, parts: list[str], starts: list[int
     """The text blocks of a field printed more than once, so that they read as an answer when one printing
     holds one and as none otherwise. A table can repeat a row per network, unit or part of an address.
 
-    The first answer moves before the printings that hold only "N/A" or a placeholder, because joined text
-    that opens with "N/A" would read as a field marked not applicable. A printing before it that gives a
-    reason ("Not applicable, as ...") comes first instead, so a reviewer sees the field. Where no printing
-    holds an answer, each keeps a line of its own (_LINE), the marks before the placeholders, without the
-    field's name, so "TBD" and "N/A" do not join to a text that reads as an answer. No answer, mark or
-    placeholder is left out, as each can carry a tagged fact of its own."""
+    The printings that hold an answer follow each other. Each that holds only "N/A", with or without a reason,
+    or a placeholder comes after them on a line of its own (_LINE), the marks before the placeholders and
+    without the field's name: joined to the rest, "N/A" before an answer would read as a field marked not
+    applicable, after a date or code as part of it, and "TBD" and "N/A" together as an answer. Only a printing
+    that gives a reason ("Not applicable, as ...") before the first answer stays in front of it on the same
+    line, so a reviewer sees the field. No answer, mark or placeholder is left out, as each can carry a tagged
+    fact of its own."""
     if len(starts) < 2:
         return parts
     printings = [parts[start:end] for start, end in zip(starts, [*starts[1:], len(parts)], strict=True)]
-    # The printings that hold nothing or the field's name alone, which is split off the start of the text.
-    blank: list[int] = []
-    reason: int | None = None
+    # The printings with an answer and those that hold nothing or the field's name alone, which is split off
+    # the start of the text later.
+    answers: list[str] = []
+    answered = False
     lines: list[tuple[int, list[str], str]] = []
-    for index, printing in enumerate(printings):
+    for printing in printings:
         text = _printed_answer(field_id, label, printing)
-        if not text:
-            blank.append(index)
-        elif is_not_applicable(text):
+        if text and is_not_applicable(text):
             lines.append((1, printing, text))
-        elif opens_not_applicable(text):
-            reason = index if reason is None else reason
+        elif text and declined(text):
             lines.append((0, printing, text))
-        elif is_placeholder(text):
+        elif text and is_placeholder(text):
             lines.append((2, printing, text))
         else:
-            front = [*blank, index if reason is None else reason]
-            in_front = set(front)
-            order = [*front, *(other for other in range(len(printings)) if other not in in_front)]
-            return [part for other in order for part in printings[other]]
+            if text and not answered:
+                answered = True
+                if reason := next((line for line in lines if line[0] == 0), None):
+                    lines.remove(reason)
+                    answers.extend(reason[1])
+            answers.extend(printing)
     if not lines:
-        return parts
+        return answers
     lines.sort(key=lambda line: line[0])
-    return [*lines[0][1], *(part for _, _, text in lines[1:] for part in (_LINE, text))]
+    # Without an answer the first line keeps its blocks, the field's name among them.
+    head = answers if answered else lines.pop(0)[1]
+    return [*head, *(part for _, _, text in lines for part in (_LINE, text))]
 
 
 def _printed_answer(field_id: str, label: str, printing: list[str]) -> str:
@@ -608,8 +631,9 @@ def _without_type_cells(parts: list[str]) -> list[str]:
     (enumerationSet, such as the host Member States) has a type cell of its own; its values stay apart as a
     list."""
     kept = [part for part in parts if part not in _DATA_TYPE_CELLS and part != _ROW_END_MARK]
-    if sum(part == "enumerationSet" for part in parts) > 1:
-        return ["; ".join(kept)] if kept else []
+    if sum(part == "enumerationSet" for part in parts) > 1 and kept:
+        end = kept.index(_LINE) if _LINE in kept else len(kept)
+        return ["; ".join(kept[:end]), *kept[end:]]
     return kept
 
 
@@ -841,9 +865,12 @@ def sections_from_numbered_fields(
     merged_layout = labels_run_into_answers(fields)
     has_leading_fields = any(field.field_id in summary and field.content.strip() for field in fields)
     fields = [_with_template_label(field) for field in fields]
+    if not reasons_unanswered:
+        # The lines of a PDF are those of its layout, not the rows of a table.
+        fields = [replace(field, content=without_declined_lines(field.content)) for field in fields]
     lettered = [field for field in fields if field.part in parts and field.content.strip()]
 
-    def declined(field: NumberedField) -> bool:
+    def declines(field: NumberedField) -> bool:
         text = field.content.strip()
         no_value = opens_not_applicable(text) or bool(_NOT_KNOWN.match(text))
         return reasons_unanswered and field.answered and no_value
@@ -867,13 +894,13 @@ def sections_from_numbered_fields(
             if field.part in placeholder_parts:
                 continue
             line = "N/A"
-        elif field.label and ("language" in keys or not declined(field)):
+        elif field.label and ("language" in keys or not declines(field)):
             line = f"{field.label}: {field.content}"
         else:
             line = field.content
         for key in keys:
             sections.setdefault(key, []).append(line)
-            if field.placeholder:
+            if field.placeholder or (field.open_row and not reasons_unanswered):
                 placeholders.setdefault(key, []).append(_printed_number(field.field_id, whitepaper_type))
         if (
             whitepaper_type is WhitepaperType.EMT
@@ -905,7 +932,7 @@ def sections_from_numbered_fields(
             notes.append(NO_SAFEGUARDING_FIELD_NOTE)
     for part in sorted({field.part for field in lettered}):
         in_part = [field for field in lettered if field.part == part]
-        if all(not (field.answered or field.placeholder) or declined(field) for field in in_part):
+        if all(not (field.answered or field.placeholder) or declines(field) for field in in_part):
             notes.append(
                 f"Part {part}: all {len(in_part)} numbered fields are marked not applicable. "
                 "Confirm that the part does not apply."

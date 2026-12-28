@@ -526,6 +526,8 @@ REASON_NOTE = "The check does not judge a reason given with the mark; a reviewer
         "Keine Angabe, da nicht vorhanden",
         "k. A. (folgt nicht)",
         "K.A. Wird nachgereicht",
+        "N.A. No name has been chosen",
+        "N.A. N.A.",
         "Entf\u00e4llt, da nicht vorhanden",
         "Nicht anwendbar: siehe Feld A.6",
         "N/A\nNot applicable, as above",
@@ -625,7 +627,7 @@ def test_a_row_of_na_does_not_hide_the_answer_of_another_row(tmp_path, rows):
     assert draft["ANNEX_I.B.P1"].status == "pass"
     fields = load_whitepaper(tmp_path / "draft.xhtml", OTHER).metadata["numbered_fields"]
     # No row is lost: a row can carry a tag of its own.
-    assert fields["B.2"].startswith("Synthetic Labs GmbH ") and sorted(fields["B.2"].split()) == sorted(" ".join(rows).split())
+    assert fields["B.2"].startswith("Synthetic Labs GmbH\n") and sorted(fields["B.2"].split()) == sorted(" ".join(rows).split())
 
 
 NO_ANSWERS = ["N/A", "None", "-", "TBD", "", "Not applicable, as synthetic", "Name N/A", "Name"]
@@ -652,7 +654,7 @@ def test_a_row_with_an_answer_counts_in_any_order(tmp_path):
     # The field's name in a row of its own does not end up in the answer.
     _numbered(tmp_path, [*OTHER_PARTS, ("F.13", FIELD_NAMES[OTHER]["F.13"]), ("F.13", "N/A"), ("F.13", DTI_CODE)], OTHER)
     fields = load_whitepaper(tmp_path / "draft.xhtml", OTHER).metadata["numbered_fields"]
-    assert fields["F.13"] == f"{DTI_CODE} N/A"
+    assert fields["F.13"] == f"{DTI_CODE}\nN/A"
 
 
 def test_rows_that_each_give_a_part_of_the_answer_keep_their_order(tmp_path):
@@ -660,7 +662,7 @@ def test_rows_that_each_give_a_part_of_the_answer_keep_their_order(tmp_path):
     draft = [*OTHER_PARTS, ("E.5", "12500"), ("E.5", "USD"), ("E.5", "N/A"), ("B.2", "N/A Other Synthetic Co.")]
     _numbered(tmp_path, draft, OTHER)
     fields = load_whitepaper(tmp_path / "draft.xhtml", OTHER).metadata["numbered_fields"]
-    assert fields["E.5"] == "12500 USD N/A" and fields["B.2"] == "N/A Other Synthetic Co."
+    assert fields["E.5"] == "12500 USD\nN/A" and fields["B.2"] == "N/A Other Synthetic Co."
 
 
 def test_the_german_reason_note_ends_an_unconditional_issue():
