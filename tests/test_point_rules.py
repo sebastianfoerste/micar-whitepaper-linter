@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -33,7 +34,7 @@ from micar_linter.whitepaper import Whitepaper, WhitepaperType, load_whitepaper
 OTHER, ART, EMT = WhitepaperType.OTHER, WhitepaperType.ART, WhitepaperType.EMT
 LEI_CODE = "9999SYNTH0000ZZQ01" + check_digits_for("9999SYNTH0000ZZQ01")
 BROKEN_LEI = LEI_CODE[:-2] + f"{(int(LEI_CODE[-2:]) + 1) % 100:02d}"
-DTI_CODE = "SYNTH0001"
+DTI_CODE = "S9NTH0001"
 
 # The points of each Annex Part, as the Official Journal text numbers them (read on 2026-11-04).
 OJ_POINTS = {
@@ -208,6 +209,7 @@ def test_one_blank_field_of_several_is_review_and_all_blank_is_missing():
 
 def test_where_applicable_fields_take_not_applicable_but_not_an_empty_field():
     assert _lint("ANNEX_I.E.P5", {"E.12": "N/A"}).status == "pass"
+    assert _lint("ANNEX_I.E.P5", {"E.12": "N/A, as the synthetic supply has no cap"}).status == "pass"
     assert _lint("ANNEX_I.E.P5", {"E.12": "none"}).status == "pass"
     empty = _lint("ANNEX_I.E.P5", {})
     assert empty.status == "missing"
@@ -505,3 +507,172 @@ def test_point_definitions_have_unique_fields_per_point():
             for item in point.items:
                 if isinstance(item, Alternative):
                     assert len(item.fields) == 2
+
+
+REASON_NOTE = "The check does not judge a reason given with the mark; a reviewer does."
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "N/A, because the synthetic issuer has none",
+        "N/A \u2013 see field A.6",
+        "Not applicable. Synthetic Labs GmbH is a start-up.",
+        "This field does not apply.",
+        "Not available",
+        "NA, as above",
+        "n.a. See field A.6",
+        "N.A. See field A.6",
+        "Keine Angabe, da nicht vorhanden",
+        "k. A. (folgt nicht)",
+        "K.A. Wird nachgereicht",
+        "Entf\u00e4llt, da nicht vorhanden",
+        "Nicht anwendbar: siehe Feld A.6",
+        "N/A\nNot applicable, as above",
+    ],
+)
+def test_a_reason_after_not_applicable_is_no_answer(answer):
+    # "N/A" alone went to review and the same mark with a reason passed; the check cannot judge the reason.
+    assert field_state(answer) == "not_applicable"
+    finding = _lint("ANNEX_I.A.P1", {"A.1": answer})
+    assert finding.status == "review"
+    assert finding.issues == (
+        "Field A.1 (Name) is marked not applicable; the template asks for it without a condition. " + REASON_NOTE,
+    )
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["Nash Labs GmbH", "NA Synthetic GmbH", "N.A. Example", "N. A. Example, managing director", "K. A. Example, managing director", "K.A. Example GmbH", "Nonesuch Ltd", "None. The synthetic token confers none", "Notapplicable AG", "N/A\nSynthetic GmbH", "The token does not apply a cap"],
+)
+def test_an_answer_that_only_resembles_the_mark_stays_an_answer(answer):
+    assert field_state(answer) == "answer"
+    assert _lint("ANNEX_I.A.P1", {"A.1": answer}).status == "pass"
+
+
+def test_the_reason_note_follows_the_condition_and_speaks_german():
+    answers = {"A.6": "N/A", "A.2": "Not applicable, as the synthetic issuer is a network"}
+    english = _lint("ANNEX_I.A.P2", answers)
+    assert english.issues == (
+        f"Field A.2 (Legal form) is marked not applicable. Required because field A.6 gives no valid LEI. {REASON_NOTE}",
+    )
+    german = _lint("ANNEX_I.A.P2", {"A.6": "N/A", "A.2": "Nicht anwendbar, da Netzwerk"}, language="de")
+    assert german.issues[0].endswith(
+        "Einen mit dem Vermerk angegebenen Grund bewertet die Pr\u00fcfung nicht; er ist von Hand zu beurteilen."
+    )
+    # A bare mark gives no reason, so the note stays away, also beside a placeholder.
+    for bare in ("N/A", "n. a.", "-", "N/A\nTBD"):
+        assert REASON_NOTE not in _lint("ANNEX_I.A.P2", {"A.6": "N/A", "A.2": bare}).issues[0]
+
+
+def test_a_reason_relieves_as_a_bare_mark_does():
+    # Part C applies only while C.1 names an operator; a reason after the mark relieves C.2 as "N/A" does.
+    for mark in ("N/A", "Not applicable, as the offeror draws up this white paper"):
+        finding = _lint("ANNEX_I.C.P2", {"C.1": mark})
+        assert finding.status == "pass"
+        assert "field C.1 is marked not applicable" in finding.issues[0]
+    # Neither field of an alternative is answered by a reason, and the finding leaves the reason to a reviewer.
+    review = _lint("ANNEX_I.A.P5", {"A.6": "N/A, applied for", "A.7": "Not available"})
+    assert review.status == "review" and review.issues[0].endswith("at least one of them. " + REASON_NOTE)
+    bare = _lint("ANNEX_I.A.P5", {"A.6": "N/A", "A.7": "none"})
+    assert bare.status == "review" and REASON_NOTE not in bare.issues[0]
+
+
+@pytest.mark.parametrize("answer", ["Not available", "Not available yet, the operator will be named later", "Nicht verf\u00fcgbar", "keine Angabe", "k. A."])
+def test_missing_information_does_not_relieve_the_fields_that_depend_on_it(answer):
+    # C.1 says that the operator's name is missing, not that no operator draws up the white paper.
+    finding = _lint("ANNEX_I.C.P2", {"C.1": answer, "C.2": ""})
+    assert finding.status == "missing"
+    assert "field C.1 is empty, holds only a placeholder or says only that the information is missing" in finding.issues[0]
+
+
+@pytest.mark.parametrize("answer", ["Not available", "Not available yet, to be decided", "Nicht verf\u00fcgbar", "keine Angabe", "k. A."])
+def test_a_missing_utility_statement_does_not_relieve_field_09(answer):
+    # Field 05 is false when it is marked not applicable, not when it says that the information is missing.
+    fields = {"D.6": "false", "G.5": "Synthetic quality", "G.6": "false", "09": ""}
+    finding = _lint("ANNEX_I.G.P4", {**fields, "05": answer})
+    assert finding.status == "review"
+    assert any("field 05 gives neither true nor false" in issue for issue in finding.issues)
+    assert _lint("ANNEX_I.G.P4", {**fields, "05": "Not applicable, as the token gives no access"}).status == "pass"
+
+
+def test_a_code_in_the_reason_is_not_the_answer_of_the_field():
+    # The LEI of another person and a DTI after the mark relieve nothing, and one finding tells one story.
+    reasoned = f"Not applicable to the offeror; LEI of the parent: {LEI_CODE}"
+    assert _lint("ANNEX_I.A.P2", {"A.6": reasoned, "A.2": ""}).status == "missing"
+    identifier = _lint("ANNEX_I.A.P5", {"A.6": reasoned, "A.7": ""})
+    assert identifier.status == "review" and not any("gives an LEI" in issue for issue in identifier.issues)
+    named = _lint("ANNEX_I.D.P1", {"D.1": "Synthetic project", "D.2": "", "D.3": "", "F.13": f"Not available: {DTI_CODE}"})
+    assert named.status == "review"
+
+
+@pytest.mark.parametrize("answer", ["NTAV", "Not applicable", "Not applicable - no subscription phase", "Nicht zutreffend, keine Zeichnung"])
+def test_the_code_for_not_applicable_is_an_answer(answer):
+    # C.5 of Table 3 takes true, false or NTAV, "Not applicable"; it relieves C.6 as false does.
+    finding = _lint("ANNEX_II.C.P2", {"C.2": "N/A", "C.3": "N/A", "C.4": "N/A", "C.5": answer, "C.6": ""})
+    assert finding.status == "pass", finding.issues
+    assert _lint("ANNEX_II.C.P2", {"C.2": "N/A", "C.3": "N/A", "C.4": "N/A", "C.5": "N/A", "C.6": "x"}).status == "review"
+
+
+# Fields of other parts, so that a draft of a few rows reads as one in the numbered-field layout.
+OTHER_PARTS = [("D.1", "Synthetic project"), ("F.1", "Synthetic type"), ("G.1", "Synthetic rights"), ("H.1", "Synthetic ledger")]
+
+
+@pytest.mark.parametrize("rows", [("N/A", "Synthetic Labs GmbH"), ("Synthetic Labs GmbH", "N/A"), ("N/A", "TBD", "Synthetic Labs GmbH")])
+def test_a_row_of_na_does_not_hide_the_answer_of_another_row(tmp_path, rows):
+    # A table can print a field once per network, unit or part of an address; the rows are read as one answer.
+    draft = _numbered(tmp_path, [*OTHER_PARTS, ("B.1", "true"), *(("B.2", row) for row in rows)], OTHER)
+    assert draft["ANNEX_I.B.P1"].status == "pass"
+    fields = load_whitepaper(tmp_path / "draft.xhtml", OTHER).metadata["numbered_fields"]
+    # No row is lost: a row can carry a tag of its own.
+    assert fields["B.2"].startswith("Synthetic Labs GmbH ") and sorted(fields["B.2"].split()) == sorted(" ".join(rows).split())
+
+
+NO_ANSWERS = ["N/A", "None", "-", "TBD", "", "Not applicable, as synthetic", "Name N/A", "Name"]
+
+
+def test_rows_that_hold_no_answer_give_none_in_any_order(tmp_path):
+    # Joined on one line, "TBD" and "N/A" or "None" and "None" read as an answer. "Name" is the field's name.
+    for rows in product(NO_ANSWERS, repeat=2):
+        draft = _numbered(tmp_path, [*OTHER_PARTS, *(("A.1", row) for row in rows)], OTHER)
+        # A dash before a placeholder reads as the joint between the field's name and its answer.
+        nothing = {*rows} <= {"", "Name", "TBD"} or {*rows} == {"-", "TBD"}
+        assert draft["ANNEX_I.A.P1"].status == ("missing" if nothing else "review"), rows
+
+
+def test_a_row_with_an_answer_counts_in_any_order(tmp_path):
+    for rows in product([*NO_ANSWERS, "Name Synthetic Labs GmbH"], repeat=2):
+        rows = (*rows, "Synthetic Labs GmbH")
+        for order in (rows, rows[::-1], (rows[0], rows[2], rows[1])):
+            draft = _numbered(tmp_path, [*OTHER_PARTS, *(("A.1", row) for row in order)], OTHER)
+            # A reason before the first answer stays in front, so that a reviewer sees the field.
+            first = next(i for i, row in enumerate(order) if "Labs" in row)
+            reason = any(row.startswith("Not applicable") for row in order[:first])
+            assert draft["ANNEX_I.A.P1"].status == ("review" if reason else "pass"), order
+    # The field's name in a row of its own does not end up in the answer.
+    _numbered(tmp_path, [*OTHER_PARTS, ("F.13", FIELD_NAMES[OTHER]["F.13"]), ("F.13", "N/A"), ("F.13", DTI_CODE)], OTHER)
+    fields = load_whitepaper(tmp_path / "draft.xhtml", OTHER).metadata["numbered_fields"]
+    assert fields["F.13"] == f"{DTI_CODE} N/A"
+
+
+def test_rows_that_each_give_a_part_of_the_answer_keep_their_order(tmp_path):
+    # A field printed once is not cut either.
+    draft = [*OTHER_PARTS, ("E.5", "12500"), ("E.5", "USD"), ("E.5", "N/A"), ("B.2", "N/A Other Synthetic Co.")]
+    _numbered(tmp_path, draft, OTHER)
+    fields = load_whitepaper(tmp_path / "draft.xhtml", OTHER).metadata["numbered_fields"]
+    assert fields["E.5"] == "12500 USD N/A" and fields["B.2"] == "N/A Other Synthetic Co."
+
+
+def test_the_german_reason_note_ends_an_unconditional_issue():
+    assert _lint("ANNEX_I.A.P1", {"A.1": "Nicht anwendbar, da noch nicht gegr\u00fcndet"}, language="de").issues == (
+        "Feld A.1 ist als nicht anwendbar markiert; die Vorlage verlangt es ohne Bedingung. Einen mit dem Vermerk "
+        "angegebenen Grund bewertet die Pr\u00fcfung nicht; er ist von Hand zu beurteilen.",
+    )
+
+
+@pytest.mark.parametrize("word", ["requested", "available", "beantragt", "ABCDEFGHI", "SYNTH0001", "0S9NTH001"])
+def test_nine_letters_that_are_no_dti_do_not_relieve_the_name(word):
+    fields = {"D.1": "Synthetic project", "D.2": "", "D.3": ""}
+    assert _lint("ANNEX_I.D.P1", {**fields, "F.13": word}).status == "review"
+    assert _lint("ANNEX_I.D.P1", {**fields, "F.13": DTI_CODE}).status == "pass"
+    assert _lint("ANNEX_I.D.P1", {**fields, "F.13": DTI_CODE.lower()}).status == "pass"

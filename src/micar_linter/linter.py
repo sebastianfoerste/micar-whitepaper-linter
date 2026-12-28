@@ -26,8 +26,14 @@ from micar_linter.lei import (
     other_person_leis,
     reads_leis,
 )
-from micar_linter.placeholders import is_not_applicable, is_placeholder, is_template_note
-from micar_linter.point_fields import ANNEX_REGIMES, POINTS_BY_RULE, point_issues
+from micar_linter.placeholders import (
+    declined,
+    gives_reason,
+    is_not_applicable,
+    is_placeholder,
+    is_template_note,
+)
+from micar_linter.point_fields import ANNEX_REGIMES, POINTS_BY_RULE, REASON_NOTE, point_issues
 from micar_linter.rules import EXPLANATION_RULESETS, MARKETING_RULESETS, RULESETS
 from micar_linter.rules.base import Finding, Rule, Severity
 from micar_linter.rules.future_value import FUTURE_VALUE_RULE_IDS
@@ -1173,9 +1179,9 @@ def _contact_fields_finding(
 ) -> Finding:
     """Check each field for its item. Missing when no field holds an answer, counting "N/A" as one.
 
-    The template sets no condition on these fields, so "N/A" answers none of them; it goes to review
-    rather than counting as absent, as on the other checks. English findings give the template's name of
-    each field, German findings its number.
+    The template sets no condition on these fields, so "N/A" answers none of them, with or without a reason
+    after it; it goes to review rather than counting as absent, as on the other checks. English findings
+    give the template's name of each field, German findings its number.
     """
     names = FIELD_NAMES[whitepaper.type]
     issues: list[str] = []
@@ -1192,10 +1198,13 @@ def _contact_fields_finding(
                 f"Feld {name} enthält nur einen Platzhalter wie TBD.",
                 f"Field {name} holds only a placeholder such as TBD.",
             )
-        elif is_not_applicable(answer):
+        elif declined(answer):
+            reason_en, reason_de = REASON_NOTE if gives_reason(answer) else ("", "")
             issue = (
-                f"Feld {name} ist als nicht anwendbar markiert; Nr. 6 verlangt die {german} ohne Bedingung.",
-                f"Field {name} is marked not applicable; point 6 asks for the {english} without a condition.",
+                f"Feld {name} ist als nicht anwendbar markiert; Nr. 6 verlangt die {german} ohne Bedingung."
+                f"{reason_de}",
+                f"Field {name} is marked not applicable; point 6 asks for the {english} without a condition."
+                f"{reason_en}",
             )
         elif not check(answer):
             issue = (f"Feld {name} enthält keine {german}.", f"Field {name} gives no {english}.")

@@ -63,7 +63,7 @@ SHOWCASE = "<table>{}</table>".format(
             _showcase_row("D.6", "boolean", "false"),
             _showcase_row("F.4", "enumeration", "OTHR"),
             _showcase_row("F.5", "enumeration", "NEWT"),
-            _showcase_row("F.13", "text", "SYNTH0001"),
+            _showcase_row("F.13", "text", "S9NTH0001"),
             _showcase_row("F.19", "enumerationSet", "Austria"),
             _showcase_value("enumerationSet", "Belgium"),
             _showcase_value("enumerationSet", "Czechia"),
@@ -80,7 +80,7 @@ def test_showcase_type_cells_and_row_end_marks_are_no_answer(tmp_path: Path):
     assert fields["B.6"] == "N/A"
     assert fields["D.6"] == "false"
     assert fields["F.4"] == "OTHR"
-    assert fields["F.13"] == "SYNTH0001"
+    assert fields["F.13"] == "S9NTH0001"
     # Each value of an enumerationSet field stays apart.
     assert fields["F.19"] == "Austria; Belgium; Czechia"
 
@@ -99,6 +99,20 @@ def test_a_field_that_holds_only_its_type_cell_reads_empty(tmp_path: Path):
     body = SHOWCASE.replace(_showcase_row("A.5", "date", "2020-01-15"), _showcase_row("A.5", "date", ""))
     fields = {field.field_id: field.content for field in extract_numbered_fields(_write(tmp_path, body))}
     assert fields["A.5"] == ""
+
+
+def test_an_export_row_of_na_does_not_hide_the_answer_of_another_row(tmp_path: Path):
+    # The export ends its "N/A" row with a full stop in a cell of its own, which is no answer either.
+    for rows, answer in (
+        ((_showcase_not_applicable("B.2"), _showcase_row("B.2", "text", "Synthetic Labs GmbH")), True),
+        ((_showcase_not_applicable("B.2"), _showcase_not_applicable("B.2")), False),
+    ):
+        path = tmp_path / "draft.xhtml"
+        table = SHOWCASE.replace("</table>", "".join((_showcase_row("B.1", "boolean", "true"), *rows)) + "</table>")
+        path.write_text(f"<html><body>{table}</body></html>", encoding="utf-8")
+        draft = load_whitepaper(path, WhitepaperType.OTHER)
+        finding = next(f for f in lint_whitepaper(draft).findings if f.rule.rule_id == "ANNEX_I.B.P1")
+        assert finding.status == ("pass" if answer else "review"), draft.metadata["numbered_fields"]["B.2"]
 
 
 def test_type_words_stay_where_the_layout_prints_no_type_column(tmp_path: Path):
@@ -238,16 +252,16 @@ def test_repeated_answers_without_a_page_number_or_header_class_stay(tmp_path: P
 @pytest.mark.parametrize(
     ("kind", "answer"),
     [
-        (DTI, "SYNTH0001 (ISO 24165 DTI)"),
-        (DTI, "SYNTH0001 (token), SYNTH0002 (group)"),
+        (DTI, "S9NTH0001 (ISO 24165 DTI)"),
+        (DTI, "S9NTH0001 (token), S9NTH0002 (group)"),
         (MIC, "XSYN (Synthetic venue)"),
         (MIC, "XSYN - Synthetic venue"),
         (MIC, "MIC - XSYN"),
-        (DTI, "DTI - SYNTH0001"),
+        (DTI, "DTI - S9NTH0001"),
         # Several DTIs with the names of their networks before or after them (validation run of 2026-12-16).
-        (DTI, "Examplechain: SYNTH0001 Second Net: SYNTH0002"),
-        (DTI, "Examplechain SYNTH0001 Second Net SYNTH0002 Third (legacy) SYNTH0003."),
-        (DTI, "SYNTH0001 Examplechain, Second Net, Third Net, Fourth Net, Fifth Net, Sixth Net SYNTH0002 Seventh"),
+        (DTI, "Examplechain: S9NTH0001 Second Net: S9NTH0002"),
+        (DTI, "Examplechain S9NTH0001 Second Net S9NTH0002 Third (legacy) S9NTH0003."),
+        (DTI, "S9NTH0001 Examplechain, Second Net, Third Net, Fourth Net, Fifth Net, Sixth Net S9NTH0002 Seventh"),
         (CURRENCY, "EUR (Euro)"),
         (CURRENCY, "EUR (Euro), USD - US dollar"),
         (MEMBER_STATES, "FI (Finland)"),
@@ -271,10 +285,10 @@ def test_a_description_after_a_code_or_flag_is_accepted(kind, answer):
         (FLAG, "False - true"),
         (MEMBER_STATES, "XX (Finland)"),
         # Every code of a list is read, also one after another code's description.
-        (DTI, "SYNTH0001 - token, SYNT - group"),
+        (DTI, "S9NTH0001 - token, S9NT - group"),
         # A network name is no DTI, and a sentence around a code is no list of networks.
         (DTI, "Examplechain ERC-20 Example Standard Asset (ESA"),
-        (DTI, "The code SYNTH0001 will be assigned after the listing on the synthetic venue next year"),
+        (DTI, "The code S9NTH0001 will be assigned after the listing on the synthetic venue next year"),
         (CURRENCY, "EUR (Euro), Dollar"),
         (MEMBER_STATES, "AT - Austria, XX - Synthetia"),
     ],
@@ -284,7 +298,9 @@ def test_codes_and_flags_that_do_not_open_the_answer_still_fail(kind, answer):
 
 
 def test_a_dti_list_with_network_names_gives_each_code():
-    assert extract_dti_codes("Examplechain: SYNTH0001 Second Net: SYNTH0002") == ("SYNTH0001", "SYNTH0002")
+    assert extract_dti_codes("Examplechain: S9NTH0001 Second Net: S9NTH0002") == ("S9NTH0001", "S9NTH0002")
+    # A mistyped code fails the format check of the list and leaves the other code readable.
+    assert extract_dti_codes("Examplechain: S9NTH0001 Second Net: S9NTH0OT1") == ("S9NTH0001",)
     assert extract_dti_codes("Examplechain ERC-20 Example Standard Asset (ESA") == ()
 
 
@@ -326,7 +342,7 @@ EMT_SHOWCASE = "<table>{}</table>".format(
             _emt_row("A.27", "LEI", ""),
             _emt_row("B.4", "enumeration", "E-money token white paper"),
             _emt_row("B.5", "enumeration", "New"),
-            _emt_row("B.12", "text", "Examplechain: SYNTH0001 Second Net: SYNTH0002"),
+            _emt_row("B.12", "text", "Examplechain: S9NTH0001 Second Net: S9NTH0002"),
             _emt_row("C.1", "enumeration", "Offer to public"),
             _emt_row("C.2", "integer", "15000000"),
             _export_heading("Trading platforms characteristics"),

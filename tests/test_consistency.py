@@ -260,6 +260,7 @@ def test_true_time_limited_flag_without_dates_is_left_to_the_point_rules():
     for answers, regime, fields in (
         ({"C.15": "true", "C.16": "N/A", "C.17": "N/A"}, ART, "C.15, C.16, C.17"),
         ({"E.20": "true", "E.21": "N/A", "E.22": "N/A"}, OTHER, "E.20, E.21, E.22"),
+        ({"E.20": "true", "E.21": "N/A, open", "E.22": "Not applicable, open"}, OTHER, "E.20, E.21, E.22"),
         ({"E.20": "true", "E.21": "2026-05-01", "E.22": "N/A"}, OTHER, "E.20, E.21, E.22"),
         ({"E.20": "true", "E.21": "2026-05-01"}, OTHER, "E.20, E.21"),
         ({"E.20": "true", "E.21": "TBD", "E.22": "N/A"}, OTHER, "E.20, E.22"),
@@ -409,6 +410,14 @@ def test_utility_flags_b1_and_states():
     status, issues, _ = _issues_and_note(cross_field_issues({"B.1": "false", "B.2": "Other Co."}, OTHER, False))
     assert "read as incoherent" in issues[0] and "needs checking by hand" in issues[0]
     assert cross_field_issues({"B.1": "false", "B.2": "N/A", "B.7": "N/A"}, OTHER, False)[0] == "pass"
+    # Field 05 marked not applicable reads false, with or without a reason, so D.6 true contradicts nothing
+    # that was compared before but is compared now.
+    for mark in ("N/A", "N/A, as the synthetic token is no utility token"):
+        _, _, note = _issues_and_note(cross_field_issues({"05": mark, "D.6": "true"}, OTHER, False))
+        assert "(05, D.6)" in note
+    # A reason after the mark names no issuer either.
+    reasoned = {"B.1": "false", "B.2": "Not applicable, see Part A", "B.7": "N/A as the LEI is in A.6"}
+    assert cross_field_issues(reasoned, OTHER, False)[0] == "pass"
 
     # Home vs Host Member States overlap; EL == GR normalized; All EU Member States skipped.
     status, issues, _ = _issues_and_note(cross_field_issues({"F.18": "EL", "F.19": "Greece, France"}, OTHER, False))

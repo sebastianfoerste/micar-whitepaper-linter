@@ -100,6 +100,8 @@ _DATA_TYPE_CELLS = frozenset(
     }
 )
 _ROW_END_MARK = "."
+# Between the printings of a field none of which holds an answer (_answers_first).
+_LINE = "\n"
 # A layout prints that column when at least this many fields, and this share of the fields with content, carry
 # such a cell.
 _TYPE_COLUMN_MIN = 5
@@ -454,7 +456,7 @@ def extract_numbered_fields(source: Path | bytes) -> list[NumberedField]:
             labels, contents = _collect(root, table_rows, running | structure)
         contents = {field_id: _without_type_cells(parts) for field_id, parts in contents.items()}
     return [
-        NumberedField(field_id, labels.get(field_id, ""), " ".join(parts))
+        NumberedField(field_id, labels.get(field_id, ""), " ".join(parts).replace(f" {_LINE} ", _LINE))
         for field_id, parts in contents.items()
     ]
 
@@ -483,9 +485,13 @@ def _collect(
     table_rows: dict[etree._Element, NumberedField],
     skipped: set[etree._Element],
 ) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """The label and the text blocks of each field number, leaving out the blocks in ``skipped``."""
+    """The label and the text blocks of each field number, leaving out the blocks in ``skipped``. Where a
+    field is printed more than once, the text blocks follow each other, an answer before the printings that
+    say only "N/A" (_answers_first)."""
     labels: dict[str, str] = {}
     contents: dict[str, list[str]] = {}
+    # Where in the text blocks of a field each printing of its number starts.
+    starts: dict[str, list[int]] = {}
     current: str | None = None
     # The number of the last list item ("9. ...") in the answer of each field, so "10. ..." after it reads as
     # the next item instead of field 10.
@@ -501,7 +507,9 @@ def _collect(
             continue
         if isinstance(node, NumberedField):
             labels.setdefault(node.field_id, node.label)
-            contents.setdefault(node.field_id, []).append(node.content)
+            parts = contents.setdefault(node.field_id, [])
+            starts.setdefault(node.field_id, []).append(len(parts))
+            parts.append(node.content)
             current = None
             continue
         node = node.strip()
@@ -516,12 +524,63 @@ def _collect(
             label, _, inline = (match.group("rest") or "").partition(":")
             if label.strip():
                 labels.setdefault(current, label.strip())
-            contents.setdefault(current, [])
+            starts.setdefault(current, []).append(len(contents.setdefault(current, [])))
             if inline.strip():
                 contents[current].append(inline.strip())
         elif current and not _is_part_heading(node):
             contents[current].append(node)
-    return labels, contents
+    return labels, {
+        number: _answers_first(number, labels.get(number, ""), parts, starts[number])
+        for number, parts in contents.items()
+    }
+
+
+def _answers_first(field_id: str, label: str, parts: list[str], starts: list[int]) -> list[str]:
+    """The text blocks of a field printed more than once, so that they read as an answer when one printing
+    holds one and as none otherwise. A table can repeat a row per network, unit or part of an address.
+
+    The first answer moves before the printings that hold only "N/A" or a placeholder, because joined text
+    that opens with "N/A" would read as a field marked not applicable. A printing before it that gives a
+    reason ("Not applicable, as ...") comes first instead, so a reviewer sees the field. Where no printing
+    holds an answer, each keeps a line of its own (_LINE), the marks before the placeholders, without the
+    field's name, so "TBD" and "N/A" do not join to a text that reads as an answer. No answer, mark or
+    placeholder is left out, as each can carry a tagged fact of its own."""
+    if len(starts) < 2:
+        return parts
+    printings = [parts[start:end] for start, end in zip(starts, [*starts[1:], len(parts)], strict=True)]
+    # The printings that hold nothing or the field's name alone, which is split off the start of the text.
+    blank: list[int] = []
+    reason: int | None = None
+    lines: list[tuple[int, list[str], str]] = []
+    for index, printing in enumerate(printings):
+        text = _printed_answer(field_id, label, printing)
+        if not text:
+            blank.append(index)
+        elif is_not_applicable(text):
+            lines.append((1, printing, text))
+        elif opens_not_applicable(text):
+            reason = index if reason is None else reason
+            lines.append((0, printing, text))
+        elif is_placeholder(text):
+            lines.append((2, printing, text))
+        else:
+            front = [*blank, index if reason is None else reason]
+            in_front = set(front)
+            order = [*front, *(other for other in range(len(printings)) if other not in in_front)]
+            return [part for other in order for part in printings[other]]
+    if not lines:
+        return parts
+    lines.sort(key=lambda line: line[0])
+    return [*lines[0][1], *(part for _, _, text in lines[1:] for part in (_LINE, text))]
+
+
+def _printed_answer(field_id: str, label: str, printing: list[str]) -> str:
+    """What one printing of a field says, without data type cells, row-end marks and the field's name."""
+    kept = (part for part in printing if part not in _DATA_TYPE_CELLS and part != _ROW_END_MARK)
+    text = " ".join(kept).strip()
+    if not text or is_not_applicable(text) or is_placeholder(text):
+        return text
+    return _with_template_label(NumberedField(field_id, label, text)).content.strip()
 
 
 # A numbered list item at the start of a text block: "9. London upgrade", "10) Paris upgrade".
@@ -861,8 +920,9 @@ def sections_from_numbered_fields(
 def field_answers(fields: list[NumberedField], whitepaper_type: WhitepaperType) -> dict[str, str]:
     """The answer of each field by its number as the table prints it, with the template's name split off.
 
-    The point rules read the fields that carry their Annex point here (ADR 0005). A field that occurs
-    more than once gives its answers one per line; an empty field gives an empty answer.
+    The point rules read the fields that carry their Annex point here (ADR 0005). A field printed more than
+    once gives one answer, its printings one after another (_answers_first); an empty field gives an empty
+    answer.
     """
     answers: dict[str, list[str]] = {}
     for field in map(_with_template_label, fields):

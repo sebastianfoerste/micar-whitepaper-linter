@@ -180,13 +180,22 @@ def test_a_blank_register_block_is_missing(regime):
 
 @pytest.mark.parametrize("regime", list(WhitepaperType))
 @pytest.mark.parametrize("item", [1, 13, 14, 15, 16, 20, 22, 25, 29])
-@pytest.mark.parametrize("answer", ["", "TBD", "N/A", None])
+@pytest.mark.parametrize("answer", ["", "TBD", "N/A", "Not applicable, as synthetic", None])
 def test_each_mandatory_field_is_required(regime, item, answer):
     field = dict((number, field) for number, field in LAYOUTS[regime].fields)[item]
     answers = _with(_complete(regime), **{field.replace(".", "_"): answer})
     status, issues = _check(answers, regime)
     assert status == "review"
     assert any(issue.startswith(f"Field {field} (") and f"item {item} of the Annex" in issue for issue in issues)
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_an_identifier_declined_with_a_reason_is_not_given(regime):
+    layout = LAYOUTS[regime]
+    fields = {field.replace(".", "_"): "Not available, applied for" for field in (layout.dti_field, layout.ffg_field)}
+    status, issues = _check(_with(_complete(regime), **fields), regime)
+    assert status == "review"
+    assert any(issue.startswith("Neither field") and "ESMA at Union level" in issue for issue in issues)
 
 
 def test_the_host_member_state_marked_not_applicable_asks_a_reviewer():

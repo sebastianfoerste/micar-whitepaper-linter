@@ -1119,7 +1119,7 @@ TEMPLATE_ANSWERS = {
 _KIND_NAMES = {
     "date": "a date YYYY-MM-DD",
     "lei": "an LEI (ISO 17442, check digits checked)",
-    "dti": "a DTI (ISO 24165, nine letters or digits)",
+    "dti": "a DTI (ISO 24165, nine digits or consonants other than Y, not opening with 0)",
     "currency": "an ISO 4217 currency code",
     "currency_or_dti": "an ISO 4217 currency code or a DTI",
     "mic": "a MIC (ISO 10383, four capital letters or digits)",
@@ -1647,7 +1647,7 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
     ]
 
 
-SYNTHETIC_FFG = "SYNTH0FG2"
+SYNTHETIC_FFG = "S9NTH0FG2"
 SYNTHETIC_WEBSITE = "https://synthetic-issuer.example"
 
 
@@ -1850,7 +1850,7 @@ def _template_status_logic(rule: Rule) -> str:
             "check digits. In Table 2 the issuer is read from Part B where field B.1 is true (or, where B.1 says "
             "neither, where B.2 names one), otherwise from Part A. Also: the offer field gives ATTR and the market "
             "identifier code field is not answered (item 8); the DTI field is answered and the group DTI field is "
-            "not (Art. 3(1)), or the other way round (Art. 3(2)); both give the same code; or neither gives a DTI, "
+            "not (Art. 3(1)), or the other way round (Art. 3(2)); both give the same code; or neither is answered, "
             "where Art. 3(3) asks for an identifier approved by ESMA, which the template has no field for. The "
             "finding names the field and the item, never the answer.</li>"
             f"{no_fields}"
@@ -1960,7 +1960,7 @@ def _template_status_logic(rule: Rule) -> str:
         '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, none of fields S.1 to S.9 '
         "holds an answer other than a placeholder.</li>"
         "<li><strong>Review</strong>: one of S.1 to S.9 is empty, absent, holds only a placeholder or is marked not "
-        "applicable (Art. 4(1)); S.6 or S.7 is not one date written YYYY-MM-DD, or S.6 is later than S.7; S.8 is not "
+        "applicable, also where a reason follows “N/A”, “not applicable” or “not available” (Art. 4(1)); S.6 or S.7 is not one date written YYYY-MM-DD, or S.6 is later than S.7; S.8 is not "
         "one number in kWh of up to 18 digits with up to 5 decimals and a full stop as decimal separator "
         "({DECIMAL-18/5}; “per year” may follow); S.8 exceeds 500 000 kWh and one of S.10 to S.16 is empty, absent, "
         "a placeholder or marked not applicable (Art. 4(2)), where the tagged value of S.8 and the amount its "
@@ -2112,12 +2112,17 @@ def _template_limitations(rule: Rule) -> list[str]:
             "a dash, colon, bracket, full stop, comma or semicolon (“true \u2013 Yes”, “False. The ledger is not "
             "operated by the issuer”); yes or no, or a second flag in place of the reason (“true, false”), goes "
             "to review.",
-            "A DTI counts as nine letters or digits; its check character and the DTI registry are not checked. A DTI, "
+            "A DTI counts as nine digits or consonants other than Y, not opening with 0, in capitals or small letters, "
+            "so a word such as \u201crequested\u201d goes to review; its check character and the DTI registry are not "
+            "checked, and the form was read from summaries of ISO 24165-1 and compared with the codes in ESMA's "
+            "interim register, not from the standard itself. A DTI, "
             "MIC or currency code may be followed by a description in brackets or after a spaced dash (“EUR (Euro)”); "
             "each code of a list is read. Several DTIs may also stand with the names of their networks before or "
-            "after them (“Examplechain: SYNTH0001 Second Net: SYNTH0002”), as white papers in ESMA's register list "
-            "them for a token on several networks, where each code is nine capital letters or digits and the text "
-            "between the codes holds no more than five words or a list of names set apart by commas. LEI check "
+            "after them (“Examplechain: S9NTH0001 Second Net: S9NTH0002”), as white papers in ESMA's register list "
+            "them for a token on several networks, where each code has this form in capitals and the text "
+            "between the codes holds no more than five words or a list of names set apart by commas. Nine capitals and "
+            "digits that are no DTI go to review there too; a word beside a DTI is read as a network's name, also "
+            "where it says that another code is still to come. LEI check "
             "digits are verified offline. The ISO 4217 list was compiled offline and may miss a recent change.",
         ]
     if rule.rule_id == "ITS.CODE_LISTS":
@@ -2196,8 +2201,9 @@ _POINT_OJ = (
     "and German Official Journal text of Implementing Regulation (EU) 2024/2984 (OJ L, 2024/2984, 3.12.2024), both as "
     "the Publications Office Cellar served them. No amendment or corrigendum was searched for."
 )
-# Synthetic values for typed fields: a DTI is nine letters or digits; SYNTH marks it as fictitious.
-SYNTHETIC_DTI = "SYNTH0001"
+# Synthetic values for typed fields: a DTI has no vowel and no Y, so S9NTH, not SYNTH, marks it as fictitious.
+# Its check character does not fit the scheme of ISO 24165 and ESMA's interim register does not list it.
+SYNTHETIC_DTI = "S9NTH0001"
 
 
 def _point(rule: Rule) -> tuple[Point, WhitepaperType]:
@@ -2336,6 +2342,17 @@ def _point_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                 f"Field {standalone.number} reads N/A, but {why}; a reviewer checks it.",
             )
         )
+        reasoned = {**answers, standalone.number: "N/A, as the synthetic project has none."}
+        result.append(
+            _numbered_example(
+                "Field marked not applicable with a reason",
+                "review",
+                regime,
+                _point_rows(point, regime, reasoned),
+                f"Field {standalone.number} gives a reason after the mark. The check does not judge it, so the field "
+                "goes to review as a bare N/A does.",
+            )
+        )
     elif alternative is not None:
         marked = {**answers, **{field.number: "N/A" for field in alternative.fields}}
         numbers = " and ".join(field.number for field in alternative.fields)
@@ -2403,15 +2420,19 @@ def _point_status_logic(rule: Rule) -> str:
         '<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, every field below that '
         "applies is empty, absent or holds only a placeholder such as TBD.</li>"
         "<li><strong>Review</strong>: in a numbered-field draft, a field that applies is empty, absent or holds only a "
-        "placeholder; a field that applies is marked not applicable (N/A, none, a dash) where the template does not "
-        "ask for it “where applicable” or “if any”; or no field of an alternative holds an answer. A field that "
+        "placeholder; a field that applies is marked not applicable (N/A, none, a dash), or opens with N/A, “NA,”, "
+        "“not applicable”, “does not apply”, “not available”, “entfällt”, “nicht anwendbar”, “nicht zutreffend”, "
+        "“nicht verfügbar”, “keine Angabe” or “k. A.”, with or without a reason after it (“Not applicable, as …”), "
+        "where the template does not ask for it “where applicable” or “if any”; the finding leaves the reason to the reviewer. “None” or a dash "
+        "with a text after it counts as an answer, as it can be one (“None. The token confers no rights.”), and so "
+        "does “not applicable” where it is a code of the field's closed list (NTAV). Also under Review: no field of an alternative holds an answer. A field that "
         "applies only under a condition is checked as applying when the draft does not show the condition (a flag "
         "that is neither true nor false, a code field without a template code). The finding names each field by its "
         "number and, in English, the template's name.</li>"
         f"{_NOT_RUN_ITEM}"
         "<li><strong>Pass</strong>: every field that applies holds an answer. A field that does not apply under its "
         "condition is not reported; the finding names the condition. An LEI counts as given only with valid check "
-        "digits, a DTI as nine letters or digits; true and false count also as richtig and falsch, yes and no, ja "
+        "digits, a DTI as nine digits or consonants other than Y that do not open with 0; true and false count also as richtig and falsch, yes and no, ja "
         "and nein.</li></ul>"
         f"<p>The fields of Table {TABLE_NUMBERS[regime]} of Implementing Regulation (EU) 2024/2984 that carry the "
         f'point:</p><ul class="plain">{"".join(items)}</ul>'
@@ -3609,7 +3630,8 @@ def _contact_status_logic(rule: Rule) -> str:
         "or empty, holds only placeholder text, or opens with the starter template's <code>REPLACE:</code> "
         "note.</li>"
         "<li><strong>Review</strong>: in a numbered-field XHTML draft, one of those fields is empty or absent, holds "
-        "only a placeholder, is marked not applicable, which the template does not provide for, or gives no "
+        "only a placeholder, is marked not applicable, with or without a reason after the mark, which the template "
+        "does not provide for, or gives no "
         f"telephone number ({phone}), no e-mail address ({email}) or no number of days ({days}). In any other "
         f"draft, section {section} gives no telephone number, no e-mail address or no period in days. The finding "
         "names each missing item, and in a numbered-field draft each field by its number and, in English, the "

@@ -19,7 +19,13 @@ from decimal import Decimal, InvalidOperation
 from functools import cache
 
 from micar_linter.lei import has_valid_check_digits
-from micar_linter.placeholders import is_not_applicable, is_placeholder, opens_not_applicable
+from micar_linter.placeholders import (
+    declined,
+    is_not_applicable,
+    is_placeholder,
+    not_stated,
+    opens_not_applicable,
+)
 from micar_linter.predefined_texts import (
     HEADINGS,
     PREDEFINED_TEXTS,
@@ -530,7 +536,15 @@ _FLAG = re.compile(
 # A code of 18 to 22 letters and digits with at least one digit: an LEI, or a code meant as one.
 _LEI_LIKE = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z]*\d)[A-Za-z0-9]{18,22}(?![A-Za-z0-9])")
 _LEI = re.compile(r"^[A-Z0-9]{18}[0-9]{2}$")
-_DTI = re.compile(r"^[A-Za-z0-9]{9}$")
+# A DTI (ISO 24165-1) is eight characters and a check character: digits and consonants without Y, never a
+# vowel, and no leading zero, so an ordinary word such as "requested" is none. The standard itself was not
+# read: a web search on 2026-12-25 gave this form from summaries of its 2021 and 2025 editions, and of the
+# 1 038 distinct nine-character entries in the DTI columns of ESMA's interim register (files read in December
+# 2026) all but two have it: a word and a code with the letter O. Capitals are not asked for, as the register
+# gives one code in small letters. The check character is not tested: two codes in that register, Bitcoin's
+# among them, do not follow the scheme that fits all the others (ISO/IEC 7064, hybrid MOD 31,30).
+_DTI_FORM = r"(?!0)[0-9B-DF-HJ-NP-TV-XZ]{9}"
+_DTI = re.compile(rf"^{_DTI_FORM}$", re.I)
 _MIC = re.compile(r"^[A-Z0-9]{4}$")
 _ITEM_SEPARATOR = re.compile(r"\s*(?:[,;/&\n]|\band\b|\bund\b|\bor\b|\boder\b)\s*", re.I)
 _LABEL_WORDS = re.compile(r"^(?:(?:ffg\s+)?dti|code|mic|iso\s*\d+)\b\s*[:\-]?\s*", re.I)
@@ -576,13 +590,16 @@ def _described_items(answer: str) -> list[str]:
 # Several DTIs, each with the name of the network that carries the token before or after it, as an issuer
 # lists them for a token on several networks: "Ethereum: 81PTSP744 Polygon: JVM0S87GB", "Ethereum G8GJ8R47H
 # Polygon DRVJRN9WZ", "Flow (deprecated) P7H2X1B9H", "8F9FV1RW0 Ethereum, Polygon, Base 4T8Q7PXDR Stellar".
-# Here a code is nine capital letters or digits, and the text before, between and after the codes holds
+# Here a code has the form of a DTI in capitals, and the text before, between and after the codes holds
 # network names only: up to _NETWORK_WORDS words, or a list of names of up to _NAME_WORDS words each, set
 # apart by commas or semicolons, so a sentence with a code in it is no such list. White papers notified to
 # ESMA's register and read on 2026-12-16 list DTIs this way; the template asks for the code of "each of the
-# several crypto assets". An answer that describes a code after a spaced dash ("SYNTH0001 - token") is a list
-# of described codes (_described_items), whose every item must be a code.
-_LISTED_DTI = re.compile(r"(?<![\w-])[A-Z0-9]{9}(?![\w-])")
+# several crypto assets". An answer that describes a code after a spaced dash ("S9NTH0001 - token") is a list
+# of described codes (_described_items), whose every item must be a code. Nine capitals and digits that are no
+# DTI ("S9NTH0OT1", the letter O for a zero) are a mistyped code, not a network's name; nine letters alone may
+# be a name.
+_LISTED_DTI = re.compile(rf"(?<![\w-]){_DTI_FORM}(?![\w-])")
+_MISTYPED_DTI = re.compile(r"(?<![\w-])(?=[A-Z]*\d)[A-Z0-9]{9}(?![\w-])")
 _NETWORK_WORDS = 5
 _NAME_WORDS = 3
 
@@ -595,24 +612,28 @@ def _network_names(text: str) -> bool:
     return all(len(re.findall(r"[^\W_]+", name)) <= _NAME_WORDS for name in re.split(r"[,;]", text))
 
 
-def _network_dtis(answer: str) -> tuple[str, ...]:
-    """The DTIs of an answer that lists them with the names of their networks (_LISTED_DTI), or ()."""
+def _network_dtis(answer: str, mistyped: bool = False) -> tuple[str, ...]:
+    """The DTIs of an answer that lists them with the names of their networks (_LISTED_DTI), or (). A list
+    with a mistyped code gives none, unless ``mistyped`` asks for the others all the same."""
     codes = _LISTED_DTI.findall(answer)
     if not codes or _SPACED_DASH.search(answer):
         return ()
-    if not all(_network_names(text) for text in _LISTED_DTI.split(answer)):
+    between = _LISTED_DTI.split(answer)
+    if not mistyped and any(_MISTYPED_DTI.search(text) for text in between):
+        return ()
+    if not all(_network_names(text) for text in between):
         return ()
     return tuple(codes)
 
 
 def extract_dti_codes(answer: str) -> tuple[str, ...]:
     """Return normalized 9-character ISO 24165 DTI codes parsed from a DTI field answer, also from a list
-    that names each code's network (_network_dtis)."""
+    that names each code's network (_network_dtis). A mistyped code beside them is left out."""
     bare = _bare(answer)
     if not bare:
         return ()
     items = _described_items(_LABEL_WORDS.sub("", bare))
-    return tuple(item.upper() for item in items if _DTI.match(item)) or _network_dtis(bare)
+    return tuple(item.upper() for item in items if _DTI.match(item)) or _network_dtis(bare, mistyped=True)
 
 
 def _code_head(answer: str) -> list[str]:
@@ -700,8 +721,10 @@ def _expected(field: FieldType, is_de: bool) -> str:
             "eine LEI aus 20 Zeichen mit gültigen Prüfziffern (ISO 17442)",
         ),
         DTI: (
-            "a digital token identifier of nine letters or digits (ISO 24165)",
-            "einen Digital Token Identifier aus neun Buchstaben oder Ziffern (ISO 24165)",
+            "a digital token identifier of nine digits or consonants other than Y that does not open with 0 "
+            "(ISO 24165)",
+            "einen Digital Token Identifier aus neun Ziffern oder Konsonanten außer Y ohne 0 am Anfang "
+            "(ISO 24165)",
         ),
         CURRENCY: ("an ISO 4217 currency code such as EUR", "einen Währungscode nach ISO 4217 wie EUR"),
         CURRENCY_OR_DTI: (
@@ -820,31 +843,53 @@ def field_type_issues(
 # The form column glosses true and false as Yes and No; a draft that writes the gloss gives the same value.
 _YES = re.compile(r"^(?:yes|ja)\b", re.I)
 _NO = re.compile(r"^(?:no|nein)\b", re.I)
-_NTAV = re.compile(r"^ntav\b", re.I)
 
 
 def _own_lines(number: str, answer: str, regime: WhitepaperType) -> list[str]:
     """The lines of a field's answer without its English or German template name, blank and N/A lines left
-    out."""
+    out. "Not applicable" stays where it is the name of a code of the field (NTAV)."""
     field = FIELD_TYPES[regime].get(number)
     own = (FIELD_NAMES[regime].get(number), field.name_de if field else None)
     names = tuple(name for name in own if name)
     lines = [strip_name(line, names) for line in answer.split("\n")]
-    return [line for line in lines if not _blank(line) and not is_not_applicable(line)]
+    coded = field is not None and "NTAV" in field.codes
+    return [
+        line
+        for line in lines
+        if not _blank(line) and (not is_not_applicable(line) or (coded and _ntav(line)))
+    ]
+
+
+def _ntav(line: str) -> bool:
+    """Whether a line opens with the code NTAV or its name ("Not applicable", "Nicht zutreffend")."""
+    return any(_code_of(item, {"NTAV"}) for item in _code_head(line)[:1])
+
+
+def names_not_applicable_code(number: str, answer: str, regime: WhitepaperType) -> bool:
+    """Whether the answer gives NTAV, the template's own code for "not applicable", in a field whose closed
+    list holds it: such an answer is one, although it reads like a field marked not applicable."""
+    field = FIELD_TYPES[regime].get(number)
+    return field is not None and "NTAV" in field.codes and any(map(_ntav, _own_lines(number, answer, regime)))
 
 
 def field_holds(number: str, kind: str, answer: str, regime: WhitepaperType) -> bool:
     """True if the field gives a code of the kind (LEI or DTI) that passes its format check, with valid check
     digits for an LEI: a template field filled in "only if an LEI [a DTI] is not provided" then does not
-    apply."""
+    apply. A code in the reason after a not-applicable mark ("N/A; the parent's LEI is ...") is not the
+    field's answer."""
     field = FieldType(kind, "")
-    return any(type_issue(field, line) is None for line in _own_lines(number, answer, regime))
+    return any(
+        type_issue(field, line) is None
+        for line in _own_lines(number, answer, regime)
+        if not opens_not_applicable(line)
+    )
 
 
 def field_flag(number: str, answer: str, regime: WhitepaperType) -> bool | None:
     """The value of a true/false field, or None when it gives neither. Field 05 of Table 2 reads true with the
-    utility-token statement and false when marked not applicable ("'false' - Not applicable"); NTAV, the code
-    for not applicable of C.5 of Table 3, reads false. Yes and No, the form column's glosses, read as true and
+    utility-token statement and false when marked not applicable ("'false' - Not applicable"), but neither
+    when it says only that the information is missing ("Not available", not_stated); NTAV, the code for not
+    applicable of C.5 of Table 3, reads false. Yes and No, the form column's glosses, read as true and
     false."""
     if number == UTILITY_FIELD and regime is WhitepaperType.OTHER:
         text = answer.strip()
@@ -852,13 +897,15 @@ def field_flag(number: str, answer: str, regime: WhitepaperType) -> bool | None:
             return None
         if _is_flag(text, _TRUE) or _text_issue(number, text, UTILITY_STATEMENT, True, regime, False) is None:
             return True
-        if _is_flag(text, _FALSE) or is_not_applicable(text):
+        if _is_flag(text, _FALSE) or (declined(text) and not not_stated(text)):
             return False
         return None
     for line in _own_lines(number, answer, regime):
         if _is_flag(line, _TRUE) or _is_flag(line, _YES):
             return True
-        if _is_flag(line, _FALSE) or _is_flag(line, _NO) or _is_flag(line, _NTAV):
+        if _is_flag(line, _FALSE) or _is_flag(line, _NO):
+            return False
+        if number in FIELD_TYPES[regime] and "NTAV" in FIELD_TYPES[regime][number].codes and _ntav(line):
             return False
     return None
 
@@ -1105,7 +1152,7 @@ def _presence_issue(number: str, answer: str, is_de: bool, basis_en: str, basis_
             if is_de
             else f"Field {name} holds only a placeholder such as TBD."
         )
-    if is_not_applicable(answer):
+    if declined(answer):
         return (
             f"Feld {name} ist als nicht anwendbar markiert; {basis_de} verlangt die Angabe."
             if is_de
@@ -1115,7 +1162,7 @@ def _presence_issue(number: str, answer: str, is_de: bool, basis_en: str, basis_
 
 
 def _is_indicator_answered(answer: str) -> bool:
-    return bool(answer.strip()) and not is_placeholder(answer) and not is_not_applicable(answer)
+    return bool(answer.strip()) and not is_placeholder(answer) and not declined(answer)
 
 
 def _format_issue(number: str, answer: str, is_de: bool, tagged: frozenset[str] = frozenset()) -> str | None:
