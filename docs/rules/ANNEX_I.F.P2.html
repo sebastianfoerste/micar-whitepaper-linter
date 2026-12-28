@@ -30,7 +30,7 @@
 <dt>Source</dt><dd><a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/src/micar_linter/rules/points.py">rules/points.py</a> and <a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/src/micar_linter/point_fields.py">point_fields.py</a></dd>
 </dl></div>
 <h2>How the status is set</h2>
-<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, every field below that applies is empty, absent or holds only a placeholder such as TBD.</li><li><strong>Review</strong>: in a numbered-field draft, a field that applies is empty, absent or holds only a placeholder; a field that applies is marked not applicable (N/A, none, a dash) where the template does not ask for it “where applicable” or “if any”; or no field of an alternative holds an answer. A field that applies only under a condition is checked as applying when the draft does not show the condition (a flag that is neither true nor false, a code field without a template code). The finding names each field by its number and, in English, the template's name.</li><li><strong>Not run</strong>: in any draft but numbered-field XHTML (JSON, PDF, DOCX, Markdown, heading-based XHTML; also a PDF that prints field numbers) the check does not run. The report has no finding for this rule, neither open nor passed; one note names how many field-level checks did not run.</li><li><strong>Pass</strong>: every field that applies holds an answer. A field that does not apply under its condition is not reported; the finding names the condition. An LEI counts as given only with valid check digits, a DTI as nine letters or digits; true and false count also as richtig and falsch, yes and no, ja and nein.</li></ul><p>The fields of Table 2 of Implementing Regulation (EU) 2024/2984 that carry the point:</p><ul class="plain"><li><code>F.6</code> (Crypto-asset characteristics)</li><li><code>F.2</code> (Crypto-asset functionality)</li><li><code>F.3</code> (Planned application of functionalities)</li><li><code>F.4</code> (Type of crypto-asset white paper)</li><li><code>F.5</code> (The type of submission)</li><li><code>F.7</code> (Commercial name or trading name): only if field F.13 gives no DTI</li><li><code>F.8</code> (Website of the issuer)</li><li><code>F.9</code> (Starting date of offer to the public or admission to trading)</li><li><code>F.10</code> (Publication date)</li><li><code>F.11</code> (Any other services provided by the issuer); “not applicable” is an answer</li><li><code>F.12</code> (Language or languages of the crypto-asset white paper)</li><li><code>F.13</code> (Digital token identifier code used to uniquely identify the crypto-asset or each of the several crypto assets to which the white paper relates, where available); “not applicable” is an answer</li><li><code>F.14</code> (Functionally fungible group digital token identifier, where available); “not applicable” is an answer</li><li><code>F.15</code> (Voluntary data flag)</li><li><code>F.16</code> (Personal data flag)</li><li><code>F.17</code> (LEI eligibility)</li><li><code>F.18</code> (Home Member State)</li><li><code>F.19</code> (Host Member States); “not applicable” is an answer</li></ul>
+<ul class="plain"><li><strong>Missing</strong>: in a numbered-field XHTML draft, every field below that applies is empty, absent or holds only a placeholder such as TBD.</li><li><strong>Review</strong>: in a numbered-field draft, a field that applies is empty, absent or holds only a placeholder; a field that applies is marked not applicable (N/A, none, a dash), or opens with N/A, “NA,”, “not applicable”, “does not apply”, “not available”, “entfällt”, “nicht anwendbar”, “nicht zutreffend”, “nicht verfügbar”, “keine Angabe” or “k. A.”, with or without a reason after it (“Not applicable, as …”), where the template does not ask for it “where applicable” or “if any”; the finding leaves the reason to the reviewer. “None” or a dash with a text after it counts as an answer, as it can be one (“None. The token confers no rights.”), and so does “not applicable” where it is a code of the field's closed list (NTAV). Also under Review: no field of an alternative holds an answer. A field that applies only under a condition is checked as applying when the draft does not show the condition (a flag that is neither true nor false, a code field without a template code). The finding names each field by its number and, in English, the template's name.</li><li><strong>Not run</strong>: in any draft but numbered-field XHTML (JSON, PDF, DOCX, Markdown, heading-based XHTML; also a PDF that prints field numbers) the check does not run. The report has no finding for this rule, neither open nor passed; one note names how many field-level checks did not run.</li><li><strong>Pass</strong>: every field that applies holds an answer. A field that does not apply under its condition is not reported; the finding names the condition. An LEI counts as given only with valid check digits, a DTI as nine digits or consonants other than Y that do not open with 0; true and false count also as richtig and falsch, yes and no, ja and nein.</li></ul><p>The fields of Table 2 of Implementing Regulation (EU) 2024/2984 that carry the point:</p><ul class="plain"><li><code>F.6</code> (Crypto-asset characteristics)</li><li><code>F.2</code> (Crypto-asset functionality)</li><li><code>F.3</code> (Planned application of functionalities)</li><li><code>F.4</code> (Type of crypto-asset white paper)</li><li><code>F.5</code> (The type of submission)</li><li><code>F.7</code> (Commercial name or trading name): only if field F.13 gives no DTI</li><li><code>F.8</code> (Website of the issuer)</li><li><code>F.9</code> (Starting date of offer to the public or admission to trading)</li><li><code>F.10</code> (Publication date)</li><li><code>F.11</code> (Any other services provided by the issuer); “not applicable” is an answer</li><li><code>F.12</code> (Language or languages of the crypto-asset white paper)</li><li><code>F.13</code> (Digital token identifier code used to uniquely identify the crypto-asset or each of the several crypto assets to which the white paper relates, where available); “not applicable” is an answer</li><li><code>F.14</code> (Functionally fungible group digital token identifier, where available); “not applicable” is an answer</li><li><code>F.15</code> (Voluntary data flag)</li><li><code>F.16</code> (Personal data flag)</li><li><code>F.17</code> (LEI eligibility)</li><li><code>F.18</code> (Home Member State)</li><li><code>F.19</code> (Host Member States); “not applicable” is an answer</li></ul>
 <h2>Legal basis</h2>
 <p>Annex I, Part F, point 2 MiCAR</p>
 <ul class="plain"><li><a href="https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng">https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng</a></li></ul>
@@ -73,8 +73,8 @@ F.9 | Starting date of offer to the public or admission to trading | 2026-03-02
 F.10 | Publication date | 2026-03-02
 F.11 | Any other services provided by the issuer | Synthetic answer for field F.11.
 F.12 | Language or languages of the crypto-asset white paper | Synthetic answer for field F.12.
-F.13 | Digital token identifier code used to uniquely identify the crypto-asset or each of the several crypto assets to which the white paper relates, where available | SYNTH0001
-F.14 | Functionally fungible group digital token identifier, where available | SYNTH0001
+F.13 | Digital token identifier code used to uniquely identify the crypto-asset or each of the several crypto assets to which the white paper relates, where available | S9NTH0001
+F.14 | Functionally fungible group digital token identifier, where available | S9NTH0001
 F.15 | Voluntary data flag | true
 F.16 | Personal data flag | true
 F.17 | LEI eligibility | true
@@ -90,8 +90,8 @@ F.9 | Starting date of offer to the public or admission to trading | 2026-03-02
 F.10 | Publication date | 2026-03-02
 F.11 | Any other services provided by the issuer | Synthetic answer for field F.11.
 F.12 | Language or languages of the crypto-asset white paper | Synthetic answer for field F.12.
-F.13 | Digital token identifier code used to uniquely identify the crypto-asset or each of the several crypto assets to which the white paper relates, where available | SYNTH0001
-F.14 | Functionally fungible group digital token identifier, where available | SYNTH0001
+F.13 | Digital token identifier code used to uniquely identify the crypto-asset or each of the several crypto assets to which the white paper relates, where available | S9NTH0001
+F.14 | Functionally fungible group digital token identifier, where available | S9NTH0001
 F.15 | Voluntary data flag | true
 F.16 | Personal data flag | true
 F.17 | LEI eligibility | true
@@ -108,8 +108,26 @@ F.9 | Starting date of offer to the public or admission to trading | 2026-03-02
 F.10 | Publication date | 2026-03-02
 F.11 | Any other services provided by the issuer | Synthetic answer for field F.11.
 F.12 | Language or languages of the crypto-asset white paper | Synthetic answer for field F.12.
-F.13 | Digital token identifier code used to uniquely identify the crypto-asset or each of the several crypto assets to which the white paper relates, where available | SYNTH0001
-F.14 | Functionally fungible group digital token identifier, where available | SYNTH0001
+F.13 | Digital token identifier code used to uniquely identify the crypto-asset or each of the several crypto assets to which the white paper relates, where available | S9NTH0001
+F.14 | Functionally fungible group digital token identifier, where available | S9NTH0001
+F.15 | Voluntary data flag | true
+F.16 | Personal data flag | true
+F.17 | LEI eligibility | true
+F.18 | Home Member State | DE
+F.19 | Host Member States | DE</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Field marked not applicable with a reason</strong></div><p class="small muted">Field F.6 gives a reason after the mark. The check does not judge it, so the field goes to review as a bare N/A does.</p><pre><code>Numbered-field XHTML draft (Table 2), as the loader reads its fields:
+F.6 | Crypto-asset characteristics | N/A, as the synthetic project has none.
+F.2 | Crypto-asset functionality | Synthetic answer for field F.2.
+F.3 | Planned application of functionalities | Synthetic answer for field F.3.
+F.4 | Type of crypto-asset white paper | OTHR
+F.5 | The type of submission | NEWT
+F.7 | Commercial name or trading name | Synthetic answer for field F.7.
+F.8 | Website of the issuer | Synthetic answer for field F.8.
+F.9 | Starting date of offer to the public or admission to trading | 2026-03-02
+F.10 | Publication date | 2026-03-02
+F.11 | Any other services provided by the issuer | Synthetic answer for field F.11.
+F.12 | Language or languages of the crypto-asset white paper | Synthetic answer for field F.12.
+F.13 | Digital token identifier code used to uniquely identify the crypto-asset or each of the several crypto assets to which the white paper relates, where available | S9NTH0001
+F.14 | Functionally fungible group digital token identifier, where available | S9NTH0001
 F.15 | Voluntary data flag | true
 F.16 | Personal data flag | true
 F.17 | LEI eligibility | true

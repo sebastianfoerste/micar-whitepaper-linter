@@ -596,6 +596,21 @@ def _formats(tmp_path, rows, regime=OTHER, **kwargs):
         ("F.13", "S9NTH0DT1", "pass"),
         ("F.13", "DTI: S9NTH0DT1", "pass"),
         ("F.13", "applied for", "review"),
+        # A DTI holds no vowel and no Y and opens with no 0, so a nine-letter word is none.
+        ("F.13", "s9nth0dt1", "pass"),
+        ("F.13", "BCDFGHJKL", "pass"),
+        ("F.13", "requested", "review"),
+        ("F.13", "available", "review"),
+        ("F.13", "beantragt", "review"),
+        ("F.13", "S9NTH0OT1", "review"),
+        ("F.13", "SYNTH0001", "review"),
+        ("F.13", "0S9NTH0D1", "review"),
+        ("F.13", "Examplechain: S9NTH0DT1 Second Net: S9NTH0OT1", "review"),
+        ("F.13", "Examplechain: S9NTH0DT1 Second Net: 0S9NTH0D1", "review"),
+        # A word beside a DTI is read as a network's name, which may have nine letters too.
+        ("F.13", "EXAMPLENT S9NTH0DT1", "pass"),
+        ("F.13", "Examplechain: S9NTH0DT1 Second Net: requested", "pass"),
+        ("E.9", "requested", "review"),
         ("F.13", "N/A", "pass"),
         # An answer that opens by saying the item does not apply, with or without its reason (opens_not_applicable).
         ("F.13", "Not available.", "pass"),
@@ -736,6 +751,17 @@ def _indicators(tmp_path, rows, regime=OTHER, **kwargs):
 @pytest.mark.parametrize("regime", list(WhitepaperType))
 def test_mandatory_indicators_pass_in_every_regime(tmp_path, regime):
     assert _indicators(tmp_path, INDICATORS, regime).status == "pass"
+
+
+@pytest.mark.parametrize("answer", ["N/A", "N/A, as the network is small", "This field does not apply.", "Not available"])
+def test_an_indicator_marked_not_applicable_with_a_reason_is_not_given(tmp_path, answer):
+    finding = _indicators(tmp_path, _with(INDICATORS, "S.4", answer))
+    assert finding.status == "review"
+    assert finding.issues[0].startswith("Field S.4 (Consensus Mechanism) is marked not applicable; Art. 4(1)")
+    # Below 500 000 kWh S.10 to S.14 are voluntary: declining one, with a reason or without, gives no value
+    # whose form or source fields could be checked.
+    declined = [*INDICATORS, ("S.10", answer), ("S.12", answer)]
+    assert _indicators(tmp_path, declined).status == "pass"
 
 
 def test_german_indicators_pass_and_report_in_german(tmp_path):

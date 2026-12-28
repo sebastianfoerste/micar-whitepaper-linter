@@ -26,8 +26,15 @@ from micar_linter.lei import (
     other_person_leis,
     reads_leis,
 )
-from micar_linter.placeholders import is_not_applicable, is_placeholder, is_template_note
-from micar_linter.point_fields import ANNEX_REGIMES, POINTS_BY_RULE, point_issues
+from micar_linter.placeholders import (
+    declined,
+    gives_reason,
+    is_not_applicable,
+    is_placeholder,
+    is_template_note,
+    without_declined_lines,
+)
+from micar_linter.point_fields import ANNEX_REGIMES, POINTS_BY_RULE, REASON_NOTE, point_issues
 from micar_linter.rules import EXPLANATION_RULESETS, MARKETING_RULESETS, RULESETS
 from micar_linter.rules.base import Finding, Rule, Severity
 from micar_linter.rules.future_value import FUTURE_VALUE_RULE_IDS
@@ -569,24 +576,43 @@ def _rule_specific_issues(rule: Rule, text: str, normalized: str, is_de: bool) -
 
 
 def _placeholder_field_issues(rule: Rule, whitepaper: Whitepaper, is_de: bool) -> list[str]:
-    """Name the numbered fields of the rule's section that hold only a placeholder.
+    """Name the numbered fields of the rule's section that hold only a placeholder, or have a row that does.
 
     The loader adds such a field's placeholder without its label, so the section's other fields
     could otherwise satisfy the rule on their own. The issue names each field by its number and,
     in English, the template's name for it, never by text from the draft.
     """
-    numbers = whitepaper.metadata.get("placeholder_fields", {}).get(rule.section, ())
-    if not numbers:
+    marked = whitepaper.metadata.get("placeholder_fields", {}).get(rule.section, ())
+    if not marked:
         return []
+    answers = _answers(whitepaper) or {}
+    # Beside an answer the field has a line for each row that holds only a placeholder. A PDF keeps no single
+    # answers, and its loader marks only fields without an answer.
+    open_rows = [n for n in marked if n in answers and not all(map(is_placeholder, answers[n].split("\n")))]
+    numbers = [number for number in marked if number not in open_rows]
+    issues = []
     if is_de:
         if len(numbers) == 1:
-            return [f"Feld {numbers[0]} enthält nur einen Platzhalter wie TBD."]
-        return [f"Felder {_listed(numbers, 'und')} enthalten nur Platzhalter wie TBD."]
+            issues.append(f"Feld {numbers[0]} enthält nur einen Platzhalter wie TBD.")
+        elif numbers:
+            issues.append(f"Felder {_listed(numbers, 'und')} enthalten nur Platzhalter wie TBD.")
+        if open_rows:
+            fields = f"{'Feld' if len(open_rows) == 1 else 'den Feldern'} {_listed(open_rows, 'und')}"
+            issues.append(f"In {fields} enthält eine der Zeilen nur einen Platzhalter wie TBD.")
+        return issues
     names = FIELD_NAMES[whitepaper.type]
-    fields = [f"{number} ({names[number]})" if number in names else number for number in numbers]
-    if len(fields) == 1:
-        return [f"Field {fields[0]} holds only a placeholder such as TBD."]
-    return [f"Fields {_listed(fields, 'and')} hold only placeholders such as TBD."]
+
+    def named(marked: list[str]) -> str:
+        return _listed([f"{n} ({names[n]})" if n in names else n for n in marked], "and")
+
+    if len(numbers) == 1:
+        issues.append(f"Field {named(numbers)} holds only a placeholder such as TBD.")
+    elif numbers:
+        issues.append(f"Fields {named(numbers)} hold only placeholders such as TBD.")
+    if open_rows:
+        fields = f"{'field' if len(open_rows) == 1 else 'fields'} {named(open_rows)}"
+        issues.append(f"One of the rows of {fields} holds only a placeholder such as TBD.")
+    return issues
 
 
 def _listed(items: list[str] | tuple[str, ...], conjunction: str) -> str:
@@ -1150,9 +1176,9 @@ def _contact_point_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     (contact.py). Any other draft keeps no single answers, so the rule's section is searched for all three.
     """
     is_de = whitepaper.language == "de"
-    answers = whitepaper.metadata.get("numbered_fields")
+    answers = _answers(whitepaper)
     numbers = CONTACT_FIELDS.get(whitepaper.type)
-    if isinstance(answers, dict) and numbers is not None:
+    if answers is not None and numbers is not None:
         return _contact_fields_finding(rule, whitepaper, answers, numbers, is_de)
     text = whitepaper.section(rule.section)
     absent = _absent(text, is_de)
@@ -1173,9 +1199,9 @@ def _contact_fields_finding(
 ) -> Finding:
     """Check each field for its item. Missing when no field holds an answer, counting "N/A" as one.
 
-    The template sets no condition on these fields, so "N/A" answers none of them; it goes to review
-    rather than counting as absent, as on the other checks. English findings give the template's name of
-    each field, German findings its number.
+    The template sets no condition on these fields, so "N/A" answers none of them, with or without a reason
+    after it; it goes to review rather than counting as absent, as on the other checks. English findings
+    give the template's name of each field, German findings its number.
     """
     names = FIELD_NAMES[whitepaper.type]
     issues: list[str] = []
@@ -1192,10 +1218,13 @@ def _contact_fields_finding(
                 f"Feld {name} enthält nur einen Platzhalter wie TBD.",
                 f"Field {name} holds only a placeholder such as TBD.",
             )
-        elif is_not_applicable(answer):
+        elif declined(answer):
+            reason_en, reason_de = REASON_NOTE if gives_reason(answer) else ("", "")
             issue = (
-                f"Feld {name} ist als nicht anwendbar markiert; Nr. 6 verlangt die {german} ohne Bedingung.",
-                f"Field {name} is marked not applicable; point 6 asks for the {english} without a condition.",
+                f"Feld {name} ist als nicht anwendbar markiert; Nr. 6 verlangt die {german} ohne Bedingung."
+                f"{reason_de}",
+                f"Field {name} is marked not applicable; point 6 asks for the {english} without a condition."
+                f"{reason_en}",
             )
         elif not check(answer):
             issue = (f"Feld {name} enthält keine {german}.", f"Field {name} gives no {english}.")
@@ -1288,8 +1317,8 @@ def _summary_field(whitepaper: Whitepaper, number: str, text: str, is_de: bool) 
     is read by the field that carries the statement: its answer and None, or an empty text and the reason
     (the field is empty or not in the draft, or holds only a placeholder such as TBD).
     """
-    answers = whitepaper.metadata.get("numbered_fields")
-    if not isinstance(answers, dict):
+    answers = _answers(whitepaper)
+    if answers is None:
         return text, None
     answer = _collapse_whitespace(str(answers.get(number, "")))
     name = number if is_de else f"{number} ({FIELD_NAMES[whitepaper.type][number]})"
@@ -1379,9 +1408,9 @@ def _summary_words(text: str, whitepaper: Whitepaper) -> int:
     warning's sentences are left out where they appear in the template's English or German wording; a warning
     worded otherwise still counts.
     """
-    answers = whitepaper.metadata.get("numbered_fields")
+    answers = _answers(whitepaper)
     number = _SUMMARY_WARNING_FIELDS.get(whitepaper.type)
-    if isinstance(answers, dict) and number:
+    if answers is not None and number:
         answer = str(answers.get(number, "")).strip()
         # A field that occurs twice gives its answers one per line (numbered_fields.field_answers).
         for part in (answer,) if answer in text else answer.split("\n"):
@@ -1477,10 +1506,24 @@ def not_run_note(not_run: tuple[Rule, ...], is_de: bool, printed: bool = False) 
     )
 
 
-def _numbered(whitepaper: Whitepaper) -> tuple[dict[str, str], dict[str, str]] | None:
-    """The answers and labels of a numbered-field draft, or None for a draft without field numbers."""
+def _answers(whitepaper: Whitepaper) -> dict[str, str] | None:
+    """The answers of a numbered-field draft, or None for a draft without field numbers. Of a field printed in
+    several rows, the rows that say only "N/A" are left out where another answers (without_declined_lines);
+    _tag_text_finding reads all rows, as each can carry a tagged fact."""
     answers = whitepaper.metadata.get("numbered_fields")
     if not isinstance(answers, dict):
+        return None
+    return {
+        number: without_declined_lines(answer) if "\n" in (answer := str(text)) else answer
+        for number, text in answers.items()
+    }
+
+
+def _numbered(whitepaper: Whitepaper) -> tuple[dict[str, str], dict[str, str]] | None:
+    """The answers (_answers) and labels of a numbered-field draft, or None for a draft without field
+    numbers."""
+    answers = _answers(whitepaper)
+    if answers is None:
         return None
     labels = whitepaper.metadata.get("numbered_field_labels")
     return answers, labels if isinstance(labels, dict) else {}
@@ -1609,7 +1652,9 @@ def _tag_text_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     """The tagged facts of an Inline XBRL draft against the field answers a reader sees (tag_text.py,
     ADR 0015). Missing where the loader read no facts: a saved viewer page, a file that is no well-formed
     XML, or none of the regime's table."""
-    answers, labels = _fields(whitepaper)
+    _, labels = _fields(whitepaper)
+    # Every row of a field, also those without an answer: a tagged "N/A" stands where the reader sees it.
+    answers = whitepaper.metadata["numbered_fields"]
     is_de = whitepaper.language == "de"
     facts = whitepaper.metadata.get("tagged_facts")
     if not isinstance(facts, tuple):

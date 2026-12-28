@@ -49,7 +49,7 @@ from datetime import date
 from decimal import Decimal
 from functools import cache
 
-from micar_linter.placeholders import is_not_applicable, is_placeholder
+from micar_linter.placeholders import declined, is_placeholder
 from micar_linter.predefined_texts import UTILITY_FIELD
 from micar_linter.template_checks import (
     field_codes,
@@ -203,7 +203,7 @@ def _clean_answer(answers: Mapping[str, str], number: str, regime: WhitepaperTyp
 
 
 def _is_answered(cleaned: str) -> bool:
-    return bool(cleaned) and not is_placeholder(cleaned) and not is_not_applicable(cleaned)
+    return bool(cleaned) and not is_placeholder(cleaned) and not declined(cleaned)
 
 
 def _parse_iso(answers: Mapping[str, str], number: str, regime: WhitepaperType) -> date | None:
@@ -504,12 +504,12 @@ def _check_subscription_and_goals(
             start_clean = _clean_answer(answers, start_f, regime)
             end_clean = _clean_answer(answers, end_f, regime)
             start_ans, end_ans = _is_answered(start_clean), _is_answered(end_clean)
-            # A date field counts when it holds a date or is written as not applicable ("N/A"); an empty,
+            # A date field counts when it holds a date or is marked not applicable ("N/A, ..."); an empty,
             # absent or placeholder field is no answer, so a lone flag compares nothing.
             given = [
                 field
                 for field, clean, answered in ((start_f, start_clean, start_ans), (end_f, end_clean, end_ans))
-                if answered or (clean and not is_placeholder(clean) and is_not_applicable(clean))
+                if answered or declined(clean)
             ]
             if given:
                 compared.add("time_limited", flag_f, *given)

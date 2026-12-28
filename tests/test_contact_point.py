@@ -326,3 +326,11 @@ def test_a_response_time_field_counts_a_number_alone():
     # "einem" is an article here, not a number.
     assert not has_period_in_days("in einem angemessenen Zeitraum", labelled=True)
     assert not has_period_in_days("promptly", labelled=True)
+
+
+@pytest.mark.parametrize("reason", ["Not applicable, see section 5", "N/A, no enquiry in the last 30 days", "Entf\u00e4llt, siehe Feld 05"])
+def test_a_number_in_the_reason_is_no_response_time(tmp_path, reason):
+    finding = _finding(_numbered_report(tmp_path, _with(TABLE_2, "A.10", reason)), "ANNEX_I.A.P6")
+    assert finding.status == "review"
+    assert "is marked not applicable; point 6 asks for the" in finding.issues[0]
+    assert finding.issues[0].endswith("The check does not judge a reason given with the mark; a reviewer does.")

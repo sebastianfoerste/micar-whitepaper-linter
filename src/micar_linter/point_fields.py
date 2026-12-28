@@ -25,8 +25,8 @@ to be reported":
   G.13 by G.12, G.15 by G.14, G.17 by G.16, H.7 by H.6, H.9 by H.8 of Table 2, and the same fields of Tables 3
   and 4), or false (G.10 by G.9 of Table 2, D.9 by D.8 of Table 3: "where an admission to trading is not
   sought"). Field 05 is false when it reads false or not applicable, its form column's "'false' - Not
-  applicable", and true when it reads true or holds the utility-token statement. C.5 of Table 3 may read NTAV
-  (not applicable), which counts as not true.
+  applicable" (but not when it says "Not available"), and true when it reads true or holds the utility-token
+  statement. C.5 of Table 3 may read NTAV (not applicable), which counts as not true.
 - CODE: only if a code field gives a code (Table 2 E.26, "in the case of offers to the public", by OTPC in
   E.1; Table 3 A.18, "if not exempted from authorisation", by NOEX in A.17).
 - ANSWERED: only if a field holds an answer other than "not applicable".
@@ -46,12 +46,16 @@ indication of such a connection (A.23, A.19) is true.
 
 A field whose content reads "where applicable", "if any", "if relevant", "where different", "when available"
 or "potential" takes "not applicable" (N/A, none, a dash) as an answer (optional=True); every other field that
-applies goes to review when it is marked not applicable. Fields of an alternative pass when one of them holds
-an answer: the LEI or the national identifier of point 5, and the financial condition over three years or
-since registration (Table 2 A.16 and A.17, Table 3 A.14 and A.15, Table 4 A.22 and A.23); the template's own
-wording of the flag between them ("Newly established": "whether ... has been established for the past three
-years") reads both ways, so the check does not choose by it. In point 4 of Annex I Part E the issue price
-(E.8) and the method by which it will be determined (E.11) are alternatives too.
+applies goes to review when it is marked not applicable. An answer that opens by saying that the item does not
+apply and may give the reason after it ("N/A, as ...", "This field does not apply.", "Not available.";
+declined in placeholders.py) is marked not applicable too: the check cannot judge the reason, so a reviewer
+does. "Not applicable" is an answer where the field's closed list holds it (NTAV).
+Fields of an alternative pass when one of them holds an answer: the LEI or the national identifier of point 5,
+and the financial condition over three years or since registration (Table 2 A.16 and A.17, Table 3 A.14 and
+A.15, Table 4 A.22 and A.23); the template's own wording of the flag between them ("Newly established":
+"whether ... has been established for the past three years") reads both ways, so the check does not choose by
+it. In point 4 of Annex I Part E the issue price (E.8) and the method by which it will be determined (E.11)
+are alternatives too.
 
 Fields that carry no Annex point, or only part of one that another field carries, are left out: the summary
 and statements (00 to 10 of Table 2 except 09, I.00 to I.08 of Tables 3 and 4), the other persons drawing up
@@ -73,8 +77,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from micar_linter.placeholders import is_not_applicable, is_placeholder
-from micar_linter.template_checks import field_codes, field_flag, field_holds
+from micar_linter.placeholders import declined, gives_reason, is_placeholder, not_stated
+from micar_linter.template_checks import field_codes, field_flag, field_holds, names_not_applicable_code
 from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.template_types import DTI, LEI, TABLE_NUMBERS
 from micar_linter.whitepaper import WhitepaperType
@@ -1020,15 +1024,16 @@ ANSWER = "answer"
 
 
 def field_state(answer: str) -> str:
-    """Whether a field is empty, holds only placeholders, is marked not applicable or holds an answer. A field
-    that occurs more than once gives one answer per line; it holds an answer when one line does."""
+    """Whether a field is empty, holds only placeholders, is marked not applicable, with or without a reason
+    after the mark (declined), or holds an answer. An answer of several lines holds an answer when one line
+    does."""
     lines = [line.strip() for line in answer.split("\n") if line.strip()]
     if not lines:
         return EMPTY
     real = [line for line in lines if not is_placeholder(line)]
     if not real:
         return PLACEHOLDER
-    if all(is_not_applicable(line) for line in real):
+    if declined(answer):
         return NOT_APPLICABLE
     return ANSWER
 
@@ -1050,7 +1055,10 @@ def _condition_state(condition: Condition, answers: Mapping[str, str], regime: W
             return None
         return condition.value in codes
     state = field_state(answer)
-    return True if state == ANSWER else False if state == NOT_APPLICABLE else None
+    if state == ANSWER:
+        return True
+    # "Not available" says that the information is missing, not that the item does not apply.
+    return False if state == NOT_APPLICABLE and not not_stated(answer) else None
 
 
 def _name(number: str, regime: WhitepaperType, is_de: bool) -> str:
@@ -1108,9 +1116,9 @@ def _unknown(condition: Condition, is_de: bool) -> str:
             else f"field {field} gives none of the template's codes"
         )
     return (
-        f"Feld {field} ist leer oder enthält nur einen Platzhalter"
+        f"Feld {field} ist leer, enthält nur einen Platzhalter oder gibt nur an, dass die Angabe fehlt"
         if is_de
-        else f"field {field} is empty or holds only a placeholder"
+        else f"field {field} is empty, holds only a placeholder or says only that the information is missing"
     )
 
 
@@ -1120,6 +1128,7 @@ class _Field:
     name: str
     state: str
     optional: bool
+    more_than_mark: bool  # marked not applicable in more words than the bare mark: a reason may follow it
     holding: list[Condition]
     unknown: list[Condition]
 
@@ -1149,6 +1158,13 @@ def _clause(field: _Field, is_de: bool) -> str:
     return "".join(parts)
 
 
+# Ends the issue on a field marked not applicable in more words than the bare mark.
+REASON_NOTE = (
+    " The check does not judge a reason given with the mark; a reviewer does.",
+    " Einen mit dem Vermerk angegebenen Grund bewertet die Prüfung nicht; er ist von Hand zu beurteilen.",
+)
+
+
 def _field_issue(field: _Field, is_de: bool) -> str | None:
     name, clause = field.name, _clause(field, is_de)
     if field.state == EMPTY:
@@ -1172,16 +1188,19 @@ def _field_issue(field: _Field, is_de: bool) -> str | None:
             else f"Field {name} holds only a placeholder such as TBD.{clause}"
         )
     if field.state == NOT_APPLICABLE and not field.optional:
+        reason = REASON_NOTE[1 if is_de else 0] if field.more_than_mark else ""
         if not field.holding and not field.unknown:
             return (
                 f"Feld {name} ist als nicht anwendbar markiert; die Vorlage verlangt es ohne Bedingung."
+                f"{reason}"
                 if is_de
                 else f"Field {name} is marked not applicable; the template asks for it without a condition."
+                f"{reason}"
             )
         return (
-            f"Feld {name} ist als nicht anwendbar markiert.{clause}"
+            f"Feld {name} ist als nicht anwendbar markiert.{clause}{reason}"
             if is_de
-            else f"Field {name} is marked not applicable.{clause}"
+            else f"Field {name} is marked not applicable.{clause}{reason}"
         )
     return None
 
@@ -1235,7 +1254,10 @@ def point_issues(
             (holding if state else unknown).append(condition)
         answer = str(answers.get(item.number, ""))
         words += len(answer.split())
-        return _Field(item.number, name, field_state(answer), item.optional, holding, unknown)
+        state = field_state(answer)
+        if state == NOT_APPLICABLE and names_not_applicable_code(item.number, answer, regime):
+            state = ANSWER
+        return _Field(item.number, name, state, item.optional, gives_reason(answer), holding, unknown)
 
     for item in point.items:
         if isinstance(item, Alternative):
@@ -1248,12 +1270,13 @@ def point_issues(
             if all(member.state in (EMPTY, PLACEHOLDER) for member in members):
                 blank += 1
             names = " und ".join(m.name for m in members) if is_de else " and ".join(m.name for m in members)
+            reason = REASON_NOTE[1 if is_de else 0] if any(m.more_than_mark for m in members) else ""
             problems.append(
                 f"Keines der Felder {names} enthält eine Angabe; Nr. {point.number} verlangt mindestens "
-                "eines davon."
+                f"eines davon.{reason}"
                 if is_de
                 else f"None of fields {names} holds an answer; point {point.number} asks for at least one "
-                "of them."
+                f"of them.{reason}"
             )
             continue
         field = read(item)
