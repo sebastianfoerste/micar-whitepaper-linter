@@ -885,6 +885,25 @@ def field_holds(number: str, kind: str, answer: str, regime: WhitepaperType) -> 
     )
 
 
+# A code in the form of a DTI anywhere in a text, in capitals or small letters, set apart from other letters
+# and digits. Only plain ones count, so a raised footnote figure ("S9NTH0001\u00b9") does not hide the code.
+_PRINTED_DTI = re.compile(rf"(?<![A-Za-z0-9]){_DTI_FORM}(?![A-Za-z0-9])", re.I)
+
+
+def field_dtis(number: str, answer: str, regime: WhitepaperType) -> frozenset[str]:
+    """Every code in the form of a DTI that a field holds, in capitals, the rows it marks not applicable left
+    out. Unlike field_holds and extract_dti_codes it asks for no layout: a code in a sentence, after a
+    network's name and a dash or beside a mistyped one is held all the same, so an issue never says of such a
+    field that it holds none, and no code of a list is overlooked. Whether the answer as a whole has the form
+    the template asks for is ITS.FIELD_FORMATS'."""
+    return frozenset(
+        code.upper()
+        for line in _own_lines(number, answer, regime)
+        if not opens_not_applicable(line)
+        for code in _PRINTED_DTI.findall(line)
+    )
+
+
 def field_flag(number: str, answer: str, regime: WhitepaperType) -> bool | None:
     """The value of a true/false field, or None when it gives neither. Field 05 of Table 2 reads true with the
     utility-token statement and false when marked not applicable ("'false' - Not applicable"), but neither

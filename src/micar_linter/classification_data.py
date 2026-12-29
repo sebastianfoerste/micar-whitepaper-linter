@@ -26,12 +26,14 @@ ITS.NOTIFICATION_DATE_FORMAT checks. Template fields without an item of the Anne
 B.9, B.6), the voluntary data flag (F.15, Table 2 only, Art. 4(8) MiCAR) and the LEI eligibility (F.17, B.18,
 B.15).
 
-classification_issues checks presence and the conditions of the Delegated Regulation only. The form of each
-field (dates, LEI with check digits, DTI, MIC, true or false) is ITS.FIELD_FORMATS', and the codes (white
-paper type, submission type, Member States) are ITS.CODE_LISTS'; COMMON.LANGUAGE looks for an official EU
-language. Inclusion of an LEI in the GLEIF database (Art. 2(b)) cannot be checked offline and is not: no
-registry is queried. No issue quotes text from the draft. Every module that the playground's JSON path imports
-may import this one: it uses the standard library and modules that do.
+classification_issues checks presence and the conditions of the Delegated Regulation only. A DTI field counts
+as given only where it holds a code in the form of a DTI, because Art. 3 turns on the identifier; the check
+character and the DTI registry are not checked. The form of each field (dates, LEI with check digits, DTI,
+MIC, true or false) is ITS.FIELD_FORMATS', and the codes (white paper type, submission type, Member States)
+are ITS.CODE_LISTS'; COMMON.LANGUAGE looks for an official EU language. Inclusion of an LEI in the GLEIF
+database (Art. 2(b)) cannot be checked offline and is not: no registry is queried. No issue quotes text from
+the draft. Every module that the playground's JSON path imports may import this one: it uses the standard
+library and modules that do.
 
 The English and German texts differ in two items: item 17 reads "where applicable" in English and "sofern
 verfügbar" in German, and item 20 has no condition in English and "gegebenenfalls" in German. The check
@@ -45,9 +47,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from micar_linter.point_fields import ANSWER, EMPTY, NOT_APPLICABLE, PLACEHOLDER, field_state
-from micar_linter.template_checks import field_codes, field_flag, field_holds
+from micar_linter.template_checks import field_codes, field_dtis, field_flag, field_holds, label_fits
 from micar_linter.template_fields import FIELD_NAMES
-from micar_linter.template_types import LEI
+from micar_linter.template_types import FIELD_TYPES, LEI
 from micar_linter.whitepaper import WhitepaperType
 
 OTHER, ART, EMT = WhitepaperType.OTHER, WhitepaperType.ART, WhitepaperType.EMT
@@ -383,63 +385,122 @@ def _absence(field: str, state: str, item: int, regime: WhitepaperType, is_de: b
     return None
 
 
-_DTI_CODE = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z]*\d)[A-Za-z0-9]{9}(?![A-Za-z0-9])")
+def _field_names(number: str, regime: WhitepaperType) -> tuple[str, ...]:
+    """The template's English name of a field and, where the linter holds it, the German one."""
+    field = FIELD_TYPES[regime].get(number)
+    return (FIELD_NAMES[regime][number], *((field.name_de,) if field else ()))
 
 
-def _dti_codes(answer: str) -> set[str]:
-    return {code.upper() for code in _DTI_CODE.findall(answer)}
+# No name of the template is longer; a longer label is text that the draft sets beside the number.
+_LABEL_LIMIT = 1000
+# A label that names a digital token identifier, in English or German.
+_DTI_LABEL = re.compile(r"dti|digital\w{0,3}\W{0,3}token", re.I)
+
+
+def _bears_another_name(number: str, label: str, regime: WhitepaperType) -> bool:
+    """Whether the label of a DTI field is the template's name of another field, as where a draft adds or
+    leaves out a field and the later ones take the next number. Any other label is no such sign: none at all,
+    a short one ("DTI"), one in another language or one that a line end cuts off."""
+    layout = LAYOUTS[regime]
+    if not label.strip() or len(label) > _LABEL_LIMIT or label_fits(label, _field_names(number, regime)):
+        return False
+    if _DTI_LABEL.search(label):
+        # It names one of the two DTI fields. "Digital token identifier, where available" has most words of
+        # the group's name, so only a label that names the group is the group's.
+        if number == layout.ffg_field:
+            return label_fits(label, _field_names(layout.dti_field, regime))
+        return "fungib" in label.casefold() and label_fits(label, _field_names(layout.ffg_field, regime))
+    # The three tables word some fields differently, so the names of all of them count.
+    for table, names in FIELD_NAMES.items():
+        if any(label_fits(label, _field_names(other, table)) for other in names):
+            return True
+    return False
 
 
 def _identifier_issues(
-    answers: Mapping[str, str], layout: Layout, regime: WhitepaperType, is_de: bool
+    answers: Mapping[str, str], labels: Mapping[str, str], layout: Layout, regime: WhitepaperType, is_de: bool
 ) -> list[str]:
     """Art. 3: with a DTI, the group identifier of type 3 and an identifier of each crypto-asset; without one,
-    an identifier approved by ESMA. A field holding an answer counts as giving a code, so an issue says that
-    the field is answered, never that it gives a DTI: it may hold a ticker. ITS.FIELD_FORMATS checks its
-    form."""
-    dti, ffg = (str(answers.get(field, "")) for field in (layout.dti_field, layout.ffg_field))
-    has_dti, has_ffg = field_state(dti) == ANSWER, field_state(ffg) == ANSWER
+    an identifier approved by ESMA. A field gives an identifier only where it holds a code in the form of a
+    DTI (field_dtis), so "requested" or a ticker is none. ITS.FIELD_FORMATS reports the form of the answer;
+    this check reports what Art. 3 then still asks for. Where one of the fields bears the template's name of
+    another field, the draft may give the identifiers under other numbers, so the issue says that and not
+    that one is absent."""
+    fields = (layout.dti_field, layout.ffg_field)
+    texts = tuple(str(answers.get(field, "")) for field in fields)
+    answered = tuple(field_state(text) == ANSWER for text in texts)
+    dti, ffg = (
+        field_dtis(field, text, regime) if given else frozenset()
+        for field, text, given in zip(fields, texts, answered, strict=True)
+    )
     # The template's names of these fields run to a sentence; a finding uses short ones.
     dti_name = f"{layout.dti_field} (digital token identifier)"
     ffg_name = f"{layout.ffg_field} (functionally fungible group DTI)"
-    if has_dti and not has_ffg:
-        return [
-            f"Feld {layout.dti_field} enthält eine Angabe, Feld {layout.ffg_field} gibt aber keinen "
-            f"Digital Token Identifier für die funktional fungible Gruppe an; gibt Feld {layout.dti_field} "
-            f"einen Digital Token Identifier an, verlangt Art. 3 Abs. 1 {ACT_DE} eine gültige Kennung des "
-            "Typs 3 für die Gruppe von Kryptowerten, auf die sich das Whitepaper bezieht."
-            if is_de
-            else f"Field {dti_name} is answered, but field {ffg_name} gives none; where field "
-            f"{layout.dti_field} gives a digital token identifier, Art. 3(1) of {ACT_EN} asks for the white "
-            "paper to be identified with a valid identifier of type 3 for its group of crypto-assets."
-        ]
-    if has_ffg and not has_dti:
-        return [
-            f"Feld {layout.ffg_field} enthält eine Angabe, Feld {layout.dti_field} gibt aber keinen "
-            f"Digital Token Identifier für den Kryptowert selbst an; gibt Feld {layout.ffg_field} einen "
-            f"Digital Token Identifier der funktional fungiblen Gruppe an, verlangt Art. 3 Abs. 2 {ACT_DE} "
-            "für jeden Kryptowert eine eigene gültige Kennung."
-            if is_de
-            else f"Field {ffg_name} is answered, but field {dti_name} gives none for the crypto-asset "
-            f"itself; where field {layout.ffg_field} gives the identifier of the functionally fungible "
-            f"group, Art. 3(2) of {ACT_EN} asks for each crypto-asset to be identified individually with a "
-            "valid identifier."
-        ]
-    if has_dti and has_ffg:
-        if _dti_codes(dti) & _dti_codes(ffg):
+    if dti and ffg:
+        if dti & ffg:
             return [
                 f"Die Felder {layout.dti_field} und {layout.ffg_field} geben denselben Code an; die Kennung "
-                "des "
-                f"Typs 3 für die Gruppe (Art. 3 Abs. 1 {ACT_DE}) und die Kennung jedes Kryptowerts (Art. 3 "
-                "Abs. 2) "
-                "sind verschiedene Digital Token Identifier."
+                f"des Typs 3 für die Gruppe (Art. 3 Abs. 1 {ACT_DE}) und die Kennung jedes Kryptowerts "
+                "(Art. 3 Abs. 2) sind verschiedene Digital Token Identifier."
                 if is_de
                 else f"Fields {dti_name} and {ffg_name} give the same code; the type 3 identifier of the "
-                "group "
-                f"(Art. 3(1) of {ACT_EN}) and the identifier of each crypto-asset (Art. 3(2)) are different "
-                "digital token identifiers."
+                f"group (Art. 3(1) of {ACT_EN}) and the identifier of each crypto-asset (Art. 3(2)) are "
+                "different digital token identifiers."
             ]
         return []
+
+    renumbered = [
+        field for field in fields if _bears_another_name(field, str(labels.get(field, "")), regime)
+    ]
+    if renumbered:
+        one = len(renumbered) == 1
+        if is_de:
+            subject = f"Feld {renumbered[0]} trägt" if one else f"Die Felder {' und '.join(fields)} tragen"
+            return [
+                f"{subject} im Entwurf den Namen eines anderen Feldes der Vorlage; der Entwurf nummeriert "
+                "seine Felder womöglich anders. Der Linter liest die Kennungen nach der Feldnummer und hat "
+                f"in den Feldern {' und '.join(fields)} nicht beide gefunden. Ob das Whitepaper die "
+                f"Kennungen angibt, die Art. 3 {ACT_DE} verlangt, ist von Hand zu prüfen."
+            ]
+        subject = f"Field {renumbered[0]} bears" if one else f"Fields {' and '.join(fields)} bear"
+        return [
+            f"{subject} the template's name of another field in the draft, which may number its fields "
+            "otherwise. The linter reads the identifiers by field number and did not find both in fields "
+            f"{' and '.join(fields)}, so a reviewer checks whether the white paper gives the identifiers "
+            f"that Art. 3 of {ACT_EN} asks for."
+        ]
+
+    # Why an answered field counts as giving none.
+    form = "".join(
+        f" Die Angabe in Feld {field} enthält keinen Code in der Form eines Digital Token Identifier (neun "
+        "Ziffern oder Konsonanten außer Y, nicht mit 0 beginnend)."
+        if is_de
+        else f" The answer in field {field} holds no code in the form of a digital token identifier (nine "
+        "digits or consonants other than Y, not opening with 0)."
+        for field, codes, given in zip(fields, (dti, ffg), answered, strict=True)
+        if given and not codes
+    )
+    if dti:
+        return [
+            f"Feld {layout.dti_field} enthält einen Code in der Form eines Digital Token Identifier, Feld "
+            f"{layout.ffg_field} aber keinen für die funktional fungible Gruppe; Art. 3 Abs. 1 {ACT_DE} "
+            "verlangt eine gültige Kennung des Typs 3 für die Gruppe von Kryptowerten, auf die sich das "
+            f"Whitepaper bezieht.{form}"
+            if is_de
+            else f"Field {dti_name} holds a code in the form of a digital token identifier, but field "
+            f"{ffg_name} holds none; Art. 3(1) of {ACT_EN} asks for the white paper to be identified with a "
+            f"valid identifier of type 3 for its group of crypto-assets.{form}"
+        ]
+    if ffg:
+        return [
+            f"Feld {layout.ffg_field} enthält einen Code in der Form eines Digital Token Identifier, Feld "
+            f"{layout.dti_field} aber keinen für den Kryptowert selbst; Art. 3 Abs. 2 {ACT_DE} verlangt für "
+            f"jeden Kryptowert eine eigene gültige Kennung.{form}"
+            if is_de
+            else f"Field {ffg_name} holds a code in the form of a digital token identifier, but field "
+            f"{dti_name} holds none for the crypto-asset itself; Art. 3(2) of {ACT_EN} asks for each "
+            f"crypto-asset to be identified individually with a valid identifier.{form}"
+        ]
     return [
         f"Weder Feld {layout.dti_field} noch Feld {layout.ffg_field} gibt einen Digital Token Identifier "
         "nach ISO "
@@ -447,15 +508,14 @@ def _identifier_issues(
         "von der "
         "ESMA auf Unionsebene genehmigten Digital Token Identifier auszuweisen; die Vorlage hat dafür kein "
         "Feld, "
-        "daher bestätigt die Prüfung, wie das Whitepaper dem nachkommt."
+        f"daher bestätigt die Prüfung, wie das Whitepaper dem nachkommt.{form}"
         if is_de
         else f"Neither field {dti_name} nor field {ffg_name} gives an ISO 24165 digital token identifier. "
         "Where it is "
         f"not available, Art. 3(3) of {ACT_EN} asks for the crypto-assets to be identified by a digital "
         "token "
         "identifier approved by ESMA at Union level; the template has no field for it, so a reviewer "
-        "confirms how "
-        "the white paper meets this."
+        f"confirms how the white paper meets this.{form}"
     ]
 
 
@@ -475,7 +535,7 @@ _GLEIF_NOTE = (
 
 
 def classification_issues(
-    answers: Mapping[str, str], regime: WhitepaperType, is_de: bool
+    answers: Mapping[str, str], labels: Mapping[str, str], regime: WhitepaperType, is_de: bool
 ) -> tuple[str, tuple[str, ...]]:
     """Check the register data of a numbered-field draft: (status, issues).
 
@@ -529,7 +589,7 @@ def classification_issues(
                 "otherwise its operating MIC."
             )
 
-    problems.extend(_identifier_issues(answers, layout, regime, is_de))
+    problems.extend(_identifier_issues(answers, labels, layout, regime, is_de))
 
     notes: list[str] = []
     if any(field_holds(field, LEI, str(answers.get(field, "")), regime) for field in layout.lei_fields):

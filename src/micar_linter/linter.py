@@ -1643,8 +1643,8 @@ def _classification_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     """The register data of Delegated Regulation (EU) 2025/421 in the fields of the regime's table
     (classification_data.py): presence and the conditions of Art. 2 and 3; formats and codes are left to
     ITS.FIELD_FORMATS and ITS.CODE_LISTS."""
-    answers, _ = _fields(whitepaper)
-    status, issues = classification_issues(answers, whitepaper.type, whitepaper.language == "de")
+    answers, labels = _fields(whitepaper)
+    status, issues = classification_issues(answers, labels, whitepaper.type, whitepaper.language == "de")
     return Finding(rule=rule, status=status, word_count=0, issues=issues)
 
 
