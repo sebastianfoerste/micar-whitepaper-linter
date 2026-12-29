@@ -1703,6 +1703,14 @@ def _classification_examples(regime: WhitepaperType, no_fields: Example) -> list
             f"field {layout.ffg_field} as well.",
         ),
         _numbered_example(
+            "Answer that is no DTI",
+            "review",
+            regime,
+            _replaced(rows, layout.dti_field, "requested"),
+            f"Field {layout.dti_field} is answered, but holds no code in the form of a DTI, so Art. 3(2) still asks "
+            "for the identifier of the crypto-asset. ITS.FIELD_FORMATS reports the form of the answer.",
+        ),
+        _numbered_example(
             "No DTI at all",
             "review",
             regime,
@@ -1849,10 +1857,12 @@ def _template_status_logic(rule: Rule) -> str:
             "issuer's name, and its legal form and registered address unless its LEI field gives an LEI with valid "
             "check digits. In Table 2 the issuer is read from Part B where field B.1 is true (or, where B.1 says "
             "neither, where B.2 names one), otherwise from Part A. Also: the offer field gives ATTR and the market "
-            "identifier code field is not answered (item 8); the DTI field is answered and the group DTI field is "
-            "not (Art. 3(1)), or the other way round (Art. 3(2)); both give the same code; or neither is answered, "
-            "where Art. 3(3) asks for an identifier approved by ESMA, which the template has no field for. The "
-            "finding names the field and the item, never the answer.</li>"
+            "identifier code field is not answered (item 8); the DTI field holds a code in the form of a DTI and the "
+            "group DTI field does not (Art. 3(1)), or the other way round (Art. 3(2)); both hold the same code; or "
+            "neither holds one, where Art. 3(3) asks for an identifier approved by ESMA, which the template has no "
+            "field for. A code counts wherever it stands in the answer; a note such as “requested” or a ticker "
+            "is none. Where a DTI field bears the template's name of another field and the two codes are not "
+            "found, the finding says that the draft may number its fields otherwise. The finding names the field and the item, never the answer.</li>"
             f"{no_fields}"
             "<li><strong>Pass</strong>: none of the above. Where a field gives an LEI, the finding "
             "notes that Art. 2 also asks for its inclusion in the GLEIF database, which the linter does not check.</li>"
@@ -1860,7 +1870,8 @@ def _template_status_logic(rule: Rule) -> str:
             '<a href="ITS.FIELD_FORMATS.html">ITS.FIELD_FORMATS</a> and their codes (white paper type, submission '
             'type, Member States) by <a href="ITS.CODE_LISTS.html">ITS.CODE_LISTS</a>; '
             '<a href="COMMON.LANGUAGE.html">COMMON.LANGUAGE</a> looks for an official EU language. This rule does not '
-            "report those defects again. The items of the Annex and the fields that carry them:</p>"
+            "report those defects again, except that an answer without a code in the form of a DTI leaves an "
+            "identifier of Art. 3 missing. The items of the Annex and the fields that carry them:</p>"
             f"{_classification_table()}"
         )
     if rule.rule_id in FUTURE_VALUE_RULE_IDS:
@@ -2025,8 +2036,10 @@ def _template_limitations(rule: Rule) -> list[str]:
             "runs on no other draft; finding the items in free text is not built. Its "
             "finding is anchored to the section of the Part that carries the register data "
             "(<code>crypto_asset</code>, <code>art</code> or <code>emt</code>).",
-            "Checks whether each field holds an answer, not what it says or whether it is correct; it does not "
-            "check a field's label, so a draft that numbers its fields otherwise is read in the wrong fields.",
+            "Checks whether each field holds an answer, not what it says or whether it is correct; only the two DTI "
+            "fields need a code in the form of a DTI. It reads the labels of those two fields only, in English and "
+            "German, and only where it does not find both codes, so a draft that numbers its fields otherwise is "
+            "read in the wrong fields.",
             "Art. 2 asks for each LEI to be valid and included in the GLEIF database. The check works offline and "
             "queries no registry: <code>ITS.FIELD_FORMATS</code> checks the LEI's form and ISO 17442 check digits, and "
             "the finding asks a reviewer to confirm that the LEI is listed and current.",

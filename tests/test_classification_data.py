@@ -68,7 +68,7 @@ def _complete(regime: WhitepaperType) -> dict[str, str]:
 
 
 def _check(answers: dict[str, str], regime: WhitepaperType, *, de: bool = False) -> tuple[str, tuple[str, ...]]:
-    return classification_issues(answers, regime, de)
+    return classification_issues(answers, {}, regime, de)
 
 
 def _with(answers: dict[str, str], **changes: str | None) -> dict[str, str]:
@@ -274,22 +274,253 @@ def test_a_group_identifier_needs_the_dti_of_each_crypto_asset_art_3_2(regime):
     assert any("Art. 3(2)" in issue for issue in issues)
 
 
-@pytest.mark.parametrize("regime", list(WhitepaperType))
-def test_an_answered_identifier_field_is_not_said_to_give_a_dti(regime):
-    # Any answer counts as given, and a ticker is no DTI: the issue says that the field is answered, in English
-    # and German. ITS.FIELD_FORMATS reports the form of the answer.
+def _identifiers(regime: WhitepaperType, dti: str | None, ffg: str | None) -> dict[str, str]:
+    """The complete register block with these answers in the two DTI fields."""
     layout = LAYOUTS[regime]
-    dti, ffg = (field.replace(".", "_") for field in (layout.dti_field, layout.ffg_field))
-    for answered, empty in ((dti, ffg), (ffg, dti)):
-        answers = _with(_complete(regime), **{answered: "SYNT", empty: None})
-        field = answered.replace("_", ".")
-        (english,) = [issue for issue in _check(answers, regime)[1] if "Art. 3(" in issue]
-        assert english.startswith(f"Field {field} (") and " is answered, but field " in english
-        assert "gives a digital token identifier, but" not in english
-        assert "gives the identifier of the functionally fungible group, but" not in english
-        (german,) = [issue for issue in _check(answers, regime, de=True)[1] if "Art. 3 Abs." in issue]
-        assert german.startswith(f"Feld {field} enthält eine Angabe, Feld ")
-        assert f"Feld {field} gibt einen" not in german
+    fields = (field.replace(".", "_") for field in (layout.dti_field, layout.ffg_field))
+    return _with(_complete(regime), **dict(zip(fields, (dti, ffg), strict=True)))
+
+
+def _art_3(answers: dict[str, str], regime: WhitepaperType, labels: dict[str, str] | None = None) -> list[str]:
+    """The one Art. 3 issue in English and in German."""
+    found = []
+    for de in (False, True):
+        status, issues = classification_issues(answers, labels or {}, regime, de)
+        assert status == "review"
+        (issue,) = [issue for issue in issues if "Art. 3" in issue]
+        found.append(issue)
+    return found
+
+
+# Answers that hold no code in the form of a DTI: a ticker, a word of nine letters, a note, a longer code whose
+# last (then first) nine characters have that form, a code with the letter O for a zero, eight characters and a
+# code that opens with 0.
+NO_DTI = [
+    "SYNT",
+    "requested",
+    "DTI pending registration",
+    "XS1234567893",
+    "123456789XS1",
+    "S9NTH0OT1",
+    "S9NTH001",
+    "0S9NTH001",
+]
+
+# The Art. 3 issues on Table 2 word for word, so that none names the wrong field or turns a statement around.
+_FORM = (
+    " The answer in field {} holds no code in the form of a digital token identifier (nine digits or consonants "
+    "other than Y, not opening with 0)."
+)
+_FORM_DE = (
+    " Die Angabe in Feld {} enthält keinen Code in der Form eines Digital Token Identifier (neun Ziffern oder "
+    "Konsonanten außer Y, nicht mit 0 beginnend)."
+)
+_ART_3_1 = (
+    "Field F.13 (digital token identifier) holds a code in the form of a digital token identifier, but field F.14 "
+    "(functionally fungible group DTI) holds none; Art. 3(1) of Delegated Regulation (EU) 2025/421 asks for the "
+    "white paper to be identified with a valid identifier of type 3 for its group of crypto-assets.",
+    "Feld F.13 enthält einen Code in der Form eines Digital Token Identifier, Feld F.14 aber keinen für die "
+    "funktional fungible Gruppe; Art. 3 Abs. 1 VO (EU) 2025/421 verlangt eine gültige Kennung des Typs 3 für die "
+    "Gruppe von Kryptowerten, auf die sich das Whitepaper bezieht.",
+)
+_ART_3_2 = (
+    "Field F.14 (functionally fungible group DTI) holds a code in the form of a digital token identifier, but "
+    "field F.13 (digital token identifier) holds none for the crypto-asset itself; Art. 3(2) of Delegated "
+    "Regulation (EU) 2025/421 asks for each crypto-asset to be identified individually with a valid identifier.",
+    "Feld F.14 enthält einen Code in der Form eines Digital Token Identifier, Feld F.13 aber keinen für den "
+    "Kryptowert selbst; Art. 3 Abs. 2 VO (EU) 2025/421 verlangt für jeden Kryptowert eine eigene gültige Kennung.",
+)
+_ART_3_3 = (
+    "Neither field F.13 (digital token identifier) nor field F.14 (functionally fungible group DTI) gives an ISO "
+    "24165 digital token identifier. Where it is not available, Art. 3(3) of Delegated Regulation (EU) 2025/421 "
+    "asks for the crypto-assets to be identified by a digital token identifier approved by ESMA at Union level; "
+    "the template has no field for it, so a reviewer confirms how the white paper meets this.",
+    "Weder Feld F.13 noch Feld F.14 gibt einen Digital Token Identifier nach ISO 24165 an. Ist er nicht verfügbar, "
+    "verlangt Art. 3 Abs. 3 VO (EU) 2025/421, die Kryptowerte anhand eines von der ESMA auf Unionsebene "
+    "genehmigten Digital Token Identifier auszuweisen; die Vorlage hat dafür kein Feld, daher bestätigt die "
+    "Prüfung, wie das Whitepaper dem nachkommt.",
+)
+
+
+@pytest.mark.parametrize(
+    ("dti", "ffg", "expected", "expected_de"),
+    [
+        (DTI, "N/A", _ART_3_1[0], _ART_3_1[1]),
+        (DTI, "requested", _ART_3_1[0] + _FORM.format("F.14"), _ART_3_1[1] + _FORM_DE.format("F.14")),
+        ("N/A", FFG, _ART_3_2[0], _ART_3_2[1]),
+        ("requested", FFG, _ART_3_2[0] + _FORM.format("F.13"), _ART_3_2[1] + _FORM_DE.format("F.13")),
+        ("N/A", None, _ART_3_3[0], _ART_3_3[1]),
+        (
+            "requested",
+            "SYNT",
+            _ART_3_3[0] + _FORM.format("F.13") + _FORM.format("F.14"),
+            _ART_3_3[1] + _FORM_DE.format("F.13") + _FORM_DE.format("F.14"),
+        ),
+    ],
+)
+def test_the_art_3_issues_word_for_word(dti, ffg, expected, expected_de):
+    assert _art_3(_identifiers(OTHER, dti, ffg), OTHER) == [expected, expected_de]
+
+
+@pytest.mark.parametrize("answer", NO_DTI)
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_an_answer_that_is_no_dti_does_not_count_as_given(regime, answer):
+    layout = LAYOUTS[regime]
+    dti, ffg = layout.dti_field, layout.ffg_field
+    for answers, article, article_de, named in (
+        (_identifiers(regime, answer, FFG), "Art. 3(2)", "Art. 3 Abs. 2", [dti]),
+        (_identifiers(regime, DTI, answer), "Art. 3(1)", "Art. 3 Abs. 1", [ffg]),
+        (_identifiers(regime, answer, answer), "Art. 3(3)", "Art. 3 Abs. 3", [dti, ffg]),
+        (_identifiers(regime, answer, None), "Art. 3(3)", "Art. 3 Abs. 3", [dti]),
+        (_identifiers(regime, "N/A", answer), "Art. 3(3)", "Art. 3 Abs. 3", [ffg]),
+    ):
+        english, german = _art_3(answers, regime)
+        assert article in english and article_de in german
+        # The issue names the answered fields without a code, and no others, and quotes no answer.
+        for field in (dti, ffg):
+            assert (f"The answer in field {field} holds no code in the form" in english) is (field in named)
+            assert (f"Die Angabe in Feld {field} enthält keinen Code in der Form" in german) is (field in named)
+        assert answer not in english and answer not in german
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_an_absent_identifier_is_not_said_to_be_an_answer_without_a_code(regime):
+    for absent in (None, "", "TBD", "N/A", "N/A, not yet assigned"):
+        for answers in (_identifiers(regime, DTI, absent), _identifiers(regime, absent, FFG)):
+            english, german = _art_3(answers, regime)
+            assert "The answer in field" not in english and "Die Angabe in Feld" not in german
+
+
+# Answers that hold a DTI, in the layouts white papers print and in others.
+HOLDS_DTI = [
+    DTI,
+    DTI.lower(),
+    f"DTI: {DTI}",
+    f"DTI \u2013 {DTI}",
+    f"DTI-Code: {DTI.lower()}",
+    f"{DTI} (ISO 24165 DTI)",
+    f"{DTI}\u00b9",
+    f"{DTI}, S9NTH0DT2",
+    f"{DTI}\nS9NTH0DT2",
+    f"Examplechain: {DTI} Second Net: S9NTH0DT2",
+    f"Examplechain \u2013 {DTI}",
+    f"Examplechain - {DTI}, Second Net - S9NTH0DT2",
+    f"The digital token identifier of the crypto-asset is {DTI}.",
+    f"Der Digital Token Identifier des Kryptowerts lautet {DTI}.",
+    # Beside a mistyped code or a note the other code is held all the same; ITS.FIELD_FORMATS reports the form.
+    f"{DTI}, S9NTH0OT1",
+    f"Examplechain: {DTI}, Second Net - S9NTH0OT1",
+    f"{DTI}\nrequested",
+    f"N/A\n{DTI}",
+]
+
+
+@pytest.mark.parametrize("answer", HOLDS_DTI)
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_a_field_that_holds_a_dti_counts_as_given(regime, answer):
+    for answers in (_identifiers(regime, answer, FFG), _identifiers(regime, FFG, answer)):
+        status, issues = _check(answers, regime)
+        assert status == "pass", issues
+
+
+def test_a_code_in_the_reason_of_a_field_marked_not_applicable_is_not_given():
+    # Alone, or in one row of a field printed in several.
+    for answer in (f"N/A, {DTI}", f"requested\nN/A, {DTI}"):
+        english, _ = _art_3(_identifiers(OTHER, answer, FFG), OTHER)
+        assert "Art. 3(2)" in english
+    status, issues = _check(_identifiers(OTHER, f"{DTI}\nN/A, the group has {FFG}", FFG), OTHER)
+    assert status == "pass", issues
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        f"{DTI}, {FFG}",
+        f"{DTI}\n{FFG.lower()}",
+        f"{DTI} \u2013 Examplechain {FFG} \u2013 Second Net",
+        f"{DTI} - Examplechain {FFG} - Second Net",
+        f"{DTI}, Second Net: {FFG}",
+        f"{DTI}; {FFG} on Second Net",
+        f"{DTI} and Second Net: {FFG}",
+        f"{DTI} {FFG.lower()}",
+        # A raised footnote figure after the code.
+        f"{DTI}, {FFG}\u00b9",
+    ],
+)
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_the_group_identifier_is_found_among_several_codes(regime, answer):
+    # A list that names the group's code among those of the crypto-assets, however it is laid out.
+    english, german = _art_3(_identifiers(regime, answer, FFG), regime)
+    assert "give the same code" in english and "geben denselben Code an" in german
+
+
+# The language field as Tables 2 and 3 name it, and in short, which only the name in Table 4 fits.
+LANGUAGE_LABELS = ("Language or languages of the crypto-asset white paper", "Language/s of the White Paper")
+
+
+@pytest.mark.parametrize("language", LANGUAGE_LABELS)
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_a_draft_that_numbers_its_identifiers_otherwise_is_not_said_to_lack_one(regime, language):
+    layout = LAYOUTS[regime]
+    dti, ffg = layout.dti_field, layout.ffg_field
+    dti_name, ffg_name = FIELD_NAMES[regime][dti], FIELD_NAMES[regime][ffg]
+    both = (
+        f"Fields {dti} and {ffg} bear the template's name of another field in the draft, which may number its fields "
+        "otherwise. The linter reads the identifiers by field number and did not find both in fields "
+        f"{dti} and {ffg}, so a reviewer checks whether the white paper gives the identifiers that Art. 3 of "
+        f"Delegated Regulation (EU) 2025/421 asks for.",
+        f"Die Felder {dti} und {ffg} tragen im Entwurf den Namen eines anderen Feldes der Vorlage; der Entwurf "
+        "nummeriert seine Felder womöglich anders. Der Linter liest die Kennungen nach der Feldnummer und hat in den "
+        f"Feldern {dti} und {ffg} nicht beide gefunden. Ob das Whitepaper die Kennungen angibt, die Art. 3 "
+        f"VO (EU) 2025/421 verlangt, ist von Hand zu prüfen.",
+    )
+    # A draft that adds a field: the DTI field holds the language and the group's field the DTI.
+    added = {dti: language, ffg: dti_name}
+    assert tuple(_art_3(_identifiers(regime, "English", DTI), regime, added)) == both
+    # A draft that leaves one out: the DTI field holds the group's identifier and the next one a flag.
+    left_out = {dti: ffg_name, ffg: "Personal data flag"}
+    assert tuple(_art_3(_identifiers(regime, FFG, "false"), regime, left_out)) == both
+
+    # One field under another name, the other without a label, as where a label runs into the answer.
+    for labels, field in (({dti: language}, dti), ({ffg: dti_name}, ffg)):
+        for answers in (_identifiers(regime, "English", None), _identifiers(regime, None, None)):
+            english, german = _art_3(answers, regime, labels)
+            assert english.startswith(f"Field {field} bears the template's name of another field in the draft, ")
+            assert german.startswith(f"Feld {field} trägt im Entwurf den Namen eines anderen Feldes der Vorlage; ")
+
+    # Codes in both fields count whatever the fields are called.
+    assert classification_issues(_complete(regime), added, regime, False)[0] == "pass"
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_only_the_name_of_another_field_is_a_sign_of_another_numbering(regime):
+    layout = LAYOUTS[regime]
+    dti, ffg = layout.dti_field, layout.ffg_field
+    (dti_en, ffg_en), (dti_de, ffg_de) = (
+        (FIELD_NAMES[regime][dti], FIELD_NAMES[regime][ffg]),
+        (FIELD_TYPES[regime][dti].name_de, FIELD_TYPES[regime][ffg].name_de),
+    )
+    for names in (
+        (dti_en, ffg_en),
+        (dti_de, ffg_de),
+        (f"{dti_en} / {dti_de}", f"{ffg_en} / {ffg_de}"),
+        ("DTI", "FFG DTI"),
+        ("Digital token identifier, where available", "Digital token identifier of type 3"),
+        ("DTIs of the crypto-assets", "Functionally fungible group"),
+        ("Digitaler Token-Identifikator des Kryptowerts", "Kennung der funktional fungiblen Gruppe"),
+        # Cut off at a line end, an answer in place of a label, another language, and no label.
+        ("Code für den Digital", "Digital Token-Identifikator für die"),
+        ("N/A", "N/A"),
+        ("Identifiant de jeton numérique", "Identifiant du groupe fongible"),
+        ("", ""),
+        # Text that the draft sets beside the number.
+        ("Language or languages of the white paper " * 30, ""),
+    ):
+        labels = dict(zip((dti, ffg), names, strict=True))
+        english, _ = _art_3(_identifiers(regime, "requested", FFG), regime, labels)
+        assert "Art. 3(2)" in english and f"The answer in field {dti} holds no code" in english, names
+        english, _ = _art_3(_identifiers(regime, DTI, "N/A"), regime, labels)
+        assert "Art. 3(1)" in english, names
 
 
 def test_the_same_code_as_dti_and_group_identifier_goes_to_review():
@@ -307,12 +538,6 @@ def test_without_any_dti_art_3_3_asks_for_an_esma_approved_identifier(regime):
     status, issues = _check(answers, regime)
     assert status == "review"
     assert any("Art. 3(3)" in issue and "approved by ESMA at Union level" in issue for issue in issues)
-
-
-def test_a_malformed_dti_is_left_to_the_format_check():
-    # The form of F.13 is ITS.FIELD_FORMATS'; this rule counts the answer as given.
-    status, issues = _check(_with(_complete(OTHER), F_13="DTI pending registration"), OTHER)
-    assert status == "pass", issues
 
 
 def test_a_malformed_date_or_code_is_not_reported_twice():
@@ -351,14 +576,18 @@ def test_german_findings_cover_every_condition():
 # --- Through the loaders ---------------------------------------------------------------------------------
 
 
-def _xhtml(tmp_path: Path, answers: dict[str, str], regime: WhitepaperType):
-    names = FIELD_NAMES[regime]
+def _report(tmp_path: Path, answers: dict[str, str], regime: WhitepaperType, labels: dict[str, str] | None = None):
+    names = {**FIELD_NAMES[regime], **(labels or {})}
     cells = "".join(
         f"<tr><td>{number}</td><td>{names.get(number, '')}</td><td>{text}</td></tr>" for number, text in answers.items()
     )
     path = tmp_path / "draft.xhtml"
     path.write_text(f"<html><body><table>{cells}</table></body></html>", encoding="utf-8")
-    report = lint_whitepaper(load_whitepaper(path, regime))
+    return lint_whitepaper(load_whitepaper(path, regime))
+
+
+def _xhtml(tmp_path: Path, answers: dict[str, str], regime: WhitepaperType, labels: dict[str, str] | None = None):
+    report = _report(tmp_path, answers, regime, labels)
     return next(finding for finding in report.findings if finding.rule.rule_id == RULE_ID)
 
 
@@ -369,6 +598,28 @@ def test_a_numbered_xhtml_draft_is_checked_field_by_field(tmp_path, regime):
     layout = LAYOUTS[regime]
     finding = _xhtml(tmp_path, _with(_complete(regime), **{layout.fields[-1][1].replace(".", "_"): "TBD"}), regime)
     assert finding.status == "review"
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_a_word_in_the_dti_field_keeps_two_blockers_open(tmp_path, regime):
+    # "requested" has nine letters. The form check names the answer, this check what Art. 3(2) still asks for.
+    layout = LAYOUTS[regime]
+    report = _report(tmp_path, _identifiers(regime, "requested", FFG), regime)
+    found = {finding.rule.rule_id: finding for finding in report.findings}
+    assert found[RULE_ID].status == found["ITS.FIELD_FORMATS"].status == "review"
+    assert any("Art. 3(2)" in issue for issue in found[RULE_ID].issues)
+    assert any(layout.dti_field in issue for issue in found["ITS.FIELD_FORMATS"].issues)
+    assert {RULE_ID, "ITS.FIELD_FORMATS"} <= {finding.rule.rule_id for finding in report.blockers}
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_the_labels_of_a_loaded_draft_reach_the_check(tmp_path, regime):
+    layout = LAYOUTS[regime]
+    labels = {layout.dti_field: LANGUAGE_LABELS[0], layout.ffg_field: FIELD_NAMES[regime][layout.dti_field]}
+    finding = _xhtml(tmp_path, _identifiers(regime, "English", DTI), regime, labels)
+    assert finding.status == "review"
+    assert any("may number its fields otherwise" in issue for issue in finding.issues)
+    assert not any("holds none" in issue for issue in finding.issues)
 
 
 def test_the_check_queries_no_network(tmp_path, monkeypatch):
