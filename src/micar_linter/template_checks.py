@@ -101,7 +101,9 @@ def label_fits(label: str, names: tuple[str, ...]) -> bool:
 def _name_start(name: str) -> re.Pattern[str]:
     words = re.findall(r"[^\W_]+", name)
     body = r"[\W_]*".join(map(re.escape, words))
-    return re.compile(r"^\W*" + body + r"(?![^\W_])[\s:.\-\u2013\u2014|]*", re.I)
+    # "... code (MIC): N/A": the bracket that ends the name is no part of the answer.
+    close = r"\s*\)?" if name.rstrip().endswith(")") else ""
+    return re.compile(r"^\W*" + body + r"(?![^\W_])" + close + r"[\s:.\-\u2013\u2014|]*", re.I)
 
 
 def strip_name(answer: str, names: tuple[str, ...]) -> str:
@@ -939,6 +941,68 @@ def field_codes(number: str, answer: str, regime: WhitepaperType) -> set[str]:
         for item in _code_head(line)
         if (code := _code_of(item, allowed))
     }
+
+
+_OTPC = re.compile(r"(?<![^\W\d_])OTPC(?![^\W\d_])", re.I)
+_EMPTY_BOX = re.compile(r"[\u2610\u25a1\u25a2\u274f\u2751]|\[ ?\]")
+# What speaks of admission to trading beside OTPC: the code ATTR, or an English or German word for admission,
+# trading or a listing. "Zulassung", "zugelassen" and "admitted" alone do not count, as they also stand for
+# the authorisation of an issuer or a service provider; "Zulassung zum Handel" counts by its last word. Left
+# out are "trading as Example", trading days and names, company names such as "Example Trading Ltd", and what
+# is listed in a part of the document.
+_COMPANY = r"(?:ltd|limited|llc|inc|gmbh|ag|ug|kg|se)\b"
+_TRADING = re.compile(
+    r"(?<![^\W\d_])ATTR(?![^\W\d_])|\badmissions?\b|\blistings?\b"
+    rf"|\btrading\b(?! (?:names?|days?|hours?)\b| {_COMPANY}| as\b(?! (?:of|from|soon|at)\b))"
+    r"|\btrad(?:e?able|ed)\b"
+    r"|(?<!white-)(?<!allow-)(?<!block-)\blisted\b"
+    r"(?! (?:above|below|here|herein|(?:eu |eea |eu/eea |host )?(?:member )?(?:states|countries))\b"
+    r"| (?:in|under|on|at) (?:the |this |our )?(?:summary|white paper|document|annex|sections?|tables?"
+    r"|fields?|parts?|pages?|items?|points?|[a-s]\.\d))"
+    r"|\bon (?:[\w-]+ ){0,3}(?<!\bin )exchanges?\b(?! rates?\b)"
+    rf"|\bhandels?\b(?! {_COMPANY})|\bhandels(?:aufnahme|beginn|er(?:ö|oe)ffnung|plat|plät|start|zulassung)"
+    r"|\bsekund(?:ä|ae)rhandel|\bgehandelt|\bhandelbar|(?<!geld)b(?:ö|oe)rse|(?<!de)notier",
+    re.I,
+)
+
+
+def _cleaned(text: str) -> str:
+    """The text without invisible characters and with single spaces."""
+    return " ".join(_INVISIBLE.sub("", unicodedata.normalize("NFKC", text)).split())
+
+
+def offer_codes(number: str, answer: str, regime: WhitepaperType) -> set[str]:
+    """OTPC and ATTR as the offer field (E.1 of Table 2, C.1 of Tables 3 and 4) gives them. Beside the codes
+    that field_codes reads, OTPC counts wherever it stands, and the template's name of it where the answer
+    opens with it ("Offer to the public in Germany"). ATTR is added only where nothing but its name ("ATTR
+    Admission to trading", two paragraphs that the loader joins) or a footnote figure follows it: other text,
+    or an empty box before it, can deny it ("ATTR is not sought")."""
+    codes = field_codes(number, answer, regime)
+    offer, admission = ([_words(name) for name in CODE_NAMES[code]] for code in ("OTPC", "ATTR"))
+    for line in map(_cleaned, _own_lines(number, answer, regime)):
+        words = _words(line)
+        if _OTPC.search(line) or any(words[: len(name)] == name for name in offer):
+            codes.add("OTPC")
+        elif (
+            words
+            and re.fullmatch(r"attr\d?", words[0])
+            and words[1:] in ([], *admission)
+            and not _EMPTY_BOX.search(line)
+        ):
+            codes.add("ATTR")
+    return codes
+
+
+def mentions_trading(number: str, answer: str, regime: WhitepaperType) -> bool:
+    """Whether an answer holds ATTR or a listed word for admission, trading or a listing anywhere, its own
+    field name aside (_TRADING), as "OTPC (offer to the public), ATTR (admission to trading)" does."""
+    return any(_TRADING.search(_cleaned(line)) for line in _own_lines(number, answer, regime))
+
+
+def field_answered(number: str, answer: str, regime: WhitepaperType) -> bool:
+    """Whether a field holds more than its own English or German name, a placeholder or a mark that it does
+    not apply, as the type checks read it (field_type_issues)."""
+    return any(not opens_not_applicable(line) for line in _own_lines(number, answer, regime))
 
 
 # --- Values for comparing language versions ----------------------------------------------------------------
