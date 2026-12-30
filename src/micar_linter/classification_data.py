@@ -28,7 +28,10 @@ B.15).
 
 classification_issues checks presence and the conditions of the Delegated Regulation only. A DTI field counts
 as given only where it holds a code in the form of a DTI, because Art. 3 turns on the identifier; the check
-character and the DTI registry are not checked. The form of each field (dates, LEI with check digits, DTI,
+character and the DTI registry are not checked. Item 8 turns on whether admission to trading is sought, which
+the offer field says with the code ATTR in its answer or in its Inline XBRL fact. Where neither settles it, as
+in a sentence, and no market identifier code is given, the finding asks a reviewer; an offer field without an
+answer is left to the point rule of its Part. The form of each field (dates, LEI with check digits, DTI,
 MIC, true or false) is ITS.FIELD_FORMATS', and the codes (white paper type, submission type, Member States)
 are ITS.CODE_LISTS'; COMMON.LANGUAGE looks for an official EU language. Inclusion of an LEI in the GLEIF
 database (Art. 2(b)) cannot be checked offline and is not: no registry is queried. No issue quotes text from
@@ -47,7 +50,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from micar_linter.point_fields import ANSWER, EMPTY, NOT_APPLICABLE, PLACEHOLDER, field_state
-from micar_linter.template_checks import field_codes, field_dtis, field_flag, field_holds, label_fits
+from micar_linter.template_checks import (
+    TAGGED_VALUE_NOTE,
+    field_answered,
+    field_codes,
+    field_dtis,
+    field_flag,
+    field_holds,
+    label_fits,
+    mentions_trading,
+    offer_codes,
+)
 from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.template_types import FIELD_TYPES, LEI
 from micar_linter.whitepaper import WhitepaperType
@@ -131,7 +144,11 @@ ITEMS: tuple[Item, ...] = (
         "Identifier of operator of the trading platform",
         "Kennung des Betreibers der Handelsplattform",
         False,
-        _all("E.34, where E.1 gives ATTR", "C.25, where C.1 gives ATTR", "C.4, where C.1 gives ATTR"),
+        _all(
+            "E.34, where E.1 gives ATTR or leaves admission to trading open",
+            "C.25, where C.1 gives ATTR or leaves admission to trading open",
+            "C.4, where C.1 gives ATTR or leaves admission to trading open",
+        ),
     ),
     Item(
         9,
@@ -519,6 +536,64 @@ def _identifier_issues(
     ]
 
 
+def _admission_issue(
+    answers: Mapping[str, str], tagged: Mapping[str, str], layout: Layout, regime: WhitepaperType, is_de: bool
+) -> str | None:
+    """Item 8: the issue where admission to trading is sought, or may be, and the draft gives no market
+    identifier code. The offer field seeks admission with the code ATTR, in its answer or in its Inline XBRL
+    fact. Where neither gives a code, or where the field gives OTPC and its answer holds ATTR or a word for
+    trading all the same, the check cannot settle it, and the issue says that."""
+    if field_answered(layout.mic_field, str(answers.get(layout.mic_field, "")), regime):
+        return None
+    answer = str(answers.get(layout.offer_field, ""))
+    shown = offer_codes(layout.offer_field, answer, regime)
+    codes = shown | field_codes(layout.offer_field, str(tagged.get(layout.offer_field, "")), regime)
+    offer, mic = (_name(field, regime, is_de) for field in (layout.offer_field, layout.mic_field))
+    note = TAGGED_VALUE_NOTE[1 if is_de else 0]
+    if "ATTR" in codes:
+        return (
+            f"Feld {layout.offer_field} nennt die Zulassung zum Handel (ATTR), Feld {layout.mic_field} gibt "
+            f"aber keinen Marktidentifikationscode an; {_item(8, True)} verlangt den Segment-MIC der "
+            "Handelsplattform, sofern verfügbar, ansonsten den Operating MIC."
+            if is_de
+            else f"Field {offer} seeks admission to trading (ATTR), but field {mic} gives no market "
+            f"identifier code; {_item(8, False)} asks for the segment MIC of the trading platform where "
+            "available, otherwise its operating MIC."
+        ) + ("" if "ATTR" in shown else note)
+    if field_state(answer) != ANSWER:
+        # The point rule of the Part reports an offer field that is empty, a placeholder or marked N/A.
+        return None
+    if codes and not mentions_trading(layout.offer_field, answer, regime):
+        return None
+    if is_de:
+        reason = (
+            f"Feld {offer} gibt OTPC an, enthält aber auch ATTR oder ein Wort für die Zulassung, den Handel "
+            "oder eine Börsennotierung"
+            if codes
+            else f"Feld {offer} gibt weder OTPC noch ATTR in einer Form an, die der Linter liest"
+        )
+        issue = (
+            f"{reason}; daher bleibt offen, ob die Zulassung zum Handel beantragt wird, und Feld "
+            f"{mic} gibt keinen Marktidentifikationscode an. Ob sie beantragt wird, ist von Hand zu prüfen: "
+            f"Wenn ja, verlangt {_item(8, True)} den Segment-MIC der Handelsplattform, sofern verfügbar, "
+            f"ansonsten den Operating MIC; wenn nein, gehört in Feld {offer} nur der Code OTPC."
+        )
+    else:
+        reason = (
+            f"Field {offer} gives OTPC, but its answer also holds ATTR or a word for admission, trading or a "
+            "listing"
+            if codes
+            else f"Field {offer} gives neither OTPC nor ATTR in a form the check reads"
+        )
+        issue = (
+            f"{reason}, so the check cannot tell whether admission to trading is sought, and field {mic} "
+            "gives no market identifier code. A reviewer confirms whether it is sought: if so, "
+            f"{_item(8, False)} asks for the segment MIC of the trading platform where available, otherwise "
+            f"its operating MIC; if not, field {layout.offer_field} takes the code OTPC alone."
+        )
+    return issue + (note if codes and not shown else "")
+
+
 _GLEIF_NOTE = (
     f"Art. 2 of {ACT_EN} asks for each LEI to be valid, issued under a Local Operating Unit of the Global "
     "LEI System "
@@ -535,15 +610,20 @@ _GLEIF_NOTE = (
 
 
 def classification_issues(
-    answers: Mapping[str, str], labels: Mapping[str, str], regime: WhitepaperType, is_de: bool
+    answers: Mapping[str, str],
+    labels: Mapping[str, str],
+    regime: WhitepaperType,
+    is_de: bool,
+    tagged: Mapping[str, str] | None = None,
 ) -> tuple[str, tuple[str, ...]]:
-    """Check the register data of a numbered-field draft: (status, issues).
+    """Check the register data of a numbered-field draft: (status, issues). ``tagged`` holds the values that
+    its Inline XBRL facts report (tag_text.tagged_values), of which only the offer field's is read.
 
     Missing when every field that carries an item given without "where available" is empty or holds only a
     placeholder; Review when one of them is empty, a placeholder or marked not applicable, when admission to
-    trading is sought without a market identifier code (item 8), or when the identifiers do not meet Art. 3;
-    Pass otherwise. Where a field gives an LEI, a note says that its inclusion in the GLEIF database (Art.
-    2(b)) is not checked.
+    trading is sought, or may be, without a market identifier code (item 8), or when the identifiers do not
+    meet Art. 3; Pass otherwise. Where a field gives an LEI, a note says that its inclusion in the GLEIF
+    database (Art. 2(b)) is not checked.
     """
     layout = LAYOUTS[regime]
     problems: list[str] = []
@@ -573,22 +653,8 @@ def classification_issues(
     for item, field in layout.fields:
         require(field, item)
 
-    if "ATTR" in field_codes(layout.offer_field, str(answers.get(layout.offer_field, "")), regime):
-        state = field_state(str(answers.get(layout.mic_field, "")))
-        if state != ANSWER:
-            offer, mic = (_name(field, regime, is_de) for field in (layout.offer_field, layout.mic_field))
-            problems.append(
-                f"Feld {layout.offer_field} nennt die Zulassung zum Handel (ATTR), Feld {layout.mic_field} "
-                "gibt "
-                f"aber keinen Marktidentifikationscode an; {_item(8, True)} verlangt den Segment-MIC der "
-                "Handelsplattform, sofern verfügbar, ansonsten den Operating MIC."
-                if is_de
-                else f"Field {offer} seeks admission to trading (ATTR), but field {mic} gives no market "
-                "identifier "
-                f"code; {_item(8, False)} asks for the segment MIC of the trading platform where available, "
-                "otherwise its operating MIC."
-            )
-
+    if admission := _admission_issue(answers, tagged or {}, layout, regime, is_de):
+        problems.append(admission)
     problems.extend(_identifier_issues(answers, labels, layout, regime, is_de))
 
     notes: list[str] = []

@@ -1642,9 +1642,12 @@ def _cross_field_consistency_finding(rule: Rule, whitepaper: Whitepaper) -> Find
 def _classification_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     """The register data of Delegated Regulation (EU) 2025/421 in the fields of the regime's table
     (classification_data.py): presence and the conditions of Art. 2 and 3; formats and codes are left to
-    ITS.FIELD_FORMATS and ITS.CODE_LISTS."""
+    ITS.FIELD_FORMATS and ITS.CODE_LISTS. Whether admission to trading is sought is read from the offer
+    field's answer and its Inline XBRL fact."""
     answers, labels = _fields(whitepaper)
-    status, issues = classification_issues(answers, labels, whitepaper.type, whitepaper.language == "de")
+    status, issues = classification_issues(
+        answers, labels, whitepaper.type, whitepaper.language == "de", _tagged(whitepaper, answers)
+    )
     return Finding(rule=rule, status=status, word_count=0, issues=issues)
 
 

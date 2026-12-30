@@ -1727,6 +1727,15 @@ def _classification_examples(regime: WhitepaperType, no_fields: Example) -> list
             f"of the trading platform in field {layout.mic_field}.",
         ),
         _numbered_example(
+            "Admission to trading in a sentence, without a MIC",
+            "review",
+            regime,
+            _replaced(rows, layout.offer_field, "The issuer is seeking admission to trading."),
+            f"Field {layout.offer_field} gives neither code of its closed list, so the check cannot tell whether "
+            f"admission is sought. As field {layout.mic_field} gives no market identifier code either, a reviewer "
+            "confirms it.",
+        ),
+        _numbered_example(
             "Mandatory field marked not applicable",
             "review",
             regime,
@@ -1856,12 +1865,15 @@ def _template_status_logic(rule: Rule) -> str:
             "publication date, the languages, the personal data flag and the home and host Member States, the "
             "issuer's name, and its legal form and registered address unless its LEI field gives an LEI with valid "
             "check digits. In Table 2 the issuer is read from Part B where field B.1 is true (or, where B.1 says "
-            "neither, where B.2 names one), otherwise from Part A. Also: the offer field gives ATTR and the market "
-            "identifier code field is not answered (item 8); the DTI field holds a code in the form of a DTI and the "
+            "neither, where B.2 names one), otherwise from Part A. Also: the market identifier code field is not "
+            "answered (item 8) and the offer field gives ATTR, in its answer or in its Inline XBRL fact, or leaves "
+            "open whether admission to trading is sought: neither its answer, such as a sentence, nor a fact gives "
+            "OTPC or ATTR in a form the check reads, or the field gives OTPC and its answer also holds ATTR or a "
+            "listed word for admission, trading or a listing; the DTI field holds a code in the form of a DTI and the "
             "group DTI field does not (Art. 3(1)), or the other way round (Art. 3(2)); both hold the same code; or "
             "neither holds one, where Art. 3(3) asks for an identifier approved by ESMA, which the template has no "
-            "field for. A code counts wherever it stands in the answer; a note such as “requested” or a ticker "
-            "is none. Where a DTI field bears the template's name of another field and the two codes are not "
+            "field for. A DTI counts wherever it stands in the answer; a note such as “requested” or a ticker "
+            "is none. Where a DTI field bears the template's name of another field and the two DTIs are not "
             "found, the finding says that the draft may number its fields otherwise. The finding names the field and the item, never the answer.</li>"
             f"{no_fields}"
             "<li><strong>Pass</strong>: none of the above. Where a field gives an LEI, the finding "
@@ -2036,10 +2048,29 @@ def _template_limitations(rule: Rule) -> list[str]:
             "runs on no other draft; finding the items in free text is not built. Its "
             "finding is anchored to the section of the Part that carries the register data "
             "(<code>crypto_asset</code>, <code>art</code> or <code>emt</code>).",
-            "Checks whether each field holds an answer, not what it says or whether it is correct; only the two DTI "
-            "fields need a code in the form of a DTI. It reads the labels of those two fields only, in English and "
-            "German, and only where it does not find both codes, so a draft that numbers its fields otherwise is "
-            "read in the wrong fields.",
+            "Whether admission to trading is sought (item 8) is read from the offer field alone, not from the name of "
+            "the trading platform or any other field. Its answer gives OTPC by the code, wherever it stands, or by the "
+            "template's English or German name at its start. It gives ATTR by the code or that name, alone, in a list "
+            "of codes or before a description set off by a bracket, colon, comma or dash; ATTR in other text can also "
+            "be a denial, so it goes to a reviewer. The code in the field's Inline XBRL fact counts as well where "
+            "the loader read the file's tags (not in a saved viewer page or a file that is no well-formed XML) and "
+            "every fact on the field; "
+            '<a href="ITS.TAG_TEXT_CONSISTENCY.html">ITS.TAG_TEXT_CONSISTENCY</a> then reports a tagged code that the '
+            "answer does not show. The check does not interpret a sentence. Beside OTPC it looks for ATTR and for "
+            "English and German words such as admission, trading, listing, Handel, Börse and Notierung: an answer that "
+            "announces a listing in other words or in another language passes, and one that says that no admission is "
+            "sought goes to a reviewer. “Zulassung”, “zugelassen” and “admitted” alone do not count, as they also "
+            "stand for an authorisation, nor do phrases such as “trading days”, “trading as Example” or “listed in "
+            "the summary”. An offer field that is empty, a placeholder or marked not applicable is left to the "
+            'point rule of its Part (<a href="ANNEX_I.E.P1.html">ANNEX_I.E.P1</a>, '
+            '<a href="ANNEX_II.C.P1.html">ANNEX_II.C.P1</a>, <a href="ANNEX_III.C.P1.html">ANNEX_III.C.P1</a>). Of '
+            "every other field it reads the text a reader sees, not the tag.",
+            "Checks whether each other field holds an answer, not what it says or whether it is correct; only the two "
+            "DTI fields need a code in the form of a DTI. In the market identifier code field any answer counts; "
+            '<a href="ITS.FIELD_FORMATS.html">ITS.FIELD_FORMATS</a> reports one that is no code where the field bears '
+            "the template's name or none. The check reads the labels of the two DTI fields only, in English and German, and "
+            "only where it does not find both codes, so a draft that numbers its fields otherwise is read in the wrong "
+            "fields.",
             "Art. 2 asks for each LEI to be valid and included in the GLEIF database. The check works offline and "
             "queries no registry: <code>ITS.FIELD_FORMATS</code> checks the LEI's form and ISO 17442 check digits, and "
             "the finding asks a reviewer to confirm that the LEI is listed and current.",

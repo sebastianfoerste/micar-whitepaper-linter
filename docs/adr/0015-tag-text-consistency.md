@@ -49,7 +49,7 @@ Option 2: `ITS.TAG_TEXT_CONSISTENCY`, MAJOR, cited as Art. 2 Abs. 1 und 2 i.V.m.
 
 ## Consequences
 
-- The rule pages of the four checks that read tagged values say so and name this rule for the difference; the other template checks still say they read the visible text.
+- The rule pages of the four checks that read tagged values say so and name this rule for the difference; the other template checks still say they read the visible text. `RTS.CLASSIFICATION_DATA` also reads one tagged value: the code of the offer field (E.1 of Table 2, C.1 of Tables 3 and 4), beside the answer and not in place of it, to see whether admission to trading is sought; its page says so.
 - Since 2026-12-16 a format defect that the tag hides from a check, because the tag is right and the text wrong, is reported once, here, as MAJOR. Before, `ITS.FIELD_FORMATS` reported it as BLOCKER. The text a reader sees still carries the defect, so the reviewer reads this rule's issues with the same weight.
 - A unit conversion or rounding that changes the digits of a hidden number gives an issue, and one that keeps them does not. Transformation formats the reader does not know leave a value unread, without an issue.
 - The check rests on the 2025 taxonomy. A new taxonomy version needs the map rebuilt, which the citation watch's taxonomy check signals.

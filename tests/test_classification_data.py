@@ -8,10 +8,12 @@ Every fixture is synthetic; the issuers do not exist.
 from __future__ import annotations
 
 import json
+import re
 import socket
 from pathlib import Path
 
 import pytest
+from test_tag_text import _load, _member, _nn
 
 from micar_linter.classification_data import (
     AUTHORITY_ITEMS,
@@ -256,6 +258,295 @@ def test_admission_to_trading_needs_a_market_identifier_code(regime):
     assert _check(answers, regime)[0] == "pass"
     # An offer to the public alone needs no MIC.
     assert _check(_with(_complete(regime), **{layout.mic_field.replace(".", "_"): "N/A"}), regime)[0] == "pass"
+
+
+ITEM_8 = (
+    ", so the check cannot tell whether admission to trading is sought, and field {mic} gives no market identifier "
+    "code. A reviewer confirms whether it is sought: if so, item 8 of the Annex to Delegated Regulation (EU) 2025/421 "
+    "asks for the segment MIC of the trading platform where available, otherwise its operating MIC; if not, field "
+    "{offer} takes the code OTPC alone."
+)
+ITEM_8_DE = (
+    "; daher bleibt offen, ob die Zulassung zum Handel beantragt wird, und Feld {mic} gibt keinen "
+    "Marktidentifikationscode an. Ob sie beantragt wird, ist von Hand zu prüfen: Wenn ja, verlangt Nr. 8 des Anhangs "
+    "der VO (EU) 2025/421 (Kennung des Betreibers der Handelsplattform) den Segment-MIC der Handelsplattform, sofern "
+    "verfügbar, ansonsten den Operating MIC; wenn nein, gehört in Feld {offer} nur der Code OTPC."
+)
+ATTR_8 = (
+    "Field {offer} seeks admission to trading (ATTR), but field {mic} gives no market identifier code; item 8 of the "
+    "Annex to Delegated Regulation (EU) 2025/421 asks for the segment MIC of the trading platform where available, "
+    "otherwise its operating MIC."
+)
+ATTR_8_DE = (
+    "Feld {offer} nennt die Zulassung zum Handel (ATTR), Feld {mic} gibt aber keinen Marktidentifikationscode an; "
+    "Nr. 8 des Anhangs der VO (EU) 2025/421 (Kennung des Betreibers der Handelsplattform) verlangt den Segment-MIC "
+    "der Handelsplattform, sofern verfügbar, ansonsten den Operating MIC."
+)
+FROM_FACT = " The value was read from the field's Inline XBRL fact."
+FROM_FACT_DE = " Der Wert wurde aus dem Inline-XBRL-Fakt des Felds gelesen."
+# Answers that give ATTR, or the template's name for it, and nothing that could deny it.
+ADMISSION = [
+    "ATTR",
+    "attr",
+    "Admission to trading",
+    "Zulassung zum Handel (geplant)",
+    "ATTR Admission to trading",
+    "attr Zulassung zum Handel",
+    "ATTR (on Example Venue)",
+    "ATTR\u00b9",
+    "[ATTR]",
+    "\u2612 ATTR",
+    "OTPC, ATTR",
+    "OTPC/ATTR",
+    "OTPC\nATTR",
+]
+# Answers that give neither code in a form the check reads.
+NO_OFFER_CODE = [
+    "The issuer is seeking admission to trading.",
+    f"{MARKER} Labs GmbH is the person seeking admission to trading.",
+    "The white paper concerns the admission to trading (i. e. ATTR).",
+    "ATTR on Example Venue",
+    "ATTR is not sought.",
+    "\u2610 ATTR",
+    "[ ] ATTR",
+    "Admission to trading on Example Venue",
+    "Admission to trading is not sought.",
+    "Die Emittentin beantragt die Zulassung zum Handel.",
+    "The token is offered to the public.",
+    "There is no offer to the public.",
+    "Admission \u00e0 la n\u00e9gociation",
+    "Public offering",
+    "OTPCs",
+    "true",
+]
+# Answers that give OTPC and hold ATTR or a word for admission, trading or a listing.
+OFFER_AND_TRADING = [
+    "OTPC (offer to the public), ATTR (admission to trading)",
+    "OTPC - offer to the public; ATTR - admission to trading",
+    "Offer to public (OTPC) and admission to trading (ATTR)",
+    "OTPC + ATTR",
+    "OTPC, later ATTR",
+    "OTPC (public offer), ATTR\u00b9",
+    "ATTR no, OTPC yes",
+    "ATTR is not sought; OTPC only",
+    "\u2610 ATTR \u2612 OTPC",
+    "\u2610 OTPC \u2612 ATTR",
+    "OTPC\nATTR for the listing",
+    "OTPC\nLater admission to trading is planned.",
+    "OTPC (admission to trading follows)\nOffer in Germany",
+    "OTPC, admission is sought later",
+    "OTPC, admissions on two venues follow",
+    "OTPC The issuer is also seeking admission to trading.",
+    "OTPC (no admission to trading is sought)",
+    "OTPC (offer to the public; admis\u00adsion follows)",
+    "OTPC, already traded assets",
+    "OTPC, traded as SYN on Example Venue",
+    "OTPC; the token will be tradable as of June",
+    "OTPC, tradeable later",
+    "OTPC, trading as of 1 June",
+    "OTPC, trading as soon as the offer closes",
+    "Offer to the public in Germany, then trading",
+    "OTPC (a listing on a platform is planned)",
+    "OTPC, listings on two platforms are planned",
+    "OTPC, the token will also be listed on a venue",
+    "OTPC (the token will be listed in Q3)",
+    "OTPC, listed under the symbol SYN",
+    "OTPC, exchange-listed later",
+    "OTPC, later available on an exchange",
+    "OTPC, later available on the Example Exchange",
+    "OTPC, later available on crypto exchanges",
+    "OTPC \u2013 die Token sollen später zum Handel zugelassen werden",
+    "OTPC (Zu\u00adlassung zum Han\u00addel folgt)",
+    "OTPC, Beginn des Handels im Juni",
+    "OTPC (Handelsaufnahme im Juni)",
+    "OTPC (Handelsbeginn im Juni)",
+    "OTPC (Handelsstart im Juni)",
+    "OTPC (Handelszulassung geplant)",
+    "OTPC, danach auf einer Handelsplattform",
+    "OTPC, später an Handelsplätzen",
+    "OTPC, der Token ist frei handelbar",
+    "OTPC, der Token wird bereits gehandelt",
+    "OTPC, eine Börsenzulassung folgt",
+    "OTPC, spaeter an einer Boerse",
+    "OTPC (Notierung geplant)",
+    "OTPC (Erstnotierung im Juni)",
+    "OTPC, Sekundärhandel ab Juni",
+    "OTPC, Handelseröffnung am 1. Juni",
+    "OTPC, der Token wird dort notiert",
+]
+# Answers that give OTPC and nothing of the kind, though some hold a word that looks like it.
+OFFER_ALONE = [
+    "OTPC",
+    "otpc only",
+    "OTPC\u00b9",
+    "OTPC. The offer runs for two weeks.",
+    "OTPC Offer to the public",
+    "OTPC = Offer to the public",
+    "OTPC - offer to the public",
+    "Public offering (OTPC)",
+    "The code is OTPC.",
+    "Angebot an die Öffentlichkeit (OTPC)",
+    "Offer to the public",
+    "Offer to public in Germany",
+    "Offer to the public of 1000 tokens",
+    "Öffentliches Angebot in Deutschland",
+    "OTPC, in Germany and Austria",
+    "OTPC\nN/A",
+    "OTPC (attractive terms)",
+    "OTPC by Exattr GmbH",
+    "OTPC, administered by the issuer",
+    "OTPC, open to admitted investors in the Member States listed in the summary",
+    "OTPC, open to white-listed wallets",
+    "OTPC by the offeror listed above",
+    "OTPC in the Member States listed below",
+    "OTPC in the Member States listed under A.4",
+    "OTPC in the countries listed on page 4",
+    "OTPC in the listed Member States",
+    "OTPC, in all listed EU Member States",
+    "OTPC in the Member States listed in this white paper",
+    "OTPC in the Member States listed herein",
+    "OTPC, price based on the exchange rate on the day of subscription",
+    "OTPC by Example Ltd (trading as Example, trading name Example)",
+    "OTPC by Example Trading Ltd",
+    "OTPC for 10 trading days",
+    "OTPC, in exchange for euro on the issuer's online platform",
+    "OTPC, on request in exchange for euro",
+    "OTPC (öffentliches Angebot durch die zugelassene Emittentin)",
+    "OTPC - öffentliches Angebot nach Zulassung gemäß Art. 21 MiCAR",
+    "OTPC, soweit gesetzlich zulässig",
+    "OTPC, es handelt sich um ein Angebot der Emittentin (Handelsregister Musterstadt)",
+    "OTPC der Muster Handels GmbH für den Einzelhandel",
+    "OTPC, Preis nicht verhandelbar",
+    "OTPC zu ausgehandelten Bedingungen",
+    "OTPC, Lieferung an die Geldbörse des Erwerbers",
+    "OTPC, denotiert in Euro",
+]
+# Market identifier code fields that hold no answer.
+NO_MIC = ["", "TBD", "N/A", "N/A, the platform has no code yet", "N.A. Segment MIC not assigned", "TBD\nN/A"]
+
+
+def _item_8(
+    regime: WhitepaperType, offer: str, *, mic: str = "N/A", tag: str | None = None, de: bool = False
+) -> list[str]:
+    """The issues that name the market identifier code field, for an offer field and its tagged code."""
+    layout = LAYOUTS[regime]
+    answers = {**_complete(regime), layout.offer_field: offer, layout.mic_field: mic}
+    status, issues = classification_issues(answers, {}, regime, de, {layout.offer_field: tag} if tag else None)
+    found = [issue for issue in issues if re.search(rf"\b{re.escape(layout.mic_field)}\b", issue)]
+    assert status == ("review" if found else "pass"), issues
+    assert not any(MARKER in issue for issue in issues)
+    return found
+
+
+def _names(regime: WhitepaperType) -> dict[str, str]:
+    layout = LAYOUTS[regime]
+    return {field: f"{field} ({FIELD_NAMES[regime][field]})" for field in (layout.offer_field, layout.mic_field)}
+
+
+def _texts(regime: WhitepaperType, english: str, german: str) -> tuple[list[str], list[str]]:
+    """An expected issue in English, with the template's names of the two fields, and in German."""
+    layout, names = LAYOUTS[regime], _names(regime)
+    offer, mic = names[layout.offer_field], names[layout.mic_field]
+    if english.endswith(ITEM_8):
+        english = english.removesuffix(ITEM_8).format(offer=offer) + ITEM_8.format(offer=layout.offer_field, mic=mic)
+    else:
+        english = english.format(offer=offer, mic=mic)
+    return [english], [german.format(offer=layout.offer_field, mic=layout.mic_field)]
+
+
+def _open(regime: WhitepaperType) -> tuple[list[str], list[str]]:
+    return _texts(
+        regime,
+        "Field {offer} gives neither OTPC nor ATTR in a form the check reads" + ITEM_8,
+        "Feld {offer} gibt weder OTPC noch ATTR in einer Form an, die der Linter liest" + ITEM_8_DE,
+    )
+
+
+def _offer_and_trading(regime: WhitepaperType) -> tuple[list[str], list[str]]:
+    return _texts(
+        regime,
+        "Field {offer} gives OTPC, but its answer also holds ATTR or a word for admission, trading or a listing"
+        + ITEM_8,
+        "Feld {offer} gibt OTPC an, enthält aber auch ATTR oder ein Wort für die Zulassung, den Handel oder eine "
+        "Börsennotierung" + ITEM_8_DE,
+    )
+
+
+def _both(regime: WhitepaperType, offer: str, **options) -> tuple[list[str], list[str]]:
+    return _item_8(regime, offer, **options), _item_8(regime, offer, de=True, **options)
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+@pytest.mark.parametrize("mic", NO_MIC)
+def test_every_case_of_item_8_reads_the_same_unanswered_mic_fields(regime, mic):
+    assert _both(regime, "ATTR", mic=mic) == _texts(regime, ATTR_8, ATTR_8_DE)
+    assert _both(regime, NO_OFFER_CODE[0], mic=mic) == _open(regime)
+    assert _both(regime, OFFER_AND_TRADING[0], mic=mic) == _offer_and_trading(regime)
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+@pytest.mark.parametrize("offer", ADMISSION)
+def test_attr_that_nothing_denies_seeks_admission(regime, offer):
+    expected = _texts(regime, ATTR_8, ATTR_8_DE)
+    assert _both(regime, offer) == _both(regime, offer, tag="ATTR") == _both(regime, offer, tag="OTPC") == expected
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+@pytest.mark.parametrize("offer", NO_OFFER_CODE)
+def test_an_offer_field_without_a_code_leaves_admission_open(regime, offer):
+    assert _both(regime, offer) == _open(regime)
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+@pytest.mark.parametrize("offer", OFFER_AND_TRADING)
+def test_an_offer_that_speaks_of_trading_leaves_admission_open(regime, offer):
+    # The code is in the answer, so a fact with the same code adds no note.
+    assert _both(regime, offer) == _both(regime, offer, tag="OTPC") == _offer_and_trading(regime)
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+@pytest.mark.parametrize("offer", OFFER_ALONE)
+def test_an_offer_to_the_public_alone_needs_no_mic(regime, offer):
+    assert _item_8(regime, offer) == _item_8(regime, offer, tag="OTPC") == []
+    # The field's own name, which speaks of trading in every table, is no part of the answer.
+    field = LAYOUTS[regime].offer_field
+    for name in (FIELD_NAMES[regime][field], FIELD_TYPES[regime][field].name_de):
+        assert _item_8(regime, f"{name}: {offer}") == []
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+@pytest.mark.parametrize("mic", ["XSYN", "xsyn", "Example Exchange: XSYN", "Fictional Exchange", "requested", "N/A yet\nXSYN"])
+@pytest.mark.parametrize("offer", [NO_OFFER_CODE[0], OFFER_AND_TRADING[0], "OTPC", "ATTR"])
+def test_any_answer_in_the_mic_field_settles_item_8(regime, mic, offer):
+    """ITS.FIELD_FORMATS reports an answer that is no code."""
+    assert _item_8(regime, offer, mic=mic) == _item_8(regime, offer, mic=mic, tag="ATTR") == []
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+@pytest.mark.parametrize("offer", [*NO_OFFER_CODE, *OFFER_AND_TRADING, *OFFER_ALONE])
+def test_a_fact_that_reports_attr_seeks_admission_whatever_the_answer_says(regime, offer):
+    expected = _texts(regime, ATTR_8 + FROM_FACT, ATTR_8_DE + FROM_FACT_DE)
+    assert _both(regime, offer, tag="ATTR") == _both(regime, offer, tag="ATTR, OTPC") == expected
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_a_fact_that_reports_otpc_settles_a_sentence_without_a_word_for_trading(regime):
+    assert _item_8(regime, "The token is offered to the public.", tag="OTPC") == []
+    english, german = _offer_and_trading(regime)
+    sentence = "The issuer is seeking admission to trading."
+    assert _both(regime, sentence, tag="OTPC") == ([english[0] + FROM_FACT], [german[0] + FROM_FACT_DE])
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+@pytest.mark.parametrize("offer", ["", "TBD", "N/A", "Not applicable, as synthetic"])
+def test_an_unanswered_offer_field_is_left_to_the_point_rule(tmp_path, regime, offer):
+    assert _item_8(regime, offer) == []
+    layout = LAYOUTS[regime]
+    point = {OTHER: "ANNEX_I.E.P1", ART: "ANNEX_II.C.P1", EMT: "ANNEX_III.C.P1"}[regime]
+    answers = {**_complete(regime), layout.offer_field: offer, layout.mic_field: "N/A"}
+    finding = next(f for f in _report(tmp_path, answers, regime).findings if f.rule.rule_id == point)
+    assert finding.status != "pass" and finding.rule.severity is Severity.BLOCKER
+    assert any(re.search(rf"\b{re.escape(layout.offer_field)}\b", issue) for issue in finding.issues)
 
 
 @pytest.mark.parametrize("regime", list(WhitepaperType))
@@ -574,6 +865,92 @@ def test_german_findings_cover_every_condition():
 
 
 # --- Through the loaders ---------------------------------------------------------------------------------
+
+
+OFFER_CONCEPTS = {
+    OTHER: "PublicOfferingOrAdmissionToTrading",
+    ART: "PublicOfferingOrAdmissionToTradingForAssetreferencedToken",
+    EMT: "PublicOfferingOrAdmissionToTradingForEmoneyToken",
+}
+
+
+def _tagged_draft(tmp_path: Path, offer: str, member: str | None, regime: WhitepaperType = OTHER, *, de: bool = False):
+    """The findings by rule for a draft without a MIC, whose offer field shows a text and is tagged with a
+    member of the taxonomy."""
+    layout = LAYOUTS[regime]
+    hidden = _nn(OFFER_CONCEPTS[regime], _member(member), ' id="offer"') if member else ""
+    shown = f'<span style="-ix-hidden: offer">{offer}</span>' if member else offer
+    rows = {**_complete(regime), layout.offer_field: shown, layout.mic_field: "N/A"}
+    whitepaper = _load(tmp_path, rows, hidden, regime)
+    if de:
+        whitepaper.metadata["language"] = "de"
+        assert whitepaper.language == "de"
+    return {finding.rule.rule_id: finding for finding in lint_whitepaper(whitepaper).findings}
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+@pytest.mark.parametrize(
+    "mic",
+    [
+        # The loader joins two lines of a cell, so the case of two lines is left to the test above.
+        *(mic for mic in NO_MIC if "\n" not in mic),
+        "{name}: N/A",
+        "{german}: N/A",
+        "{german} N/A",
+        "XSYN",
+        "{german}: XSYN",
+        "requested",
+        "{german} requested",
+    ],
+)
+def test_a_draft_that_seeks_admission_without_a_code_passes_no_blocker_unseen(tmp_path, regime, mic):
+    """This rule reports a market identifier code field without an answer, ITS.FIELD_FORMATS an answer that is
+    no code, and neither a code, also where the field's German name runs into the answer."""
+    layout = LAYOUTS[regime]
+    unanswered = mic in NO_MIC or mic.endswith("N/A")
+    names = {"name": FIELD_NAMES[regime][layout.mic_field], "german": FIELD_TYPES[regime][layout.mic_field].name_de}
+    mic = mic.format(**names)
+    answers = {**_complete(regime), layout.offer_field: "ATTR", layout.mic_field: mic}
+    findings = {finding.rule.rule_id: finding for finding in _report(tmp_path, answers, regime).findings}
+    reported = [bool(_on_mic(findings[rule_id], regime)) for rule_id in (RULE_ID, "ITS.FIELD_FORMATS")]
+    assert reported == [unanswered, not unanswered and "XSYN" not in mic], mic
+
+
+def _on_mic(finding, regime: WhitepaperType) -> list[str]:
+    return [issue for issue in finding.issues if re.search(rf"\b{re.escape(LAYOUTS[regime].mic_field)}\b", issue)]
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_the_tag_of_the_offer_field_counts_in_a_document(tmp_path, regime):
+    """Without the tag, an answer that shows OTPC and is tagged ATTR would pass this rule."""
+    expected = _texts(regime, ATTR_8 + FROM_FACT, ATTR_8_DE + FROM_FACT_DE)
+    for offer in ("OTPC", "The issuer is seeking admission to trading."):
+        assert _on_mic(_tagged_draft(tmp_path, offer, "AdmissionToTrading", regime)[RULE_ID], regime) == expected[0]
+    german = _tagged_draft(tmp_path, "OTPC", "AdmissionToTrading", regime, de=True)[RULE_ID]
+    assert _on_mic(german, regime) == expected[1]
+    offer = _tagged_draft(tmp_path, "The token is offered to the public.", "OfferToPublic", regime)[RULE_ID]
+    assert offer.status == "pass", offer.issues
+    # The fact of a field that shows "N/A" does not count; the point rule of the Part reports the field.
+    assert _on_mic(_tagged_draft(tmp_path, "N/A", "AdmissionToTrading", regime)[RULE_ID], regime) == []
+
+
+def test_a_sentence_in_the_offer_field_is_asked_about_with_its_right_tag_or_without_one(tmp_path):
+    """ITS.CODE_LISTS reads the tag, so with the right one it has nothing to say about the sentence."""
+    sentence = "The issuer is seeking admission to trading."
+    tagged = _tagged_draft(tmp_path, sentence, "AdmissionToTrading")
+    assert not any("E.1" in issue for issue in tagged["ITS.CODE_LISTS"].issues)
+    assert tagged[RULE_ID].status == "review"
+    untagged = _tagged_draft(tmp_path, sentence, None)
+    assert any("E.1" in issue for issue in untagged["ITS.CODE_LISTS"].issues)
+    assert _on_mic(untagged[RULE_ID], OTHER) == _open(OTHER)[0]
+
+
+@pytest.mark.parametrize("cell", ["<p>{0}</p><p>{1}</p>", "{0}<br/>{1}", "<ul><li>{0}</li><li>{1}</li></ul>"])
+def test_a_code_and_its_name_in_two_paragraphs_are_read_as_the_code(tmp_path, cell):
+    offer = _tagged_draft(tmp_path, cell.format("OTPC", "Offer to the public"), None)
+    assert offer[RULE_ID].status == "pass", offer[RULE_ID].issues
+    admission = _tagged_draft(tmp_path, cell.format("ATTR", "Admission to trading"), None)
+    assert _on_mic(admission[RULE_ID], OTHER) == _texts(OTHER, ATTR_8, ATTR_8_DE)[0]
 
 
 def _report(tmp_path: Path, answers: dict[str, str], regime: WhitepaperType, labels: dict[str, str] | None = None):
