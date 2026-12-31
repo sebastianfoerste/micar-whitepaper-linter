@@ -419,6 +419,10 @@ def test_utility_flags_b1_and_states():
     reasoned = {"B.1": "false", "B.2": "Not applicable, see Part A", "B.7": "N/A as the LEI is in A.6"}
     assert cross_field_issues(reasoned, OTHER, False)[0] == "pass"
 
+    # "Unknown" is no entry of Part B, and no date or state that could contradict another field.
+    unknown = {"B.1": "false", "B.2": "Unknown", "B.7": "No information available", "F.18": "DE", "F.19": "Unknown"}
+    assert cross_field_issues(unknown, OTHER, False)[0] == "pass"
+
     # Home vs Host Member States overlap; EL == GR normalized; All EU Member States skipped.
     status, issues, _ = _issues_and_note(cross_field_issues({"F.18": "EL", "F.19": "Greece, France"}, OTHER, False))
     assert status == "review" and "GR" in issues[0]

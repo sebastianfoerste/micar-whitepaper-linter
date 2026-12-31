@@ -79,6 +79,60 @@ _NOT_STATED = re.compile(
     r"^(?:not\s+available|nicht\s+verf(?:ü|ue)gbar|keine\s+angaben?|k\.\s?a\.?)(?!\w)", re.I
 )
 
+# An answer that says only that the information is not known. A sentence that goes on is one that answers
+# the field: "Unknown vulnerabilities may remain", "Not known to be exploitable", "No information about the
+# token is stored off-chain", "No information is available that would point to a dispute". So the words must
+# be followed by nothing, a new sentence, a last remark in brackets or after a dash, a reason, a time or the
+# sources searched.
+_DASH = r"(?:\s+[-\u2013]\s|\s*\u2014)"
+_THAT_WOULD = (
+    r"(?![^.;]*\b(?:that|which)\s+(?:\w+\s+)?(?:contradicts?|could|gives?|indicates?|may|might|points?|shows?"
+    r"|suggests?|would)\b)"
+)
+_TIME = (
+    rf"(?:at\s+(?:present|(?:the|this)\s+(?:(?:current|present)\s+)?(?:date|moment|point|stage|time)){_THAT_WOULD}"
+    rf"|as\s+(?:of|yet){_THAT_WOULD}|for\s+(?:now|the\s+(?:moment|present|time\s+being))|so\s+far|until|when|yet"
+    r"|bislang|bisher|derzeit|zurzeit|zur\s+zeit|zum\s+(?:\w+\s+)?(?:stichtag|zeitpunkt))"
+)
+_NO_MORE = (
+    rf"(?=\W*$|\s*[.;](?!\w)|{_DASH}(?!.*{_DASH})|\s*\([^)]*\)\W*$|\s*/\s*n/?a\b"
+    r"|,\s+(?:aber|as|but|da|daher|hence|so|therefore)\b"
+    rf"|,?\s+(?:{_TIME}|as\s+(?:it|no|the|there|this)|because|due|since|weil)\b"
+    r"|\s+(?:aus|from|in)\s+(?:[\w-]+\s+){0,3}(?:quellen|sources)\b)"
+)
+_FIELD = (
+    r"(?:\s+(?:(?:about|concerning|for|on|regarding|(?:in|with)\s+(?:regards?|relation|respect)\s+to"
+    r"|(?:ü|ue)ber|zu)\s+)(?:the|this|that|these|dies\w*)\s+(?:crypto-?\s?asset|field|item|matter|point|question"
+    r"|section|subject|topic|token|feld|frage|kryptowert|punkt|thema)\b)?"
+)
+_TO_WHOM = r"(?:\s+to\s+(?:us|the\s+(?:applicant|drafters?|issuer|offeror|operator)))?"
+_KEINE = r"keine\s+informationen"
+_NOT_KNOWN = re.compile(
+    r"^\W*(?:"
+    # "Unknown", "Not yet known", "Unknown to the issuer", "Noch nicht bekannt"
+    r"(?:(?:currently|presently|derzeit|bislang|bisher)\s+)?"
+    r"(?:unknown|not\s+(?:(?:currently|yet)\s+)?known|unbekannt|(?:(?:derzeit|noch)\s+)*nicht\s+bekannt)"
+    # "No information available", "There is no information on this field", "No information could be identified
+    # in regards to this field at the time of drafting"
+    rf"|(?:there\s+(?:is|was)\s+(?:currently\s+)?)?no\s+information{_FIELD}"
+    r"(?:\s+(?:(?:is|was)\s+)?(?:(?:currently|yet)\s+)?(?:available|found|identified|known|obtained|provided)"
+    r"|\s+(?:(?:can|could)\s+be|has\s+been)\s+(?:determined|found|identified|obtained|provided))?"
+    # "The information is not known", "It is unknown"
+    r"|(?:(?:the|this)\s+)?information\s+(?:(?:is|was)\s+)?(?:(?:currently\s+)?unknown"
+    r"|not\s+(?:(?:currently|yet)\s+)?(?:available|known))"
+    r"|(?:it|this)\s+is\s+(?:(?:currently\s+)?unknown|not\s+(?:(?:currently|yet)\s+)?known)"
+    # "Keine Informationen verfügbar", "Es sind keine Informationen vorhanden", "Hierzu liegen keine
+    # Informationen vor", "Die Information ist nicht bekannt"
+    rf"|(?:keine\s+information|(?:(?:es|hierzu|dazu)\s+(?:sind|waren)\s+(?:derzeit\s+)?)?{_KEINE}){_FIELD}"
+    r"(?:\s+(?:bekannt|ermittelt|gefunden|verf(?:ü|ue)gbar|vorhanden))?"
+    rf"|(?:(?:es|hierzu|dazu)\s+)?(?:liegen|lagen)\s+(?:(?:uns|hierzu|dazu|derzeit|noch)\s+)*{_KEINE}{_FIELD}\s+vor"
+    rf"|(?:(?:es|hierzu|dazu)\s+)?konnten\s+{_KEINE}{_FIELD}\s+(?:ermittelt|gefunden)(?:\s+werden)?"
+    r"|(?:(?:die|diese)\s+)?information(?:en)?\s+(?:ist|sind)\s+(?:unbekannt"
+    r"|(?:(?:derzeit|noch)\s+)*nicht\s+(?:bekannt|verf(?:ü|ue)gbar))"
+    rf"){_FIELD}{_TO_WHOM}{_NO_MORE}",
+    re.I,
+)
+
 
 def opens_not_applicable(text: str) -> bool:
     """True if the text is not applicable (is_not_applicable) or opens by saying so before a reason: "N/A -
@@ -107,14 +161,32 @@ def declined(text: str) -> bool:
     return bool(lines) and all(opens_not_applicable(line) and not _INITIALS.match(line) for line in lines)
 
 
+def not_known(text: str) -> bool:
+    """True if a template field says that the information is not known: "Unknown", "Not known at this time",
+    "Unbekannt", "No information could be identified in regards to this field ...", "Es liegen keine
+    Informationen vor" (_NOT_KNOWN). Every line that holds more than a placeholder must say so or be marked
+    not applicable, and one must say so.
+
+    Such an answer gives no information, but unlike "N/A" it does not say that the item does not apply, so it
+    is no declined answer and relieves no other field. The type checks report it in a field with a data type
+    or closed list; the point rules, RTS.CLASSIFICATION_DATA and RTS.SUSTAINABILITY_INDICATORS in the others.
+    Only common wordings are recognised, and none that stands in the middle of an answer.
+    """
+    lines = _answer_lines(text)
+    unknown = [bool(_NOT_KNOWN.match(line)) for line in lines]
+    return any(unknown) and all(is_so or declined(line) for is_so, line in zip(unknown, lines, strict=True))
+
+
 def without_declined_lines(text: str) -> str:
     """A field's text without the lines that hold only "N/A", with or without a reason, where another line
     gives an answer; any other text as it is. A field printed in several rows has a line for each row without
     an answer (numbered_fields.py), and "N/A" there is no part of the answer the other rows give. A
-    placeholder line stays, as that row is still open."""
+    placeholder line stays, as that row is still open, and so does one that says that the information is not
+    known (not_known), which gives no answer either."""
     lines = [line for line in text.split("\n") if line.strip()]
     kept = [line for line in lines if not declined(line)]
-    return "\n".join(kept) if len(kept) < len(lines) and not all(map(is_placeholder, kept)) else text
+    answered = any(not is_placeholder(line) and not not_known(line) for line in kept)
+    return "\n".join(kept) if answered and len(kept) < len(lines) else text
 
 
 def gives_reason(text: str) -> bool:

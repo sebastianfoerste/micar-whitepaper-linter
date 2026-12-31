@@ -1036,3 +1036,29 @@ def test_a_json_draft_cannot_supply_numbered_fields(tmp_path):
     report = _json(tmp_path, OTHER, {"crypto_asset": "Synthetic text."}, numbered_fields=_complete(OTHER))
     assert RULE_ID in {rule.rule_id for rule in report.not_run}
     assert not any(f.rule.rule_id == RULE_ID for f in report.findings)
+
+
+# --- Fields that say that the information is not known ----------------------------------------------------
+
+
+@pytest.mark.parametrize("answer", ["Unknown", "Unknown at this time", "No information available"])
+def test_unknown_gives_no_register_data(answer):
+    status, issues = _check(_with(_complete(OTHER), A_1=answer), OTHER)
+    assert status == "review"
+    assert issues[0] == (
+        "Field A.1 (Name) says that the information is not known; item 2 of the Annex to Delegated Regulation "
+        "(EU) 2025/421 is listed without \u201cwhere available\u201d."
+    )
+    german = _check(_with(_complete(OTHER), A_1=answer), OTHER, de=True)[1][0]
+    assert german.startswith("Feld A.1 gibt an, dass die Angabe nicht bekannt ist; Nr. 2 des Anhangs")
+    # In a field with a data type or closed list ITS.FIELD_FORMATS or ITS.CODE_LISTS reports the answer.
+    before = _check(_complete(OTHER), OTHER)
+    for field in ("F_4", "F_9", "F_10", "F_18"):
+        assert _check(_with(_complete(OTHER), **{field: answer}), OTHER) == before, field
+
+
+def test_an_unknown_issuer_other_than_the_offeror_is_still_the_one_checked():
+    # B.1 gives neither value; "Unknown" in B.2 still says that there is another issuer.
+    answers = _with(_complete(OTHER), B_1="Synthetic", B_2="Unknown")
+    issues = _check(answers, OTHER)[1]
+    assert any(issue.startswith("Field B.2 (Name) says that the information is not known") for issue in issues)

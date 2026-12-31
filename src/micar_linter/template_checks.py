@@ -23,6 +23,7 @@ from micar_linter.placeholders import (
     declined,
     is_not_applicable,
     is_placeholder,
+    not_known,
     not_stated,
     opens_not_applicable,
 )
@@ -818,14 +819,23 @@ def field_type_issues(
             continue
         present += 1
         text = tagged.get(number, str(answers[number]))
+        given = False
         for line in text.split("\n"):
             answer = strip_name(line, own_names)
             if _blank(answer) or opens_not_applicable(answer):
                 continue
             reason = type_issue(field, answer)
             if reason is None:
+                given = True
                 continue
             name = _field_name(number, regime, is_de)
+            if given and not_known(answer):
+                issues.append(
+                    f"In Feld {name} gibt eine Zeile an, dass die Angabe nicht bekannt ist."
+                    if is_de
+                    else f"One of the rows of field {name} says that the information is not known."
+                )
+                break
             expected = _expected(field, is_de)
             detail = _NUMBER_REASONS.get(reason) or _LEI_REASONS.get(reason)
             suffix = f": {detail[1] if is_de else detail[0]}" if detail else ""
@@ -848,18 +858,20 @@ _NO = re.compile(r"^(?:no|nein)\b", re.I)
 
 
 def _own_lines(number: str, answer: str, regime: WhitepaperType) -> list[str]:
-    """The lines of a field's answer without its English or German template name, blank and N/A lines left
-    out. "Not applicable" stays where it is the name of a code of the field (NTAV)."""
+    """The lines of a field's answer without its English or German template name, without blank and N/A lines
+    and without lines that say "Unknown" (not_known) beside another. "Not applicable" stays where it is the
+    name of a code of the field (NTAV)."""
     field = FIELD_TYPES[regime].get(number)
     own = (FIELD_NAMES[regime].get(number), field.name_de if field else None)
     names = tuple(name for name in own if name)
     lines = [strip_name(line, names) for line in answer.split("\n")]
     coded = field is not None and "NTAV" in field.codes
-    return [
+    kept = [
         line
         for line in lines
         if not _blank(line) and (not is_not_applicable(line) or (coded and _ntav(line)))
     ]
+    return [line for line in kept if not not_known(line)] or kept
 
 
 def _ntav(line: str) -> bool:
@@ -922,6 +934,8 @@ def field_flag(number: str, answer: str, regime: WhitepaperType) -> bool | None:
             return False
         return None
     for line in _own_lines(number, answer, regime):
+        if not_known(line):
+            continue  # "No information available" is no "No"
         if _is_flag(line, _TRUE) or _is_flag(line, _YES):
             return True
         if _is_flag(line, _FALSE) or _is_flag(line, _NO):
@@ -1241,11 +1255,23 @@ def _presence_issue(number: str, answer: str, is_de: bool, basis_en: str, basis_
             if is_de
             else f"Field {name} is marked not applicable; {basis_en} asks for it."
         )
+    if not_known(answer):
+        return (
+            f"Feld {name} gibt an, dass die Angabe nicht bekannt ist; {basis_de} verlangt sie."
+            if is_de
+            else f"Field {name} says that the information is not known; {basis_en} asks for it."
+        )
     return None
 
 
 def _is_indicator_answered(answer: str) -> bool:
     return bool(answer.strip()) and not is_placeholder(answer) and not declined(answer)
+
+
+def _is_indicator_disclosed(answer: str) -> bool:
+    """Whether a voluntary indicator is given, so that its source is asked for. "Unknown" gives none, although
+    its form is still checked."""
+    return _is_indicator_answered(answer) and not not_known(answer)
 
 
 def _format_issue(number: str, answer: str, is_de: bool, tagged: frozenset[str] = frozenset()) -> str | None:
@@ -1426,11 +1452,13 @@ def sustainability_issues(
         )
     if not over:
         for source_num, triggers in SUPPLEMENTARY_SOURCE_GROUPS:
-            if any(_is_indicator_answered(supplementary[t]) for t in triggers) and (
+            if any(_is_indicator_disclosed(supplementary[t]) for t in triggers) and (
                 presence := _presence_issue(source_num, supplementary[source_num], is_de, basis_en, basis_de)
             ):
                 issues.append(presence)
     for number, answer in supplementary.items():
+        if over and not_known(answer):
+            continue  # reported above
         if _is_indicator_answered(answer) and (issue := _format_issue(number, answer, is_de, read)):
             issues.append(issue)
 
@@ -1438,7 +1466,7 @@ def sustainability_issues(
     opt_basis_en = "Art. 4(3) of Delegated Regulation (EU) 2025/422"
     opt_basis_de = "Art. 4 Abs. 3 VO (EU) 2025/422"
     for source_num, triggers in OPTIONAL_SOURCE_GROUPS:
-        if any(_is_indicator_answered(optional[t]) for t in triggers) and (
+        if any(_is_indicator_disclosed(optional[t]) for t in triggers) and (
             presence := _presence_issue(source_num, optional[source_num], is_de, opt_basis_en, opt_basis_de)
         ):
             issues.append(presence)

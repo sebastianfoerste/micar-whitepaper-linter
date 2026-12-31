@@ -764,6 +764,25 @@ def test_an_indicator_marked_not_applicable_with_a_reason_is_not_given(tmp_path,
     assert _indicators(tmp_path, declined).status == "pass"
 
 
+@pytest.mark.parametrize("answer", ["Unknown", "Not known at this time", "No information available"])
+def test_an_indicator_that_says_unknown_is_not_given(tmp_path, answer):
+    # S.4 is free text, so "Unknown" passed; S.8 is an amount and is reported once.
+    for field, name in (("S.4", "Consensus Mechanism"), ("S.8", "Energy consumption")):
+        issues = _indicators(tmp_path, _with(INDICATORS, field, answer)).issues
+        said = [issue for issue in issues if issue.startswith(f"Field {field} (")]
+        assert said == [
+            f"Field {field} ({name}) says that the information is not known; Art. 4(1) of Delegated Regulation "
+            "(EU) 2025/422 asks for it."
+        ]
+    # Below the threshold S.10 is voluntary, but an answer there still has to be of its form. It discloses no
+    # indicator, so its source (S.15) is not asked for.
+    issues = _indicators(tmp_path, [*INDICATORS, ("S.10", answer)]).issues
+    assert len(issues) == 1 and issues[0].startswith("Field S.10 (")
+    # Above it each field is reported once.
+    above = _indicators(tmp_path, [*_with(INDICATORS, "S.8", "600000"), ("S.10", answer)]).issues
+    assert sum("S.10 (" in issue for issue in above) == 1
+
+
 def test_german_indicators_pass_and_report_in_german(tmp_path):
     rows = [*TABLE_2_GERMAN, *_with(INDICATORS, "S.3", "N/A")]
     finding = _finding(_numbered(tmp_path, [*TABLE_2_TYPED, *rows], german=True), "RTS.SUSTAINABILITY_INDICATORS")

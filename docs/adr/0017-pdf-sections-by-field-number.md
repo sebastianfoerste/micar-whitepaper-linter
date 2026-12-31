@@ -54,7 +54,7 @@ On the 245 papers, with the regime of the register entry stated and compared wit
 
 1. Whether the field-level checks should run on a PDF too, perhaps as Review only. That would change the decision of 2026-11-10 in ADR 0005. In a trial on the same papers the median paper had about 27 open findings with them, against 7 without.
 2. Whether the regime of the printed table should come before the wording for PDFs. ADR 0011 names the wording as the last source; this record puts the table between the declared type and the wording.
-3. Whether a numbered-field XHTML draft should also count "Not applicable, as ...", "Not available" and "Unknown" without the field name. It keeps the name today, so a part answered only in this way can pass there on the words of the template.
+3. Whether a numbered-field XHTML draft should also count "Not applicable, as ..." and "Not available" without the field name. It keeps the name today, so a part answered only in this way can pass there on the words of the template. "Unknown" and its like count without the name there too since 2026-12-31, on the user's instruction (`not_known` in `placeholders.py`; see ADR 0005); the owner has not reviewed it.
 
 ## Non-negotiables check
 

@@ -598,6 +598,124 @@ def test_a_missing_utility_statement_does_not_relieve_field_09(answer):
     assert _lint("ANNEX_I.G.P4", {**fields, "05": "Not applicable, as the token gives no access"}).status == "pass"
 
 
+UNKNOWN = ["Unknown", "Not known at this time", "Unknown, as the synthetic issuer is a network", "N/A\nUnknown", "No information could be identified in regards to this field at the time of drafting this white paper.", "Unbekannt", "Es liegen keine Informationen vor."]
+
+
+@pytest.mark.parametrize("answer", UNKNOWN)
+def test_unknown_is_no_answer(answer):
+    # "Unknown" throughout let 72 of the 74 point rules of Table 2 pass, where "N/A" left 55 under review.
+    assert field_state(answer) == "not_known"
+    finding = _lint("ANNEX_I.A.P1", {"A.1": answer})
+    assert finding.status == "review"
+    assert finding.issues == (
+        "Field A.1 (Name) says that the information is not known; the template asks for it without a condition.",
+    )
+    german = _lint("ANNEX_I.A.P2", {"A.6": "N/A", "A.2": answer}, language="de")
+    assert german.issues == (
+        "Feld A.2 gibt an, dass die Angabe nicht bekannt ist. Verlangt, weil Feld A.6 keine g\u00fcltige LEI angibt.",
+    )
+
+
+@pytest.mark.parametrize("answer", ["Unknown Labs GmbH", "Unknown\nSynthetic GmbH", "No Information Labs AG"])
+def test_a_name_that_opens_like_unknown_stays_an_answer(answer):
+    assert field_state(answer) == "answer"
+    assert _lint("ANNEX_I.A.P1", {"A.1": answer}).status == "pass"
+
+
+@pytest.mark.parametrize("answer", UNKNOWN)
+def test_unknown_does_not_relieve_the_fields_that_depend_on_it(answer):
+    finding = _lint("ANNEX_I.C.P2", {"C.1": answer, "C.2": ""})
+    assert finding.status == "missing"
+    assert "field C.1 is empty, holds only a placeholder or says only that the information is missing" in finding.issues[0]
+    utility = {"D.6": "false", "G.5": "Synthetic quality", "G.6": "false", "09": "", "05": answer}
+    assert any("field 05 gives neither true nor false" in issue for issue in _lint("ANNEX_I.G.P4", utility).issues)
+
+
+@pytest.mark.parametrize("answer", ["Unknown", "No information could be identified in regards to this field at this time.", "No information available"])
+def test_no_information_in_a_flag_is_not_the_value_false(answer):
+    # "No information ..." opens with "No", the gloss of false, which relieved Part B and the utility fields.
+    for rule_id, flag in (("ANNEX_I.B.P1", "B.1"), ("ANNEX_I.D.P4", "D.6")):
+        finding = _lint(rule_id, {flag: answer})
+        assert finding.status != "pass", rule_id
+        assert any(f"field {flag} gives neither true nor false" in issue for issue in finding.issues), rule_id
+        assert _lint(rule_id, {flag: "No"}).status == "pass"
+
+
+def test_unknown_under_another_label_is_left_to_the_point_rule(tmp_path):
+    # ITS.FIELD_FORMATS skips a field whose label is not the template's name for its number.
+    def draft(label):
+        cells = "".join(f"<tr><td>{n}</td><td>{name}</td><td>{text}</td></tr>" for n, name, text in [*((n, FIELD_NAMES[OTHER][n], t) for n, t in OTHER_PARTS), ("A.5", label, "Unknown"), ("F.10", label, "Unknown")])
+        path = tmp_path / "draft.xhtml"
+        path.write_text(f"<html><body><table>{cells}</table></body></html>", encoding="utf-8")
+        found = {f.rule.rule_id: " ".join(f.issues) for f in lint_whitepaper(load_whitepaper(path, OTHER)).findings}
+        return {rule_id for rule_id, issues in found.items() if re.search(r"A\.5.* not known|Field F\.10[^.]* not known|A\.5 .*does not hold", issues)}
+
+    assert draft("Incorporated on") == {"ANNEX_I.A.P4", "ANNEX_I.F.P2", "RTS.CLASSIFICATION_DATA"}
+    assert draft("") == {"ITS.FIELD_FORMATS"}
+
+
+def test_unknown_in_both_fields_of_an_alternative_is_no_answer():
+    issue = "point 5 asks for at least one of them."
+    for lei in ("Unknown", "N/A", ""):
+        finding = _lint("ANNEX_I.A.P5", {"A.6": lei, "A.7": "Unknown"})
+        assert finding.status == "review" and finding.issues[0].endswith(issue), lei
+    assert _lint("ANNEX_I.A.P5", {"A.6": "Unknown", "A.7": "Synthetic register 42"}).status == "pass"
+
+
+@pytest.mark.parametrize("regime", list(WhitepaperType))
+def test_unknown_in_every_field_is_reported_once_per_field(tmp_path, regime):
+    # A field with a data type or closed list goes to the type checks, any other field to its point rule, so no
+    # point passes on "Unknown" unless its fields are typed, optional or relieved.
+    names = FIELD_NAMES[regime]
+    report = _numbered(tmp_path, [(number, "Unknown") for number in names], regime)
+    typed = {**dict.fromkeys(report["ITS.FIELD_FORMATS"].issues), **dict.fromkeys(report["ITS.CODE_LISTS"].issues)}
+    for annex_point in (point for point in POINTS_BY_RULE.values() if ANNEX_REGIMES[point.annex] is regime):
+        finding = report[annex_point.rule_id]
+        for item in annex_point.items:
+            if isinstance(item, Alternative):
+                assert any(issue.startswith("None of fields ") for issue in finding.issues), annex_point.rule_id
+                continue
+            number = item.number
+            if number in FIELD_TYPES[regime]:
+                assert any(issue.startswith(f"Field {number} (") for issue in typed), number
+                assert not any("not known" in issue and f"Field {number} (" in issue for issue in finding.issues)
+            elif not item.optional and "is not required" not in " ".join(finding.issues):
+                # The table prints field 09 without a name of its own, so the draft has no row for it.
+                starts = (f"Field {number} (", f"Field {number} is empty")
+                assert any(issue.startswith(starts) for issue in finding.issues), number
+
+
+@pytest.mark.parametrize("rows", [("Unknown", "Synthetic Labs GmbH"), ("Synthetic Labs GmbH", "Unknown"), ("Unknown", "N/A", "Synthetic Labs GmbH")])
+def test_a_row_of_unknown_does_not_hide_the_answer_of_another_row(tmp_path, rows):
+    draft = _numbered(tmp_path, [*OTHER_PARTS, *(("A.1", row) for row in rows)], OTHER)
+    assert draft["ANNEX_I.A.P1"].status == "pass"
+    # Two rows that both say so were joined to "Unknown Unknown" and read as an answer.
+    for pair in (("Unknown", "Unknown"), ("Unknown", "N/A"), ("TBD", "Unknown")):
+        draft = _numbered(tmp_path, [*OTHER_PARTS, *(("A.1", row) for row in pair)], OTHER)
+        assert draft["ANNEX_I.A.P1"].status == "review", pair
+
+
+def test_a_row_of_unknown_in_a_typed_field_is_reported_beside_its_answer(tmp_path):
+    for number, value in (("F.13", DTI_CODE), ("A.6", LEI_CODE), ("F.10", "2026-03-02")):
+        for rows in ((value, "Unknown"), ("Unknown", value)):
+            draft = _numbered(tmp_path, [*OTHER_PARTS, *((number, row) for row in rows)], OTHER)
+            said = [issue for issue in draft["ITS.FIELD_FORMATS"].issues if number in issue]
+            assert said == [f"One of the rows of field {number} ({FIELD_NAMES[OTHER][number]}) says that the information is not known."]
+
+
+def test_a_row_of_unknown_keeps_the_answer_beside_a_reasoned_row(tmp_path):
+    # The reason stays in front of the first answer, so the field reads as marked not applicable, as it does
+    # without the third row; "Unknown" on a line of its own replaced the answer.
+    reason, answer = "Not applicable, as the synthetic token is new", "Synthetic Labs GmbH"
+    for rows in ((reason, "Unknown", answer), ("Unknown", reason, answer), (reason, answer, "Unknown")):
+        draft = _numbered(tmp_path, [*OTHER_PARTS, *(("A.1", row) for row in rows)], OTHER)
+        assert load_whitepaper(tmp_path / "draft.xhtml", OTHER).metadata["numbered_fields"]["A.1"] == f"{reason} {answer} Unknown"
+        assert "is marked not applicable" in draft["ANNEX_I.A.P1"].issues[0], rows
+    # Beside a row marked not applicable, the point rule of a typed field still reports that mark.
+    draft = _numbered(tmp_path, [*OTHER_PARTS, ("F.4", reason), ("F.4", "Unknown")], OTHER)
+    assert any("Field F.4 (" in i and "marked not applicable" in i for i in draft["ANNEX_I.F.P2"].issues)
+
+
 def test_a_code_in_the_reason_is_not_the_answer_of_the_field():
     # The LEI of another person and a DTI after the mark relieve nothing, and one finding tells one story.
     reasoned = f"Not applicable to the offeror; LEI of the parent: {LEI_CODE}"

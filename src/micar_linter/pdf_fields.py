@@ -31,7 +31,6 @@ from micar_linter.document import TextLine
 from micar_linter.linter import EU_LANGUAGES
 from micar_linter.numbered_fields import (
     _NAME_GOES_ON,
-    _NOT_KNOWN,
     _PART_OPENING,
     _PART_SECTIONS,
     NumberedField,
@@ -39,7 +38,7 @@ from micar_linter.numbered_fields import (
     _name_pattern,
     _with_template_label,
 )
-from micar_linter.placeholders import is_not_applicable, is_placeholder, opens_not_applicable
+from micar_linter.placeholders import is_not_applicable, is_placeholder, not_known, opens_not_applicable
 from micar_linter.template_checks import has_calendar_date
 from micar_linter.template_fields import FIELD_NAMES, field_order
 from micar_linter.template_types import (
@@ -749,11 +748,12 @@ def _contents_entry_end(lines: Sequence[str], index: int) -> int | None:
 
 def _merged(answers: Sequence[str]) -> str:
     """The answers of a number that occurs more than once as one: two copies of the template that both decline
-    ("N/A", "Not available") count as one of them, and a placeholder in one of them stays a placeholder."""
+    ("N/A", "Not available") count as one of them, and a placeholder in one of them stays a placeholder. A
+    copy that says "Unknown" follows one with an answer, or the whole would read as not known."""
     given = [answer for answer in answers if answer]
-    if all(opens_not_applicable(a) or is_placeholder(a) or _NOT_KNOWN.match(a) for a in given):
+    if all(opens_not_applicable(a) or is_placeholder(a) or not_known(a) for a in given):
         return next((answer for answer in given if is_placeholder(answer)), given[0] if given else "")
-    return "; ".join(given)
+    return "; ".join(sorted(given, key=not_known))
 
 
 def _labelled(field_id: str, text: str) -> tuple[str, str]:

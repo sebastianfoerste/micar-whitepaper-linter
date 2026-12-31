@@ -1697,9 +1697,9 @@ def _point_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     """A point rule (rules/points.py): the template fields that carry the Annex point, under the template's
     conditions (point_fields.py). It runs only on a numbered-field draft (runs_on)."""
     point = POINTS_BY_RULE[rule.rule_id]
-    answers, _ = _fields(whitepaper)
+    answers, labels = _fields(whitepaper)
     regime = ANNEX_REGIMES[point.annex]
-    status, issues, words = point_issues(point, answers, regime, whitepaper.language == "de")
+    status, issues, words = point_issues(point, answers, regime, whitepaper.language == "de", labels)
     return Finding(rule=rule, status=status, word_count=words, issues=issues)
 
 

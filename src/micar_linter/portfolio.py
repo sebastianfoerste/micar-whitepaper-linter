@@ -19,7 +19,7 @@ from micar_linter.citations import to_english
 from micar_linter.contact import extract_contact_values
 from micar_linter.lei import find_leis
 from micar_linter.linter import Report, lint_whitepaper
-from micar_linter.placeholders import is_not_applicable, is_placeholder
+from micar_linter.placeholders import declined, is_not_applicable, is_placeholder, not_known
 from micar_linter.predefined_texts import PREDEFINED_TEXTS
 from micar_linter.template_checks import extract_dti_codes
 from micar_linter.template_fields import FIELD_NAMES
@@ -94,7 +94,13 @@ def _extract_operator_profile(whitepaper: Whitepaper) -> dict[str, Any]:
         identity = op_section
         if whitepaper.metadata.get("printed_field_numbers") is True:
             lines = op_section.splitlines()
-            identity = "\n".join(line for line in lines if not line.casefold().startswith(_TOKEN_LINES))
+            # A line without an answer bears no field name (sections_from_numbered_fields), so the fields of
+            # the single token cannot be told apart there.
+            identity = "\n".join(
+                line
+                for line in lines
+                if not (line.casefold().startswith(_TOKEN_LINES) or declined(line) or not_known(line))
+            )
         section_fp = _norm_hash(identity) if _answered(identity) else None
         contact_text = op_section
 

@@ -49,7 +49,7 @@ from datetime import date
 from decimal import Decimal
 from functools import cache
 
-from micar_linter.placeholders import declined, is_placeholder
+from micar_linter.placeholders import declined, is_placeholder, not_known
 from micar_linter.predefined_texts import UTILITY_FIELD
 from micar_linter.template_checks import (
     field_codes,
@@ -203,7 +203,7 @@ def _clean_answer(answers: Mapping[str, str], number: str, regime: WhitepaperTyp
 
 
 def _is_answered(cleaned: str) -> bool:
-    return bool(cleaned) and not is_placeholder(cleaned) and not declined(cleaned)
+    return bool(cleaned) and not (is_placeholder(cleaned) or declined(cleaned) or not_known(cleaned))
 
 
 def _parse_iso(answers: Mapping[str, str], number: str, regime: WhitepaperType) -> date | None:

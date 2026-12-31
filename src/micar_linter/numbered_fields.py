@@ -23,6 +23,7 @@ from micar_linter.placeholders import (
     declined,
     is_not_applicable,
     is_placeholder,
+    not_known,
     opens_not_applicable,
     without_declined_lines,
 )
@@ -560,23 +561,23 @@ def _answers_first(field_id: str, label: str, parts: list[str], starts: list[int
     holds one and as none otherwise. A table can repeat a row per network, unit or part of an address.
 
     The printings that hold an answer follow each other. Each that holds only "N/A", with or without a reason,
-    or a placeholder comes after them on a line of its own (_LINE), the marks before the placeholders and
-    without the field's name: joined to the rest, "N/A" before an answer would read as a field marked not
-    applicable, after a date or code as part of it, and "TBD" and "N/A" together as an answer. Only a printing
-    that gives a reason ("Not applicable, as ...") before the first answer stays in front of it on the same
-    line, so a reviewer sees the field. No answer, mark or placeholder is left out, as each can carry a tagged
-    fact of its own."""
+    "Unknown" (not_known) or a placeholder comes after them on a line of its own (_LINE), the marks before the
+    placeholders and without the field's name: joined to the rest, "N/A" before an answer would read as a
+    field marked not applicable, after a date or code as part of it, and "TBD" and "N/A" together as an
+    answer. Only a printing that gives a reason ("Not applicable, as ...") before the first answer stays in
+    front of it on the same line, so a reviewer sees the field. No answer, mark or placeholder is left out, as
+    each can carry a tagged fact of its own."""
     if len(starts) < 2:
         return parts
     printings = [parts[start:end] for start, end in zip(starts, [*starts[1:], len(parts)], strict=True)]
     # The printings with an answer and those that hold nothing or the field's name alone, which is split off
     # the start of the text later.
     answers: list[str] = []
-    answered = False
+    answered = reasoned = False
     lines: list[tuple[int, list[str], str]] = []
     for printing in printings:
         text = _printed_answer(field_id, label, printing)
-        if text and is_not_applicable(text):
+        if text and (is_not_applicable(text) or not_known(text)):
             lines.append((1, printing, text))
         elif text and declined(text):
             lines.append((0, printing, text))
@@ -588,7 +589,12 @@ def _answers_first(field_id: str, label: str, parts: list[str], starts: list[int
                 if reason := next((line for line in lines if line[0] == 0), None):
                     lines.remove(reason)
                     answers.extend(reason[1])
+                    reasoned = True
             answers.extend(printing)
+    if reasoned:
+        # The line opens with the reason, so "Unknown" on a line of its own would read as all the field says.
+        answers.extend(text for _, _, text in lines if not_known(text))
+        lines = [line for line in lines if not not_known(line[2])]
     if not lines:
         return answers
     lines.sort(key=lambda line: line[0])
@@ -828,10 +834,6 @@ NO_SAFEGUARDING_FIELD_NOTE = (
 )
 
 
-# An answer that only says the value is not known; "Not available" opens as not applicable does.
-_NOT_KNOWN = re.compile(r"^(?:unknown|unbekannt)\W*$", re.I)
-
-
 def section_keys(field: NumberedField, whitepaper_type: WhitepaperType) -> tuple[str, ...]:
     """The sections a field fills by its number and, for the language, by its label, answered or not."""
     parts = _PART_SECTIONS[whitepaper_type]
@@ -855,9 +857,10 @@ def sections_from_numbered_fields(
     that hold only a placeholder, as the table prints their numbers ("A.10", "08", "I.05"),
     so a section with answered fields beside them is not read as complete.
 
-    With reasons_unanswered (a PDF, on which no point rule reads the single fields), an answer that opens by
-    saying the field does not apply and gives a reason ("Not applicable, as ..."), or that the value is not
-    known, contributes its text without the label too, and counts as not applicable for the note on a part.
+    An answer that says that the information is not known ("Unknown", not_known) contributes its text without
+    the label too, and counts with the fields marked not applicable for the note on a part. With
+    reasons_unanswered (a PDF, on which no point rule reads the single fields), so does an answer that opens
+    by saying the field does not apply and gives a reason ("Not applicable, as ...").
     """
     parts = _PART_SECTIONS[whitepaper_type]
     summary = _SUMMARY_SECTIONS[whitepaper_type]
@@ -872,8 +875,10 @@ def sections_from_numbered_fields(
 
     def declines(field: NumberedField) -> bool:
         text = field.content.strip()
-        no_value = opens_not_applicable(text) or bool(_NOT_KNOWN.match(text))
-        return reasons_unanswered and field.answered and no_value
+        return field.answered and (not_known(text) or (reasons_unanswered and opens_not_applicable(text)))
+
+    def says_unknown(field: NumberedField) -> bool:
+        return field.answered and not_known(field.content)
 
     answered_parts = {field.part for field in lettered if field.answered}
     placeholder_parts = {field.part for field in lettered if field.placeholder} - answered_parts
@@ -933,8 +938,9 @@ def sections_from_numbered_fields(
     for part in sorted({field.part for field in lettered}):
         in_part = [field for field in lettered if field.part == part]
         if all(not (field.answered or field.placeholder) or declines(field) for field in in_part):
+            unknown = " or say that the information is not known" if any(map(says_unknown, in_part)) else ""
             notes.append(
-                f"Part {part}: all {len(in_part)} numbered fields are marked not applicable. "
+                f"Part {part}: all {len(in_part)} numbered fields are marked not applicable{unknown}. "
                 "Confirm that the part does not apply."
             )
     return (
