@@ -8,7 +8,13 @@ import pytest
 
 from micar_linter.linter import lint_whitepaper
 from micar_linter.numbered_fields import extract_numbered_fields
-from micar_linter.placeholders import is_not_applicable, opens_not_applicable
+from micar_linter.placeholders import (
+    declined,
+    is_not_applicable,
+    is_placeholder,
+    not_known,
+    opens_not_applicable,
+)
 from micar_linter.whitepaper import Whitepaper, WhitepaperType, load_whitepaper
 
 PLACEHOLDERS = [
@@ -199,6 +205,137 @@ def test_an_answer_that_opens_by_saying_the_item_does_not_apply(text: str):
 )
 def test_an_answer_that_only_mentions_applicability_is_read_as_written(text: str):
     assert not opens_not_applicable(text)
+
+
+NOT_KNOWN = [
+    "Unknown",
+    "unknown.",
+    "\u201cUnknown\u201d",
+    "Not known",
+    "Not yet known",
+    "Currently unknown",
+    "Unknown at this time",
+    "Unknown, as the synthetic issuer is a network",
+    "Unknown as of now",
+    "Unknown to the offeror",
+    "Unknown (to be confirmed)",
+    "Unknown \u2013 will follow",
+    "Unknown. The offeror will add the name later.",
+    "Unbekannt",
+    "Noch nicht bekannt",
+    "Derzeit nicht bekannt.",
+    "Unbekannt, da das Netzwerk keinen Emittenten hat",
+    "No information",
+    "No information available",
+    "No information is available on this point.",
+    "No information about this field is available",
+    "No information could be identified in regards to this field at the time of drafting this white paper.",
+    "No information has been provided yet",
+    "The information is not known",
+    "Keine Informationen verfügbar",
+    "Es liegen keine Informationen zu diesem Feld vor.",
+    "Es konnten keine Informationen ermittelt werden",
+    "Unknown / N/A",
+    "Unknown\u2014will follow",
+    "Unknown at the time that this synthetic paper was drafted",
+    "There is no information available.",
+    "No information was found.",
+    "No information is available to the offeror.",
+    "No information is available as of 1 March 2027",
+    "No information could be identified in regards to this field from public sources.",
+    "No information (the network has no issuer)",
+    "It is not known.",
+    "The information is unknown.",
+    "Es sind keine Informationen verf\u00fcgbar",
+    "Hierzu liegen uns keine Informationen vor.",
+    "Keine Informationen zum jetzigen Zeitpunkt",
+    "Die Information ist nicht bekannt.",
+    "N/A\nUnknown",
+    "Unknown\nTBD",
+]
+
+
+@pytest.mark.parametrize("text", NOT_KNOWN)
+def test_an_answer_that_says_that_the_information_is_not_known(text: str):
+    assert not_known(text)
+    # It is no mark that the item does not apply, and no placeholder.
+    assert not declined(text) and not is_placeholder(text) and not is_not_applicable(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "N/A",
+        "TBD",
+        "Not available",
+        "Known",
+        "Unknown Labs GmbH",
+        "Unknown-Protocol DAO",
+        "Unknown vulnerabilities may remain in the synthetic contract",
+        "Unknown, unforeseen risks may arise",
+        "Not known to be exploitable",
+        "Unbekannte Risiken können auftreten",
+        "Unknown for its speed, the synthetic network settles in a second",
+        "No information asymmetry exists between the holders",
+        "No information on holders is stored on the ledger",
+        "No information about users can be obtained by third parties",
+        "No information is available that would point to a dispute",
+        "No information available to the offeror was left out",
+        "Keine Informationen werden an Dritte weitergegeben",
+        "The issuer was founded in 2020; its number is unknown.",
+        "No information about the token is stored off-chain, so a lost key cannot be recovered.",
+        "No information regarding this crypto-asset has been withheld by the offeror.",
+        "No information on this point has been withheld",
+        "No information is available at the date of this white paper that would point to a dispute",
+        "No information is available on this point that would suggest a dispute",
+        "No information is known at present which might point to a dispute",
+        "No information at any time leaves the wallet of the holder",
+        "No information \u2013 neither names nor addresses \u2013 is stored on the ledger",
+        "No information was provided to third parties",
+        "Unknown - and unforeseen - defects can lead to a loss",
+        "Unknown to the holder, the operator can pause the contract",
+        "Unknown.io GmbH",
+        "It is unknown at present whether synthetic computers will break the signature scheme. Tokens can be lost.",
+        "It is not known when the synthetic network will launch. A delay can reduce the value to zero.",
+        "It is not known at this stage how the tax authorities will treat the token.",
+        "No information is available at this time to suggest that the network has adverse impacts on the climate.",
+        "No information is available as of the date of this white paper indicating a conflict of interest",
+        "No information so far suggests a vulnerability in the contracts",
+        "No information was found in public sources that points to a defect",
+        "No information from third-party sources was used; the figure rests on the number of nodes.",
+        "No information is available from public sources on the energy use, so the offeror measured its nodes.",
+        "No information is available, therefore the offeror used the average of comparable networks.",
+        "Not yet known, but it will be set in a Dutch auction",
+        "Keine Informationen aus externen Quellen; der Wert beruht auf eigenen Messungen",
+        "Keine Informationen zum jetzigen Zeitpunkt, die auf Interessenkonflikte hinweisen",
+        "It is unknown whether the synthetic network will reach its target",
+        "Keine Informationen zu diesem Token werden au\u00dferhalb der Blockchain gespeichert",
+        "Keine Informationen zur Identit\u00e4t der Inhaber werden gespeichert",
+        "Keine Informationen \u2013 weder Namen noch Adressen \u2013 werden gespeichert",
+        "Unknown\nSynthetic GmbH",
+    ],
+)
+def test_an_answer_that_only_opens_like_not_known_stays_an_answer(text: str):
+    assert not not_known(text)
+
+
+@pytest.mark.parametrize(
+    "answer", ["Unknown", "Unbekannt", "No information could be identified in regards to this field at this time."]
+)
+def test_a_part_answered_unknown_does_not_pass_on_its_labels(tmp_path: Path, answer: str):
+    path = _numbered_draft(tmp_path, answer)
+    whitepaper = load_whitepaper(path, WhitepaperType.OTHER)
+    assert whitepaper.section("risks") == f"{answer}\n{answer}"
+    note = (
+        "Part I: all 2 numbered fields are marked not applicable or say that the information is not known. "
+        "Confirm that the part does not apply."
+    )
+    assert note in lint_whitepaper(whitepaper).warnings
+    # One field with an answer keeps its label, and the part is not noted.
+    whitepaper = load_whitepaper(_numbered_draft(tmp_path, answer, "Nodes can fail."), WhitepaperType.OTHER)
+    assert whitepaper.section("risks") == f"{answer}\nTechnology-related risks: Nodes can fail."
+    assert not any(warning.startswith("Part I:") for warning in lint_whitepaper(whitepaper).warnings)
 
 
 @pytest.mark.parametrize("answer", ["N/A", "entfällt", "nicht anwendbar", "k. A."])

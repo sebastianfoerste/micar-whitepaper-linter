@@ -49,7 +49,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from micar_linter.point_fields import ANSWER, EMPTY, NOT_APPLICABLE, PLACEHOLDER, field_state
+from micar_linter.point_fields import ANSWER, EMPTY, NOT_APPLICABLE, NOT_KNOWN, PLACEHOLDER, presence_state
 from micar_linter.template_checks import (
     TAGGED_VALUE_NOTE,
     field_answered,
@@ -383,6 +383,13 @@ def _absence(field: str, state: str, item: int, regime: WhitepaperType, is_de: b
             if is_de
             else (f"Field {name} holds only a placeholder such as TBD; it carries {where}.")
         )
+    if state == NOT_KNOWN:
+        return (
+            f"Feld {name} gibt an, dass die Angabe nicht bekannt ist; {where} steht ohne „sofern verfügbar“."
+            if is_de
+            else f"Field {name} says that the information is not known; {where} is listed without “where "
+            "available”."
+        )
     if state == NOT_APPLICABLE:
         if item == HOST_ITEM:
             return (
@@ -445,7 +452,9 @@ def _identifier_issues(
     that one is absent."""
     fields = (layout.dti_field, layout.ffg_field)
     texts = tuple(str(answers.get(field, "")) for field in fields)
-    answered = tuple(field_state(text) == ANSWER for text in texts)
+    answered = tuple(
+        presence_state(field, text, regime) == ANSWER for field, text in zip(fields, texts, strict=True)
+    )
     dti, ffg = (
         field_dtis(field, text, regime) if given else frozenset()
         for field, text, given in zip(fields, texts, answered, strict=True)
@@ -560,7 +569,7 @@ def _admission_issue(
             f"identifier code; {_item(8, False)} asks for the segment MIC of the trading platform where "
             "available, otherwise its operating MIC."
         ) + ("" if "ATTR" in shown else note)
-    if field_state(answer) != ANSWER:
+    if presence_state(layout.offer_field, answer, regime) != ANSWER:
         # The point rule of the Part reports an offer field that is empty, a placeholder or marked N/A.
         return None
     if codes and not mentions_trading(layout.offer_field, answer, regime):
@@ -620,10 +629,11 @@ def classification_issues(
     its Inline XBRL facts report (tag_text.tagged_values), of which only the offer field's is read.
 
     Missing when every field that carries an item given without "where available" is empty or holds only a
-    placeholder; Review when one of them is empty, a placeholder or marked not applicable, when admission to
-    trading is sought, or may be, without a market identifier code (item 8), or when the identifiers do not
-    meet Art. 3; Pass otherwise. Where a field gives an LEI, a note says that its inclusion in the GLEIF
-    database (Art. 2(b)) is not checked.
+    placeholder; Review when one of them is empty, a placeholder, marked not applicable or, in a field
+    without a data type or closed list, says that the information is not known, when admission to trading is
+    sought, or may be, without a market identifier code (item 8), or when the identifiers do not meet Art. 3;
+    Pass otherwise. Where a field gives an LEI, a note says that its inclusion in the GLEIF database
+    (Art. 2(b)) is not checked.
     """
     layout = LAYOUTS[regime]
     problems: list[str] = []
@@ -632,7 +642,7 @@ def classification_issues(
 
     def require(field: str, item: int) -> None:
         nonlocal applying, blank
-        state = field_state(str(answers.get(field, "")))
+        state = presence_state(field, str(answers.get(field, "")), regime, str(labels.get(field, "")))
         applying += 1
         if state in (EMPTY, PLACEHOLDER):
             blank += 1
@@ -642,7 +652,9 @@ def classification_issues(
     issuer = layout.issuer
     if layout.other_issuer is not None:
         differs = field_flag("B.1", str(answers.get("B.1", "")), regime)
-        named = field_state(str(answers.get(layout.other_issuer.name, ""))) == ANSWER
+        name = layout.other_issuer.name
+        # "Unknown" as the issuer's name still says that there is another issuer.
+        named = presence_state(name, str(answers.get(name, "")), regime) in (ANSWER, NOT_KNOWN)
         if differs or (differs is None and named):
             issuer = layout.other_issuer
     require(issuer.name, 2)

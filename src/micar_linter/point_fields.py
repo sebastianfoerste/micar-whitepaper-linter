@@ -49,7 +49,10 @@ or "potential" takes "not applicable" (N/A, none, a dash) as an answer (optional
 applies goes to review when it is marked not applicable. An answer that opens by saying that the item does not
 apply and may give the reason after it ("N/A, as ...", "This field does not apply.", "Not available.";
 declined in placeholders.py) is marked not applicable too: the check cannot judge the reason, so a reviewer
-does. "Not applicable" is an answer where the field's closed list holds it (NTAV).
+does. "Not applicable" is an answer where the field's closed list holds it (NTAV). An answer that says that
+the information is not known ("Unknown", "No information could be identified ..."; not_known in
+placeholders.py) goes to review in the same fields; in a field with a data type or closed list the type
+checks report it.
 Fields of an alternative pass when one of them holds an answer: the LEI or the national identifier of point 5,
 and the financial condition over three years or since registration (Table 2 A.16 and A.17, Table 3 A.14 and
 A.15, Table 4 A.22 and A.23); the template's own wording of the flag between them ("Newly established":
@@ -77,10 +80,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from micar_linter.placeholders import declined, gives_reason, is_placeholder, not_stated
-from micar_linter.template_checks import field_codes, field_flag, field_holds, names_not_applicable_code
+from micar_linter.placeholders import declined, gives_reason, is_placeholder, not_known, not_stated
+from micar_linter.template_checks import (
+    field_codes,
+    field_flag,
+    field_holds,
+    label_fits,
+    names_not_applicable_code,
+)
 from micar_linter.template_fields import FIELD_NAMES
-from micar_linter.template_types import DTI, LEI, TABLE_NUMBERS
+from micar_linter.template_types import DTI, FIELD_TYPES, LEI, TABLE_NUMBERS
 from micar_linter.whitepaper import WhitepaperType
 
 NO_LEI = "no_lei"
@@ -1020,13 +1029,14 @@ POINTS_BY_RULE: dict[str, Point] = {point.rule_id: point for points in POINTS.va
 EMPTY = "empty"
 PLACEHOLDER = "placeholder"
 NOT_APPLICABLE = "not_applicable"
+NOT_KNOWN = "not_known"
 ANSWER = "answer"
 
 
 def field_state(answer: str) -> str:
     """Whether a field is empty, holds only placeholders, is marked not applicable, with or without a reason
-    after the mark (declined), or holds an answer. An answer of several lines holds an answer when one line
-    does."""
+    after the mark (declined), says that the information is not known (not_known), or holds an answer. An
+    answer of several lines holds an answer when one line does."""
     lines = [line.strip() for line in answer.split("\n") if line.strip()]
     if not lines:
         return EMPTY
@@ -1035,7 +1045,21 @@ def field_state(answer: str) -> str:
         return PLACEHOLDER
     if declined(answer):
         return NOT_APPLICABLE
-    return ANSWER
+    return NOT_KNOWN if not_known(answer) else ANSWER
+
+
+def presence_state(number: str, answer: str, regime: WhitepaperType, label: str = "") -> str:
+    """field_state for a check of presence: "Unknown" in a field with a data type or closed list counts as an
+    answer there, because ITS.FIELD_FORMATS or ITS.CODE_LISTS reports it as not of its type. They skip a field
+    under a label that is not the template's name for its number, so there it does not count. Beside a row
+    marked not applicable, that mark is what this check reports."""
+    state = field_state(answer)
+    field = FIELD_TYPES[regime].get(number)
+    if state != NOT_KNOWN or field is None:
+        return state
+    if any(map(declined, answer.split("\n"))):
+        return NOT_APPLICABLE
+    return ANSWER if label_fits(label, (FIELD_NAMES[regime].get(number, ""), field.name_de)) else NOT_KNOWN
 
 
 def _condition_state(condition: Condition, answers: Mapping[str, str], regime: WhitepaperType) -> bool | None:
@@ -1057,7 +1081,7 @@ def _condition_state(condition: Condition, answers: Mapping[str, str], regime: W
     state = field_state(answer)
     if state == ANSWER:
         return True
-    # "Not available" says that the information is missing, not that the item does not apply.
+    # "Not available" and "Unknown" say that the information is missing, not that the item does not apply.
     return False if state == NOT_APPLICABLE and not not_stated(answer) else None
 
 
@@ -1202,6 +1226,20 @@ def _field_issue(field: _Field, is_de: bool) -> str | None:
             if is_de
             else f"Field {name} is marked not applicable.{clause}{reason}"
         )
+    if field.state == NOT_KNOWN and not field.optional:
+        if not clause:
+            return (
+                f"Feld {name} gibt an, dass die Angabe nicht bekannt ist; die Vorlage verlangt sie ohne "
+                "Bedingung."
+                if is_de
+                else f"Field {name} says that the information is not known; the template asks for it "
+                "without a condition."
+            )
+        return (
+            f"Feld {name} gibt an, dass die Angabe nicht bekannt ist.{clause}"
+            if is_de
+            else f"Field {name} says that the information is not known.{clause}"
+        )
     return None
 
 
@@ -1226,14 +1264,19 @@ def _relief_note(name: str, condition: Condition, is_de: bool) -> str:
 
 
 def point_issues(
-    point: Point, answers: Mapping[str, str], regime: WhitepaperType, is_de: bool
+    point: Point,
+    answers: Mapping[str, str],
+    regime: WhitepaperType,
+    is_de: bool,
+    labels: Mapping[str, str] | None = None,
 ) -> tuple[str, tuple[str, ...], int]:
-    """Check the fields of a point in a numbered-field draft: (status, issues, word count).
+    """Check the fields of a point in a numbered-field draft: (status, issues, word count). ``labels`` holds
+    the label each field bears in the draft, which decides whether the type checks read it (presence_state).
 
     Missing when every field that applies is empty or holds only placeholders; Review when one of them is
-    empty, holds only a placeholder, or is marked not applicable without the template allowing it, or when no
-    field of an alternative holds an answer; Pass otherwise. A field relieved by its condition is not checked;
-    a note names the condition.
+    empty or holds only a placeholder, when one is marked not applicable or says that the information is not
+    known where the template allows no "N/A", or when no field of an alternative holds an answer; Pass
+    otherwise. A field relieved by its condition is not checked; a note names the condition.
     """
     problems: list[str] = []
     notes: list[str] = []
@@ -1241,7 +1284,7 @@ def point_issues(
     blank = 0
     words = 0
 
-    def read(item: PointField) -> _Field | None:
+    def read(item: PointField, either: bool = False) -> _Field | None:
         nonlocal words
         name = _name(item.number, regime, is_de)
         holding: list[Condition] = []
@@ -1254,14 +1297,16 @@ def point_issues(
             (holding if state else unknown).append(condition)
         answer = str(answers.get(item.number, ""))
         words += len(answer.split())
-        state = field_state(answer)
+        # Where one of two fields is enough, a typed one that says "Unknown" is no answer either.
+        label = str((labels or {}).get(item.number, ""))
+        state = field_state(answer) if either else presence_state(item.number, answer, regime, label)
         if state == NOT_APPLICABLE and names_not_applicable_code(item.number, answer, regime):
             state = ANSWER
         return _Field(item.number, name, state, item.optional, gives_reason(answer), holding, unknown)
 
     for item in point.items:
         if isinstance(item, Alternative):
-            members = [field for field in map(read, item.fields) if field is not None]
+            members = [field for member in item.fields if (field := read(member, True)) is not None]
             if not members:
                 continue
             applying += 1

@@ -457,10 +457,20 @@ def test_two_answers_of_one_number_stay_apart():
     read = _read(["A.1 Name", "Quillmoor", "A.2 Legal form", "GmbH", "A.2 Legal form", "Company", "A.3 Registered address"])
     assert read["A.1"][1] == "Quillmoor"
     assert read["A.2"][1] == "GmbH; Company"
+    # "Unknown" in front would make the whole read as not known.
+    read = _read(["A.1 Name", "Quillmoor", "A.2 Legal form", "Unknown", "A.2 Legal form", "GmbH", "A.3 Registered address"])
+    assert read["A.2"][1] == "GmbH; Unknown"
 
 
 @pytest.mark.parametrize(
-    "answer", ["Not applicable, as the token is only admitted to trading", "Not available", "Unknown", "Not available."]
+    "answer",
+    [
+        "Not applicable, as the token is only admitted to trading",
+        "Not available",
+        "Unknown",
+        "Not available.",
+        "No information could be identified in regards to this field",
+    ],
 )
 def test_answers_that_only_decline_do_not_pass_on_the_field_names(tmp_path: Path, answer: str):
     declined = [(n, name, answer if n[0] in "ABCEG" else text) for n, name, text in _paper()]
@@ -952,6 +962,15 @@ def test_a_portfolio_compares_the_operator_and_not_the_reason_for_each_paper(tmp
     _pdf(tmp_path / "Corvane.pdf", _lines(_paper(C_2="AG of another operator")))
     kinds = {finding["check_id"] for finding in build_portfolio_report(tmp_path)["cross_file_findings"]}
     assert "OPERATOR_SECTION_DIVERGENCE" in kinds
+
+
+@pytest.mark.parametrize("answer", ["N/A", "Unknown", "No information could be identified in regards to this field"])
+def test_a_portfolio_leaves_out_a_token_field_without_an_answer(tmp_path: Path, answer: str):
+    # Such a line bears no field name, by which the fields of the single token are left out.
+    _pdf(tmp_path / "a.pdf", _lines(_paper()))
+    _pdf(tmp_path / "b.pdf", _lines(_paper(C_13=answer)))
+    kinds = {finding["check_id"] for finding in build_portfolio_report(tmp_path)["cross_file_findings"]}
+    assert "OPERATOR_SECTION_DIVERGENCE" not in kinds
 
 
 # The first-page statement in the characters a publisher may set it in, and the omission confirmation of the
