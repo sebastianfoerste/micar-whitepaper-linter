@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0 - 2026-12-31
+
 ### Upgrading
 
 - Expect different results on the same draft. 1.4.0 and this version were run locally, each with the regime of the register entry, on 429 white papers from ESMA's interim register (nothing committed). The median number of open blockers per paper rises from 6 to 19 on 184 numbered-field XHTML papers (more in 153 papers, fewer in 2) and falls from 11 to 5 on 245 PDFs (fewer in 239, more in 2). The counts are machine flags, not verdicts on those papers, and the two groups do not compare with each other: the point rules and the field-only template rules do not run on a PDF.
