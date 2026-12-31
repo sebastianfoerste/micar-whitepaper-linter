@@ -96,14 +96,16 @@ _GOES_ON = (
 _TIME = (
     r"(?:at\s+(?:present|(?:the|this)\s+(?:(?:current|present)\s+)?(?:date|moment|point|stage|time))"
     r"|as\s+(?:of|yet)|for\s+(?:now|the\s+(?:moment|present|time\s+being))|so\s+far|until|yet"
+    r"|(?:during(?:\s+the)?|when|while)\s+(?:drafting|drawing\s+up|preparation|preparing|writing)"
     rf"|bislang|bisher|derzeit|zurzeit|zur\s+zeit|zum\s+(?:\w+\s+)?(?:stichtag|zeitpunkt))\b{_GOES_ON}"
 )
-_NO_MORE = (
-    rf"(?=\W*$|\s*[.;](?!\w)|{_DASH}(?!.*{_DASH})|\s*\([^)]*\)\W*$|\s*/\s*n/?a\b"
-    r"|,\s+(?:as|da)\b|,?\s+(?:as\s+(?:it|no|the|there|this)|because|due|since|weil)\b"
-    rf"|,?\s+{_TIME}"
-    rf"|(?<!information)(?<!informationen)\s+(?:aus|from|in)\s+(?:[\w-]+\s+){{0,3}}(?:quellen|sources)"
-    rf"(?:\W*$|\s*[.;](?!\w)|,?\s+{_TIME}))"
+_ENDS = rf"\W*$|\s*[.;](?!\w)|{_DASH}(?!.*{_DASH})|\s*\([^)]*\)\W*$|\s*/\s*n/?a\b"
+_REASON = r",\s+(?:as|da)\b|,?\s+(?:as\s+(?:it|no|the|there|this)|because|due|since|weil)\b"
+_WHEN = (
+    rf",?\s+{_TIME}"
+    rf"|(?<!information)(?<!informationen)\s+(?:aus|based\s+on|from|in)\s+(?:[\w-]+\s+){{0,3}}"
+    r"(?:information|quellen|sources)"
+    rf"(?:\W*$|\s*[.;](?!\w)|,?\s+{_TIME})"
 )
 _FIELD = (
     r"(?:\s+(?:(?:about|concerning|for|on|regarding|(?:in|with)\s+(?:regards?|relation|respect)\s+to"
@@ -112,11 +114,11 @@ _FIELD = (
 )
 _TO_WHOM = r"(?:\s+to\s+(?:us|the\s+(?:applicant|drafters?|issuer|offeror|operator)))?"
 _KEINE = r"keine\s+informationen"
-_NOT_KNOWN = re.compile(
-    r"^\W*(?:"
+_SAYS_UNKNOWN = (
+    r"(?:"
     # "Unknown", "Not yet known", "Unknown to the issuer", "Noch nicht bekannt"
     r"(?:(?:currently|presently|derzeit|bislang|bisher)\s+)?"
-    r"(?:unknown|not\s+(?:(?:currently|yet)\s+)?known|unbekannt|(?:(?:derzeit|noch)\s+)*nicht\s+bekannt)"
+    r"(?:unknown|not\s+(?:(?:currently|yet)\s+)?known|unbekannt|(?:(?:derzeit|noch)\s+){0,2}nicht\s+bekannt)"
     # "No information available", "There is no information on this field", "No information could be identified
     # in regards to this field at the time of drafting"
     rf"|(?:there\s+(?:is|was)\s+(?:currently\s+)?)?no\s+information{_FIELD}"
@@ -126,18 +128,33 @@ _NOT_KNOWN = re.compile(
     r"|(?:(?:the|this)\s+)?information\s+(?:(?:is|was)\s+)?(?:(?:currently\s+)?unknown"
     r"|not\s+(?:(?:currently|yet)\s+)?(?:available|known))"
     r"|(?:it|this)\s+is\s+(?:(?:currently\s+)?unknown|not\s+(?:(?:currently|yet)\s+)?known)"
+    # "Could not be found while drafting this white paper"
+    r"|(?:(?:it|this|(?:the|this)\s+information)\s+)?could\s+not\s+be"
+    r"\s+(?:ascertained|determined|found|identified|obtained)"
+    r"|(?:(?:dies|es)\s+)?konnten?\s+(?:(?:bislang|bisher|derzeit)\s+)?nicht"
+    r"\s+(?:ermittelt|festgestellt|gefunden|identifiziert)\s+werden"
     # "Keine Informationen verfügbar", "Es sind keine Informationen vorhanden", "Hierzu liegen keine
     # Informationen vor", "Die Information ist nicht bekannt"
     rf"|(?:keine\s+information|(?:(?:es|hierzu|dazu)\s+(?:sind|waren)\s+(?:derzeit\s+)?)?{_KEINE}){_FIELD}"
     r"(?:\s+(?:bekannt|ermittelt|gefunden|verf(?:ü|ue)gbar|vorhanden))?"
-    rf"|(?:(?:es|hierzu|dazu)\s+)?(?:liegen|lagen)\s+(?:(?:uns|hierzu|dazu|derzeit|noch)\s+)*{_KEINE}{_FIELD}\s+vor"
+    rf"|(?:(?:es|hierzu|dazu)\s+)?(?:liegen|lagen)\s+(?:(?:uns|hierzu|dazu|derzeit|noch)\s+){{0,3}}{_KEINE}{_FIELD}\s+vor"
     rf"|(?:(?:es|hierzu|dazu)\s+)?konnten\s+{_KEINE}{_FIELD}\s+(?:ermittelt|gefunden)(?:\s+werden)?"
     r"|(?:(?:die|diese)\s+)?information(?:en)?\s+(?:ist|sind)\s+(?:unbekannt"
-    r"|(?:(?:derzeit|noch)\s+)*nicht\s+(?:bekannt|verf(?:ü|ue)gbar))"
-    rf"){_FIELD}{_TO_WHOM}{_NO_MORE}",
+    r"|(?:(?:derzeit|noch)\s+){0,2}nicht\s+(?:bekannt|verf(?:ü|ue)gbar))"
+    rf"){_FIELD}{_TO_WHOM}"
+)
+# "Cannot be determined" says so too, but only alone or with a time: with a reason, an "until" or a sentence
+# after it, it can be the answer ("Cannot be determined yet, as the price results from an auction").
+_CANNOT_BE = (
+    r"(?:(?:it|this|(?:the|this)\s+information)\s+)?can\s?not\s+be"
+    rf"\s+(?:ascertained|determined|found|identified){_FIELD}"
+)
+_NOT_KNOWN = re.compile(
+    rf"^\W*(?:{_SAYS_UNKNOWN}(?={_ENDS}|{_REASON}|{_WHEN})"
+    rf"|{_CANNOT_BE}(?!.*\b(?:as(?!\s+(?:at|of|yet)\b)|because|da|due|given|since|until|weil)\b)"
+    rf"(?=\W*$|,?\s+{_TIME}[^.;]*\W*$))",
     re.I,
 )
-
 
 def opens_not_applicable(text: str) -> bool:
     """True if the text is not applicable (is_not_applicable) or opens by saying so before a reason: "N/A -

@@ -46,6 +46,7 @@ from micar_linter.rules.marketing import (
 )
 from micar_linter.rules.points import POINT_RULE_IDS
 from micar_linter.signoff import Acknowledgement
+from micar_linter.sub_headings import without_sub_headings
 from micar_linter.tag_text import tag_text_issues, tagged_values
 from micar_linter.template_checks import (
     TAGGED_VALUE_NOTE,
@@ -1508,14 +1509,16 @@ def not_run_note(not_run: tuple[Rule, ...], is_de: bool, printed: bool = False) 
 
 def _answers(whitepaper: Whitepaper) -> dict[str, str] | None:
     """The answers of a numbered-field draft, or None for a draft without field numbers. Of a field printed in
-    several rows, the rows that say only "N/A" are left out where another answers (without_declined_lines);
-    _tag_text_finding reads all rows, as each can carry a tagged fact."""
+    several rows, the rows that say only "N/A" are left out where another answers (without_declined_lines),
+    and a field that says only "N/A" or "Unknown" under its sub-headings reads as that mark
+    (without_sub_headings); _tag_text_finding reads all text, as each row and cell can carry a tagged fact."""
     answers = whitepaper.metadata.get("numbered_fields")
     if not isinstance(answers, dict):
         return None
+    marks = {number: without_sub_headings(str(text)) for number, text in answers.items()}
     return {
-        number: without_declined_lines(answer) if "\n" in (answer := str(text)) else answer
-        for number, text in answers.items()
+        number: without_declined_lines(answer) if "\n" in answer else answer
+        for number, answer in marks.items()
     }
 
 

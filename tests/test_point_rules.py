@@ -527,7 +527,6 @@ REASON_NOTE = "The check does not judge a reason given with the mark; a reviewer
         "k. A. (folgt nicht)",
         "K.A. Wird nachgereicht",
         "N.A. No name has been chosen",
-        "N.A. N.A.",
         "Entf\u00e4llt, da nicht vorhanden",
         "Nicht anwendbar: siehe Feld A.6",
         "N/A\nNot applicable, as above",
@@ -541,6 +540,15 @@ def test_a_reason_after_not_applicable_is_no_answer(answer):
     assert finding.issues == (
         "Field A.1 (Name) is marked not applicable; the template asks for it without a condition. " + REASON_NOTE,
     )
+
+
+def test_a_repeated_mark_is_no_reason():
+    # The second mark is no name behind initials and no reason, so the finding has no note on one.
+    for answer in ("N.A. N.A.", "Not applicable. Not applicable. Not applicable."):
+        finding = _lint("ANNEX_I.A.P1", {"A.1": answer})
+        assert finding.issues == (
+            "Field A.1 (Name) is marked not applicable; the template asks for it without a condition.",
+        ), answer
 
 
 @pytest.mark.parametrize(
