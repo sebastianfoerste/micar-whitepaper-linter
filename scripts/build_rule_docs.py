@@ -2478,7 +2478,11 @@ def _point_status_logic(rule: Rule) -> str:
         "information could be identified …”), goes to Review in the same fields; in a field with a data type or "
         "closed list that bears the template's name or no label, "
         '<a href="ITS.FIELD_FORMATS.html">ITS.FIELD_FORMATS</a> or <a href="ITS.CODE_LISTS.html">ITS.CODE_LISTS</a> '
-        "reports it instead. Also under Review: no field of an alternative holds an answer. A field that "
+        "reports it instead. A field that prints sub-headings (“Identity”, “Business address”, “Function”) and says "
+        "under none of them more than “not applicable”, that the information is not known, or a placeholder is read as "
+        "that mark alone, and one with nothing under its sub-headings as empty; with an answer under one of them the "
+        "whole field counts as answered unless its text opens with such words, and the finding does not name its open "
+        "parts. Also under Review: no field of an alternative holds an answer. A field that "
         "applies only under a condition is checked as applying when the draft does not show the condition (a flag "
         "that is neither true nor false, a code field without a template code). The finding names each field by its "
         "number and, in English, the template's name.</li>"

@@ -27,6 +27,7 @@ from micar_linter.placeholders import (
     opens_not_applicable,
     without_declined_lines,
 )
+from micar_linter.sub_headings import without_sub_headings
 from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.whitepaper import WhitepaperType
 from micar_linter.xhtml_parser import element_text, parse_html, text_fragments
@@ -861,7 +862,8 @@ def sections_from_numbered_fields(
     An answer that says that the information is not known ("Unknown", not_known) contributes its text without
     the label too, and counts with the fields marked not applicable for the note on a part. With
     reasons_unanswered (a PDF, on which no point rule reads the single fields), so does an answer that opens
-    by saying the field does not apply and gives a reason ("Not applicable, as ...").
+    by saying the field does not apply and gives a reason ("Not applicable, as ..."). A field that prints
+    sub-headings and says only such things under them counts as they do (without_sub_headings).
     """
     parts = _PART_SECTIONS[whitepaper_type]
     summary = _SUMMARY_SECTIONS[whitepaper_type]
@@ -869,6 +871,7 @@ def sections_from_numbered_fields(
     merged_layout = labels_run_into_answers(fields)
     has_leading_fields = any(field.field_id in summary and field.content.strip() for field in fields)
     fields = [_with_template_label(field) for field in fields]
+    fields = [replace(field, content=without_sub_headings(field.content)) for field in fields]
     if not reasons_unanswered:
         # The lines of a PDF are those of its layout, not the rows of a table.
         fields = [replace(field, content=without_declined_lines(field.content)) for field in fields]
