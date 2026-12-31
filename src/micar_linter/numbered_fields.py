@@ -593,6 +593,7 @@ def _answers_first(field_id: str, label: str, parts: list[str], starts: list[int
             answers.extend(printing)
     if reasoned:
         # The line opens with the reason, so "Unknown" on a line of its own would read as all the field says.
+        # The type checks skip the whole line, as they do without the "Unknown" row.
         answers.extend(text for _, _, text in lines if not_known(text))
         lines = [line for line in lines if not not_known(line[2])]
     if not lines:

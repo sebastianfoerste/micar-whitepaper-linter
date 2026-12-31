@@ -820,22 +820,27 @@ def field_type_issues(
         present += 1
         text = tagged.get(number, str(answers[number]))
         given = False
+        name = _field_name(number, regime, is_de)
         for line in text.split("\n"):
             answer = strip_name(line, own_names)
             if _blank(answer) or opens_not_applicable(answer):
                 continue
             reason = type_issue(field, answer)
+            if not_known(answer) and (given or reason is None):
+                # Beside a row of the type, or with a code of someone else after it ("Unknown; the parent's
+                # LEI is ..."), which is not the field's answer (field_holds).
+                english = f"One of the rows of field {name}" if given else f"Field {name}"
+                issues.append(
+                    f"In Feld {name} gibt eine Zeile an, dass die Angabe nicht bekannt ist."
+                    if is_de and given
+                    else f"Feld {name} gibt an, dass die Angabe nicht bekannt ist."
+                    if is_de
+                    else f"{english} says that the information is not known."
+                )
+                break
             if reason is None:
                 given = True
                 continue
-            name = _field_name(number, regime, is_de)
-            if given and not_known(answer):
-                issues.append(
-                    f"In Feld {name} gibt eine Zeile an, dass die Angabe nicht bekannt ist."
-                    if is_de
-                    else f"One of the rows of field {name} says that the information is not known."
-                )
-                break
             expected = _expected(field, is_de)
             detail = _NUMBER_REASONS.get(reason) or _LEI_REASONS.get(reason)
             suffix = f": {detail[1] if is_de else detail[0]}" if detail else ""
@@ -889,13 +894,13 @@ def names_not_applicable_code(number: str, answer: str, regime: WhitepaperType) 
 def field_holds(number: str, kind: str, answer: str, regime: WhitepaperType) -> bool:
     """True if the field gives a code of the kind (LEI or DTI) that passes its format check, with valid check
     digits for an LEI: a template field filled in "only if an LEI [a DTI] is not provided" then does not
-    apply. A code in the reason after a not-applicable mark ("N/A; the parent's LEI is ...") is not the
-    field's answer."""
+    apply. A code in the text after a not-applicable mark ("N/A; the parent's LEI is ...") or after "Unknown"
+    (not_known) is not the field's answer."""
     field = FieldType(kind, "")
     return any(
         type_issue(field, line) is None
         for line in _own_lines(number, answer, regime)
-        if not opens_not_applicable(line)
+        if not opens_not_applicable(line) and not not_known(line)
     )
 
 
@@ -905,15 +910,15 @@ _PRINTED_DTI = re.compile(rf"(?<![A-Za-z0-9]){_DTI_FORM}(?![A-Za-z0-9])", re.I)
 
 
 def field_dtis(number: str, answer: str, regime: WhitepaperType) -> frozenset[str]:
-    """Every code in the form of a DTI that a field holds, in capitals, the rows it marks not applicable left
-    out. Unlike field_holds and extract_dti_codes it asks for no layout: a code in a sentence, after a
-    network's name and a dash or beside a mistyped one is held all the same, so an issue never says of such a
-    field that it holds none, and no code of a list is overlooked. Whether the answer as a whole has the form
-    the template asks for is ITS.FIELD_FORMATS'."""
+    """Every code in the form of a DTI that a field holds, in capitals, the rows it marks not applicable or
+    not known left out. Unlike field_holds and extract_dti_codes it asks for no layout: a code in a sentence,
+    after a network's name and a dash or beside a mistyped one is held all the same, so an issue never says of
+    such a field that it holds none, and no code of a list is overlooked. Whether the answer as a whole has
+    the form the template asks for is ITS.FIELD_FORMATS'."""
     return frozenset(
         code.upper()
         for line in _own_lines(number, answer, regime)
-        if not opens_not_applicable(line)
+        if not opens_not_applicable(line) and not not_known(line)
         for code in _PRINTED_DTI.findall(line)
     )
 

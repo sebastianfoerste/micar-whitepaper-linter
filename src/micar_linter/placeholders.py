@@ -81,24 +81,29 @@ _NOT_STATED = re.compile(
 
 # An answer that says only that the information is not known. A sentence that goes on is one that answers
 # the field: "Unknown vulnerabilities may remain", "Not known to be exploitable", "No information about the
-# token is stored off-chain", "No information is available that would point to a dispute". So the words must
-# be followed by nothing, a new sentence, a last remark in brackets or after a dash, a reason, a time or the
-# sources searched.
+# token is stored off-chain", "No information is available, so the offeror measured its own nodes". So the
+# words must be followed by nothing, a new sentence, a last remark in brackets or after a dash, a reason, a
+# time or the sources searched, and after a time by no clause that says what is open or what nothing points to
+# (_GOES_ON): "It is unknown at present whether ...", "No information is available to date that suggests ...".
 _DASH = r"(?:\s+[-\u2013]\s|\s*\u2014)"
-_THAT_WOULD = (
-    r"(?![^.;]*\b(?:that|which)\s+(?:\w+\s+)?(?:contradicts?|could|gives?|indicates?|may|might|points?|shows?"
-    r"|suggests?|would)\b)"
+_GOES_ON = (
+    r"(?![^.;]*(?:(?<!time )(?<!date on )\b(?:that|which)\b(?!\s+time\b)"
+    r"|\b(?:how|if|what|when|where|whether|who|whose|why|ob|dass|wann|welche\w*|wie)\b"
+    r"|\bto\s+(?:believe|expect|indicate|show|suggest|support)\b"
+    r"|\b(?:contradict|indicat|point|show|suggest|hindeut|hinweis)(?:s|e[ns]?|ed|ing|end)?\b"
+    r"|,\s+(?:das|der|die)\b))"
 )
 _TIME = (
-    rf"(?:at\s+(?:present|(?:the|this)\s+(?:(?:current|present)\s+)?(?:date|moment|point|stage|time)){_THAT_WOULD}"
-    rf"|as\s+(?:of|yet){_THAT_WOULD}|for\s+(?:now|the\s+(?:moment|present|time\s+being))|so\s+far|until|when|yet"
-    r"|bislang|bisher|derzeit|zurzeit|zur\s+zeit|zum\s+(?:\w+\s+)?(?:stichtag|zeitpunkt))"
+    r"(?:at\s+(?:present|(?:the|this)\s+(?:(?:current|present)\s+)?(?:date|moment|point|stage|time))"
+    r"|as\s+(?:of|yet)|for\s+(?:now|the\s+(?:moment|present|time\s+being))|so\s+far|until|yet"
+    rf"|bislang|bisher|derzeit|zurzeit|zur\s+zeit|zum\s+(?:\w+\s+)?(?:stichtag|zeitpunkt))\b{_GOES_ON}"
 )
 _NO_MORE = (
     rf"(?=\W*$|\s*[.;](?!\w)|{_DASH}(?!.*{_DASH})|\s*\([^)]*\)\W*$|\s*/\s*n/?a\b"
-    r"|,\s+(?:aber|as|but|da|daher|hence|so|therefore)\b"
-    rf"|,?\s+(?:{_TIME}|as\s+(?:it|no|the|there|this)|because|due|since|weil)\b"
-    r"|\s+(?:aus|from|in)\s+(?:[\w-]+\s+){0,3}(?:quellen|sources)\b)"
+    r"|,\s+(?:as|da)\b|,?\s+(?:as\s+(?:it|no|the|there|this)|because|due|since|weil)\b"
+    rf"|,?\s+{_TIME}"
+    rf"|(?<!information)(?<!informationen)\s+(?:aus|from|in)\s+(?:[\w-]+\s+){{0,3}}(?:quellen|sources)"
+    rf"(?:\W*$|\s*[.;](?!\w)|,?\s+{_TIME}))"
 )
 _FIELD = (
     r"(?:\s+(?:(?:about|concerning|for|on|regarding|(?:in|with)\s+(?:regards?|relation|respect)\s+to"
@@ -170,7 +175,8 @@ def not_known(text: str) -> bool:
     Such an answer gives no information, but unlike "N/A" it does not say that the item does not apply, so it
     is no declined answer and relieves no other field. The type checks report it in a field with a data type
     or closed list; the point rules, RTS.CLASSIFICATION_DATA and RTS.SUSTAINABILITY_INDICATORS in the others.
-    Only common wordings are recognised, and none that stands in the middle of an answer.
+    Only common wordings are recognised, and none that stands in the middle of an answer. A new sentence after
+    the words is read as a remark, as it is after "N/A", also where it holds the answer.
     """
     lines = _answer_lines(text)
     unknown = [bool(_NOT_KNOWN.match(line)) for line in lines]

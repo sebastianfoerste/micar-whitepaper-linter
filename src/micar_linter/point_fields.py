@@ -1274,9 +1274,9 @@ def point_issues(
     the label each field bears in the draft, which decides whether the type checks read it (presence_state).
 
     Missing when every field that applies is empty or holds only placeholders; Review when one of them is
-    empty, holds only a placeholder, is marked not applicable without the template allowing it, or says that
-    the information is not known, or when no field of an alternative holds an answer; Pass otherwise. A field
-    relieved by its condition is not checked; a note names the condition.
+    empty or holds only a placeholder, when one is marked not applicable or says that the information is not
+    known where the template allows no "N/A", or when no field of an alternative holds an answer; Pass
+    otherwise. A field relieved by its condition is not checked; a note names the condition.
     """
     problems: list[str] = []
     notes: list[str] = []

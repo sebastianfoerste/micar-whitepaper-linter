@@ -722,8 +722,20 @@ def test_a_code_in_the_reason_is_not_the_answer_of_the_field():
     assert _lint("ANNEX_I.A.P2", {"A.6": reasoned, "A.2": ""}).status == "missing"
     identifier = _lint("ANNEX_I.A.P5", {"A.6": reasoned, "A.7": ""})
     assert identifier.status == "review" and not any("gives an LEI" in issue for issue in identifier.issues)
-    named = _lint("ANNEX_I.D.P1", {"D.1": "Synthetic project", "D.2": "", "D.3": "", "F.13": f"Not available: {DTI_CODE}"})
-    assert named.status == "review"
+    for opening in ("Not available:", "Unknown;"):
+        named = _lint("ANNEX_I.D.P1", {"D.1": "Synthetic project", "D.2": "", "D.3": "", "F.13": f"{opening} {DTI_CODE}"})
+        assert named.status == "review", opening
+
+
+@pytest.mark.parametrize("opening", ["Unknown to the offeror. LEI of the parent company:", "Not yet known; the LEI of the parent is"])
+def test_a_code_after_unknown_is_not_the_answer_of_the_field(tmp_path, opening):
+    answer = f"{opening} {LEI_CODE}"
+    assert _lint("ANNEX_I.A.P2", {"A.6": answer, "A.2": ""}).status == "missing"
+    identifier = _lint("ANNEX_I.A.P5", {"A.6": answer, "A.7": "Unknown"})
+    assert identifier.status == "review" and not any("gives an LEI" in issue for issue in identifier.issues)
+    draft = _numbered(tmp_path, [*OTHER_PARTS, ("A.6", answer)], OTHER)
+    said = [issue for issue in draft["ITS.FIELD_FORMATS"].issues if "A.6" in issue]
+    assert said == ["Field A.6 (Legal entity identifier) says that the information is not known."]
 
 
 @pytest.mark.parametrize("answer", ["NTAV", "Not applicable", "Not applicable - no subscription phase", "Nicht zutreffend, keine Zeichnung"])

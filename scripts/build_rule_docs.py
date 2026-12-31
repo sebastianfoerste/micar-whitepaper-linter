@@ -1852,7 +1852,8 @@ def _template_status_logic(rule: Rule) -> str:
             "a placeholder and an answer marked not applicable, also with a reason after the mark (\u201cN/A \u2013 "
             "no cap\u201d, \u201cThis field does not apply.\u201d, \u201cNot available.\u201d), are not checked here; "
             "the other rules report missing answers. \u201cUnknown\u201d is checked, and no field takes it as a value. The finding names the field and the expected type, never the "
-            "answer.</li>"
+            "answer; where one row of the field says \u201cUnknown\u201d beside a row that holds the type, or a code "
+            "follows such words (\u201cUnknown; the parent\u2019s LEI is \u2026\u201d), it names the field only.</li>"
             f"{no_fields}<li><strong>Pass</strong>: every such field the draft carries holds its type.</li></ul>"
             f"<p>The fields {what}, from the form column of each table:</p>{_typed_fields_html(code_lists)}"
         )
