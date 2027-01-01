@@ -33,7 +33,13 @@ FORMAT_GATE_RULES = frozenset({"COMMON.IXBRL_TAGGING"})
 # These rules read every section; Rule.section only anchors their findings (ADR 0007 for the LEI rules,
 # rules/future_value.py). docs/playground/model.mjs keeps the same list as ALL_SECTION_RULES.
 ALL_SECTION_RULES = frozenset(
-    {"COMMON.LEI_CHECK_DIGITS", "COMMON.LEI_CONSISTENCY", "ANNEX_I.FUTURE_VALUE", "ANNEX_II.FUTURE_VALUE"}
+    {
+        "COMMON.LEI_CHECK_DIGITS",
+        "COMMON.LEI_CONSISTENCY",
+        "COMMON.ABSOLUTE_CLAIMS",
+        "ANNEX_I.FUTURE_VALUE",
+        "ANNEX_II.FUTURE_VALUE",
+    }
 )
 # Issue messages of these rules can quote draft content (namespaces, percentages, LEIs).
 DRAFT_ECHO_RULES = frozenset(

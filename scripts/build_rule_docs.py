@@ -46,6 +46,7 @@ from micar_linter.point_fields import (
     fields_text,
 )
 from micar_linter.rules import EXPLANATION_RULESETS, MARKETING_RULESETS, RULESETS
+from micar_linter.rules.absolute_claims import ABSOLUTE_CLAIMS_RULE_IDS
 from micar_linter.rules.base import Rule
 from micar_linter.rules.explanation import EXPLANATION_RULE_IDS
 from micar_linter.rules.future_value import FUTURE_VALUE_RULE_IDS
@@ -161,6 +162,12 @@ OJ_CHECKED = {
     "ANNEX_III.F": _oj_checked("Annex III Part F or the templates", TEMPLATES),
     "ANNEX_III.G": _oj_checked(
         "Art. 51(1), point (g), Art. 4 of Delegated Regulation (EU) 2025/422 or the templates", SUSTAINABILITY
+    ),
+    "COMMON.ABSOLUTE_CLAIMS": (
+        "Checked on 2027-01-01 against the Official Journal text of Art. 6(2), Art. 19(2) and Art. 51(2) "
+        "MiCAR in English and German (OJ L 150, 9.6.2023; CELEX 32023R1114). Those paragraphs require the "
+        "information to be fair, clear and not misleading; they list no forbidden phrases. The listed "
+        "wording is this repository's own reading of absolute claims beyond the future-value rules."
     ),
     "COMMON.NOTIFICATION_LEAD_TIME": (
         "Checked on 2027-01-01 against the Official Journal text of Art. 8(5), Art. 12(2) and Art. 51(11) "
@@ -326,7 +333,11 @@ FILLER_DE = "Dieser synthetische Satz dient nur der Länge und trifft keine Auss
 FORMAT_GATE = {"COMMON.IXBRL_TAGGING"}
 LEI_RULES = {"COMMON.LEI_CHECK_DIGITS", "COMMON.LEI_CONSISTENCY"}
 # The rules that read every section, with the section their findings are anchored to (Rule.section).
-ALL_SECTION_RULES = {**dict.fromkeys(LEI_RULES, "issuer"), **dict.fromkeys(FUTURE_VALUE_RULE_IDS, "summary")}
+ALL_SECTION_RULES = {
+    **dict.fromkeys(LEI_RULES, "issuer"),
+    **dict.fromkeys(FUTURE_VALUE_RULE_IDS, "summary"),
+    "COMMON.ABSOLUTE_CLAIMS": "summary",
+}
 # Synthetic LEIs: an obviously fictitious 18-character base completed with computed check digits.
 SYNTHETIC_LEI = "9999SYNTH0000ZZQ01" + check_digits_for("9999SYNTH0000ZZQ01")
 OTHER_SYNTHETIC_LEI = "9999SYNTH0000ZZQ02" + check_digits_for("9999SYNTH0000ZZQ02")
@@ -558,6 +569,8 @@ def examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
         ]
     if rule.rule_id in FUTURE_VALUE_RULE_IDS:
         return _future_value_examples(rule, regime)
+    if rule.rule_id in ABSOLUTE_CLAIMS_RULE_IDS:
+        return _absolute_claims_examples(rule, regime)
     if rule.rule_id in LEI_RULES:
         base = {"title": "Synthetic rule example", "type": regime.value}
         issuer = f"Synthetic Issuer AG, a fictional company. LEI: {SYNTHETIC_LEI}."
@@ -908,6 +921,36 @@ def examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
             )
         )
     return result
+
+
+def _absolute_claims_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
+    base = {"title": "Synthetic rule example", "type": regime.value}
+    return [
+        Example(
+            "No section with text",
+            "missing",
+            {**base, "sections": {"summary": "TBD"}},
+            "Every section is empty or holds only a placeholder, so there is nothing to search.",
+        ),
+        Example(
+            "Listed absolute claim",
+            "review",
+            {**base, "sections": {"summary": "This token is risk-free and fully insured."}},
+            "The finding names the listed wording (no risk, fully insured), never the draft text.",
+        ),
+        Example(
+            "Negated claim",
+            "pass",
+            {**base, "sections": {"summary": "The token is not risk-free. Read the risk warning."}},
+            "A negation in the sentence stops the match. A pass means none of the listed wordings was found.",
+        ),
+        Example(
+            "German claim",
+            "review",
+            {**base, "sections": {"summary": "Der Token ist risikofrei und staatlich garantiert."}},
+            "English and German patterns run in a draft of either language.",
+        ),
+    ]
 
 
 def _future_value_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
@@ -3505,7 +3548,14 @@ PDF_FIELDS_LIMITATION = (
 def _reads_pdf_fields(rule: Rule) -> bool:
     if rule.rule_id in CONTACT_POINT_RULE_IDS or rule.rule_id == "ITS.NOTIFICATION_DATE_FORMAT":
         return True
-    own_reading = {*LEI_RULES, *FUTURE_VALUE_RULE_IDS, *TEMPLATE_RULES, *POINT_RULE_IDS, "COMMON.IXBRL_TAGGING"}
+    own_reading = {
+        *LEI_RULES,
+        *FUTURE_VALUE_RULE_IDS,
+        *ABSOLUTE_CLAIMS_RULE_IDS,
+        *TEMPLATE_RULES,
+        *POINT_RULE_IDS,
+        "COMMON.IXBRL_TAGGING",
+    }
     return rule.rule_id not in own_reading | {*MARKETING_RULE_IDS, *EXPLANATION_RULE_IDS}
 
 
@@ -3570,6 +3620,17 @@ def _status_logic(rule: Rule) -> str:
             '<a href="https://www.esma.europa.eu/document/mica-taxonomy-2025">'
             "https://www.esma.europa.eu/document/mica-taxonomy-2025</a> linked the three files that day. The check "
             "was first built on 2026-11-27 against the package and the manual of these names and versions.</p>"
+        )
+    if rule.rule_id in ABSOLUTE_CLAIMS_RULE_IDS:
+        return (
+            '<ul class="plain"><li><strong>Missing</strong>: no section of the draft holds text other than a '
+            "placeholder such as TBD, so there is nothing to search.</li>"
+            "<li><strong>Review</strong>: a section, or for a document file the text outside the sections, uses "
+            "one of the listed wordings: no risk, complete safety, a guaranteed return, approval by an authority, "
+            "a state guarantee, or full insurance, in English or German. A negation in the same sentence stops "
+            "the match. The finding names each wording and where it was found, never the draft text.</li>"
+            "<li><strong>Pass</strong>: none of the listed wordings was found outside a negation. A pass is not "
+            "a finding that the white paper is fair, clear and not misleading.</li></ul>"
         )
     if rule.rule_id in FUTURE_VALUE_RULE_IDS:
         statement = "Art. 6(5)" if rule.rule_id == "ANNEX_I.FUTURE_VALUE" else "Art. 19(4)"
@@ -3920,6 +3981,11 @@ def rule_page(rule: Rule, regimes: list[WhitepaperType]) -> str:
             "also stops a match. An abbreviation with a full stop, such as “Art. 6”, ends the sentence for this "
             "reading. The rule has not yet been run against a real white paper."
             if rule.rule_id in FUTURE_VALUE_RULE_IDS
+            else "Finds the listed absolute claims only. Art. 6(2), Art. 19(2) and Art. 51(2) MiCAR require the "
+            "information to be fair, clear and not misleading and list no forbidden phrases. Future-value "
+            "wording is left to ANNEX_I.FUTURE_VALUE and ANNEX_II.FUTURE_VALUE. A pass means only that none of "
+            "the listed wordings was found."
+            if rule.rule_id in ABSOLUTE_CLAIMS_RULE_IDS
             else "Matches the English and German wording only. The draft's language decides which, so a statement "
             "in the other of the two, or in a third language, goes to review. It cannot see whether the statement is on the "
             "first page, and it does not check that the person it names is the one responsible for the white paper."

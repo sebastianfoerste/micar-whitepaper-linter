@@ -30,7 +30,7 @@ The linter was run on `examples/art-stablecoin.json` with the default English ci
 MiCAR Whitepaper Linter - Synthetic EuroStable ART White Paper
 Whitepaper type: ART
 ==============================================================================
-Pass: 18  |  Review: 3  |  Missing: 1  |  Blockers: 4
+Pass: 19  |  Review: 3  |  Missing: 1  |  Blockers: 4
 
 [REVIEW] [BLOCKER] COMMON.SUMMARY  Plain-language summary
            Cite:  Art. 6(7), Art. 19(6), Art. 51(6) MiCAR
@@ -75,6 +75,11 @@ Pass: 18  |  Review: 3  |  Missing: 1  |  Blockers: 4
            Cite:  Annex I, Part A, point 5, Part B, point 5, Part C, point 5, Annex II, Part A, point 5, Annex III, Part A, point 5 MiCAR
            Text:  https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng
            Section: 'issuer'  (0 words)
+
+[PASS  ] [MAJOR  ] COMMON.ABSOLUTE_CLAIMS  No listed absolute claims that can make the information misleading (wording only; every section; Review only)
+           Cite:  Art. 6(2), Art. 19(2), Art. 51(2) MiCAR
+           Text:  https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng
+           Section: 'summary'  (0 words)
 
 [PASS  ] [MAJOR  ] ANNEX_II.FUTURE_VALUE  No assertions on the future value of the crypto-asset other than the loss-of-value statement of Art. 19(4) (listed wording only; every section)
            Cite:  Art. 19(3) MiCAR

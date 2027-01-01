@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from micar_linter.rules.absolute_claims import ABSOLUTE_CLAIMS_RULE
 from micar_linter.rules.base import Rule, Severity
 from micar_linter.rules.terms import OMISSION_DE, OMISSION_EN, TITLE_DE
 
@@ -184,6 +185,7 @@ COMMON_RULES: tuple[Rule, ...] = (
         min_words=0,
         severity=Severity.MAJOR,
     ),
+    ABSOLUTE_CLAIMS_RULE,
 )
 
 # Art. 8(5) and Art. 51(11) MiCAR: notification at least 20 working days before publication; Art. 12(2):

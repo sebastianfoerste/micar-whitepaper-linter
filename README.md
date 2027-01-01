@@ -43,7 +43,7 @@ DOCX and options: [full quick start](https://github.com/sebastianfoerste/micar-w
 MiCAR Whitepaper Linter - Incomplete Synthetic EuroStable ART Draft
 Whitepaper type: ART
 ==============================================================================
-Pass: 2  |  Review: 13  |  Missing: 7  |  Blockers: 16
+Pass: 3  |  Review: 13  |  Missing: 7  |  Blockers: 16
 
 [REVIEW] [BLOCKER] COMMON.SUMMARY  Plain-language summary
            Cite:  Art. 6(7), Art. 19(6), Art. 51(6) MiCAR
