@@ -31,6 +31,7 @@ from micar_linter.mica_taxonomy import (
     CONCEPT_TYPES,
     COUNTRY_NAMESPACE,
     CURRENCY_NAMESPACE,
+    ENTRY_POINT_BY_HREF,
     ENUMERATION_CODES,
     NUMERIC_TYPES,
     TABLE_CONCEPTS,
@@ -104,7 +105,13 @@ def date_value(fmt: str, text: str) -> str | None:
     """The ISO date a date fact reports, or None where its format or text cannot be read."""
     text = " ".join(text.split())
     if not fmt:
-        return text if _ISO_DATE.match(text) and _iso(*map(int, text.split("-"))) else None
+        if _ISO_DATE.match(text) and _iso(*map(int, text.split("-"))):
+            return text
+        # A display date written DD.MM.YYYY, day first, as European drafts print it.
+        if numeric := re.fullmatch(r"(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d{2})", text):
+            day, month, year = map(int, numeric.groups())
+            return _iso(year, month, day) or _iso(year, day, month)
+        return None
     if numeric := _NUMERIC_DATE.match(fmt):
         parts = re.findall(r"\d+", text)
         order = numeric.groups()
@@ -226,3 +233,54 @@ def read_tagged_facts(source: Path | bytes, regime: WhitepaperType) -> tuple[Tag
             TaggedFact(concept, CONCEPT_FIELDS[concept], kind, value, shown, hidden, False, scale, negative)
         )
     return tuple(read)
+
+
+# The type-of-white-paper concept of each table, and the member each table's one code uses.
+_TYPE_CONCEPTS = {
+    "OtherTokenTypeOfWhitePaper": WhitepaperType.OTHER,
+    "AssetreferencedTokenTypeOfWhitePaper": WhitepaperType.ART,
+    "EmoneyTokenTypeOfWhitePaper": WhitepaperType.EMT,
+}
+_REGIME_OF_TYPE_CODE = {"OTHR": WhitepaperType.OTHER, "ARTW": WhitepaperType.ART, "EMTW": WhitepaperType.EMT}
+_LINK = "http://www.xbrl.org/2003/linkbase"
+_XLINK = "http://www.w3.org/1999/xlink"
+
+
+def read_ixbrl_regime(source: Path | bytes) -> WhitepaperType | None:
+    """The regime an Inline XBRL file names, or None where it names none or names two.
+
+    The tagged type-of-white-paper fact (OtherTokenTypeOfWhitePaper and the ART and EMT counterparts) and
+    the table entry point of link:schemaRef each name a regime. Where both are present they must agree.
+    Hidden facts count: the type is typically tagged in ix:hidden. A file that is not well-formed XML
+    names none.
+    """
+    try:
+        tree = _parse(source)
+    except etree.XMLSyntaxError:
+        return None
+    root = tree.getroot()
+    if root is None:
+        return None
+    tagged: set[WhitepaperType] = set()
+    for fact in root.iter(f"{{{_IX}}}nonNumeric"):
+        name = (fact.get("name") or "").rpartition(":")[2]
+        if name not in _TYPE_CONCEPTS:
+            continue
+        codes = enumeration_value(" ".join("".join(fact.itertext()).split()))
+        if codes and (regime := _REGIME_OF_TYPE_CODE.get(codes)):
+            tagged.add(regime)
+        else:
+            tagged.add(_TYPE_CONCEPTS[name])
+    hrefs = {
+        href
+        for element in root.iter(f"{{{_LINK}}}schemaRef")
+        if (href := (element.get(f"{{{_XLINK}}}href") or "").strip())
+    }
+    schemas = {ENTRY_POINT_BY_HREF[href] for href in hrefs if href in ENTRY_POINT_BY_HREF}
+    tagged_regime = next(iter(tagged)) if len(tagged) == 1 else None
+    schema_regime = next(iter(schemas)) if len(schemas) == 1 else None
+    if tagged_regime and schema_regime and tagged_regime is not schema_regime:
+        return None
+    if len(tagged) > 1 or len(schemas) > 1:
+        return None
+    return tagged_regime or schema_regime

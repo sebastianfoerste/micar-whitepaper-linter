@@ -806,6 +806,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     # 0011): the XHTML loader reads it itself, before it reads the fields under the regime.
     numbered = False
     declared = None
+    ixbrl_regime = None
     # For a PDF without a stated or declared regime, the regime whose table it prints (pdf_fields.py), and
     # whether the sections of a PDF were read by the field numbers it prints.
     table_type: WhitepaperType | None = None
@@ -864,9 +865,17 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
                     answer = field_answers(fields, declared.type).get(NUMBER_OF_CODE[declared.code], "")
                     declared = confirm_numbered(declared, answer)
                 # The template wording names every regime ("not an asset-referenced token"), so the regime of
-                # a numbered white paper is never inferred from its text: it is stated, or the draft declares
-                # it in its type field.
-                regime = whitepaper_type or declared.type
+                # a numbered white paper is never inferred from its text: it is stated, the draft declares
+                # it in its type field (the code or the template's name of the type), or the Inline XBRL
+                # tags or the table entry point name it.
+                if declared.type is None:
+                    from micar_linter.tagged_facts import read_ixbrl_regime
+
+                    try:
+                        ixbrl_regime = read_ixbrl_regime(source)
+                    except Exception:
+                        ixbrl_regime = None
+                regime = whitepaper_type or declared.type or ixbrl_regime
                 if regime is None:
                     subject = f"The white paper packed in {path.name}" if script_packed else path.name
                     reason = f" {problem_sentence(declared)}" if declared.problems else ""
@@ -877,6 +886,13 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
                 sections, extraction_notes, placeholder_fields = sections_from_numbered_fields(fields, regime)
                 numbered_fields = field_answers(fields, regime)
                 numbered_field_labels = field_labels(fields, regime)
+                if ixbrl_regime is not None and whitepaper_type is None and declared.type is None:
+                    extraction_notes = (
+                        *extraction_notes,
+                        "No regime was stated and the type field declares none, so the checks ran under "
+                        "the regime the Inline XBRL tags or the table entry point name "
+                        f"({ixbrl_regime.value}).",
+                    )
             else:
                 sections = load_from_xhtml(source)
             if script_packed:
@@ -907,6 +923,8 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
         wp_type = declared.type
         if not numbered:
             inferred = _inferred_type(suffix, sections, extracted, headings)
+    elif numbered and ixbrl_regime is not None:
+        wp_type = ixbrl_regime
     else:
         # A PDF that prints the names and numbers of one of the template's tables is of that table's regime,
         # whatever its wording mentions: the template's own wording names every regime.
@@ -922,7 +940,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
 
             # A stated or declared regime drives the taxonomy table checks. A regime read from the wording
             # alone yields to the entry point the file's schemaRef names, and the gate names a disagreement.
-            if whitepaper_type is None and declared.type is None:
+            if whitepaper_type is None and declared.type is None and ixbrl_regime is None:
                 ixbrl_issues = validate_ixbrl(path, None, worded_type=wp_type)
             else:
                 ixbrl_issues = validate_ixbrl(path, whitepaper_type=wp_type)

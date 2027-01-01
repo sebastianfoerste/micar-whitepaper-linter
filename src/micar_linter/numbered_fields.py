@@ -29,6 +29,7 @@ from micar_linter.placeholders import (
 )
 from micar_linter.sub_headings import without_sub_headings
 from micar_linter.template_fields import FIELD_NAMES
+from micar_linter.template_types import FIELD_TYPES
 from micar_linter.whitepaper import WhitepaperType
 from micar_linter.xhtml_parser import element_text, parse_html, text_fragments
 
@@ -130,6 +131,9 @@ _RUNNING_MAX_BLOCKS = 6
 _FACT_TAGS = {"nonnumeric", "nonfraction"}
 _TABLE_TAGS = {"table", "thead", "tbody", "tfoot", "tr", "td", "th"}
 _DIGITS = re.compile(r"\d+")
+# A table cell that holds only a number, as a balance-sheet or financial-statement row does.
+_NUMERIC_CELL = re.compile(r"^[\d\s.,'\u00a0\u202f]+$")
+_HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 
 # Part letter -> section keys, from Tables 2, 3 and 4 of the Annex to Implementing
 # Regulation (EU) 2024/2984 (OJ text read on 2026-10-09). Fields S.1 to S.36 are the
@@ -281,6 +285,23 @@ def _tag(element: etree._Element) -> str:
     return element.tag.lower() if isinstance(element.tag, str) else ""
 
 
+def _template_label(field_id: str, label: str) -> bool:
+    """Whether the label is a template name of this field number in any of the three tables."""
+    if not label.strip():
+        return False
+    names = []
+    for regime in WhitepaperType:
+        if name := FIELD_NAMES[regime].get(field_id):
+            names.append(name)
+        if field := FIELD_TYPES[regime].get(field_id):
+            names.append(field.name_de)
+    if not names:
+        return False
+    from micar_linter.template_checks import label_fits
+
+    return label_fits(label, tuple(names))
+
+
 def _table_field(row: etree._Element) -> NumberedField | None:
     cells = [element_text(cell) for cell in row.xpath("./td | ./th")]
     if len(cells) < 2:
@@ -288,8 +309,30 @@ def _table_field(row: etree._Element) -> NumberedField | None:
     match = _FIELD_ID.match(cells[0])
     if not match or match.group("rest"):
         return None
+    field_id = _field_id(match)
     label = cells[1] if len(cells) > 2 else ""
-    return NumberedField(_field_id(match), label, cells[-1])
+    content = cells[-1]
+    if _financial_row(row, cells, field_id, label, content):
+        return None
+    return NumberedField(field_id, label, content)
+
+
+def _financial_row(
+    row: etree._Element, cells: list[str], field_id: str, label: str, content: str
+) -> bool:
+    """A financial-statement row that opens with a field number of the template ("C.1") and a figure.
+
+    Sustainability indicators (S.1 and the rest) are left out: their answers are dates and amounts, and
+    their names are not in FIELD_NAMES.
+    """
+    return (
+        "." in field_id
+        and not field_id.startswith("S.")
+        and len(cells) > 2
+        and bool(_NUMERIC_CELL.match(content.strip()))
+        and not _template_label(field_id, label)
+        and not _holds_fact(row)
+    )
 
 
 def _field_id(match: re.Match[str]) -> str:
@@ -435,12 +478,16 @@ def _text_nodes(
     empty spacer span comes out whole.
     """
     openings: dict[etree._Element, _PartOpening] = {}
+    headings: dict[etree._Element, str] = {}
 
     def stop(child: etree._Element) -> bool:
-        if child in table_rows or _tag(child) in _SKIPPED_TAGS or child in running:
+        if child in table_rows or child in running or _tag(child) in _SKIPPED_TAGS:
             return True
         if opening := _part_opening(child):
             openings[child] = opening
+            return True
+        if _tag(child) in _HEADING_TAGS:
+            headings[child] = element_text(child)
             return True
         return False
 
@@ -454,6 +501,12 @@ def _text_nodes(
             yield table_rows[node]
         elif node in openings:
             yield openings[node]
+        elif node in headings:
+            text = headings[node].strip()
+            # A heading that opens a field still starts it; any other heading ends the field before it
+            # and does not join that field's answer.
+            if text and (_FIELD_ID.match(text) or _is_part_heading(text)):
+                yield text
 
 
 def _is_part_heading(text: str) -> bool:
@@ -470,12 +523,22 @@ def extract_numbered_fields(source: Path | bytes) -> list[NumberedField]:
     root = tree.getroot()
     if root is None:
         return []
-    table_rows = {row: field for row in root.iter("tr") if (field := _table_field(row))}
+    table_rows: dict[etree._Element, NumberedField] = {}
+    skipped_rows: set[etree._Element] = set()
+    for row in root.iter("tr"):
+        cells = [element_text(cell) for cell in row.xpath("./td | ./th")]
+        if field := _table_field(row):
+            table_rows[row] = field
+        elif len(cells) >= 2 and (match := _FIELD_ID.match(cells[0])) and not match.group("rest"):
+            field_id = _field_id(match)
+            label = cells[1] if len(cells) > 2 else ""
+            if _financial_row(row, cells, field_id, label, cells[-1]):
+                skipped_rows.add(row)
     running = _running_blocks(root)
-    labels, contents = _collect(root, table_rows, running)
+    labels, contents = _collect(root, table_rows, running | skipped_rows)
     if _prints_data_types(contents):
         if structure := _export_structure_rows(root):
-            labels, contents = _collect(root, table_rows, running | structure)
+            labels, contents = _collect(root, table_rows, running | skipped_rows | structure)
         contents = {field_id: _without_type_cells(parts) for field_id, parts in contents.items()}
     return [
         NumberedField(field_id, labels.get(field_id, ""), " ".join(parts).replace(f" {_LINE} ", _LINE))
