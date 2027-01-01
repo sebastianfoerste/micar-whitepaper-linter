@@ -81,6 +81,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from micar_linter.placeholders import declined, gives_reason, is_placeholder, not_known, not_stated
+from micar_linter.sub_headings import unanswered_required_headings
 from micar_linter.template_checks import (
     field_codes,
     field_flag,
@@ -1332,6 +1333,15 @@ def point_issues(
             blank += 1
         if issue := _field_issue(field, is_de):
             problems.append(issue)
+        elif field.state == ANSWER and (
+            open_heads := unanswered_required_headings(str(answers.get(item.number, "")))
+        ):
+            listed = ", ".join(open_heads)
+            problems.append(
+                f"Feld {field.name} lässt die Unterüberschrift {listed} ohne Angabe."
+                if is_de
+                else f"Field {field.name} prints the sub-heading {listed} without an answer."
+            )
     status = "missing" if applying and blank == applying else "review" if problems else "pass"
     return status, (*problems, *notes), words
 

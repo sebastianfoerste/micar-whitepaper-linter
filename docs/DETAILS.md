@@ -6,7 +6,7 @@ Long-form detail moved out of the README.
 
 The linter's rules run client-side via Pyodide. Nothing you paste leaves the page.
 
-The browser workbench accepts JSON drafts up to 1 MB and XHTML white papers up to 8 MB, includes synthetic examples for all three regimes, and presents searchable findings with citations, in the English EU style the CLI prints, and section navigation. Download the current report as JSON or text, or save a copy of the draft. Editing a checked draft marks the previous results as stale and disables report export until the checks run again. Python runs in a web worker so the editor stays responsive.
+The browser workbench accepts JSON drafts up to 1 MB, XHTML white papers up to 8 MB and Word (`.docx`) drafts up to 8 MB, includes synthetic examples for all three regimes, and presents searchable findings with citations, in the English EU style the CLI prints, and section navigation. A Word draft is parsed in the tab; the file is not uploaded. Download the current report as JSON or text, or save a copy of the draft. Editing a checked draft marks the previous results as stale and disables report export until the checks run again. Python runs in a web worker so the editor stays responsive.
 
 For local preview, run `python3 -m http.server 8765 --bind 127.0.0.1 --directory docs` and open `http://127.0.0.1:8765/playground/`. The first runtime load needs an internet connection. The app does not persist drafts in browser storage.
 
@@ -38,7 +38,7 @@ Generate a review bundle from synthetic data:
 uv run --extra dev python -m micar_linter examples/incomplete.json --review-bundle-dir /tmp/micar-incomplete-review-bundle
 ```
 
-Check an XHTML white paper in the numbered-field layout of Implementing Regulation (EU) 2024/2984 ("A.1 Name", "A.2 Legal form"). State the regime, because it is not inferred from the wording of such a file; a draft that declares its type in its type field (F.4 OTHR, B.7 ARTW or B.4 EMTW, ADR 0011) is linted under that type without `--type`, and the sample has no such field:
+Check an XHTML white paper in the numbered-field layout of Implementing Regulation (EU) 2024/2984 ("A.1 Name", "A.2 Legal form"). State the regime, because it is not inferred from the wording of such a file; a draft that declares its type in its type field (F.4 OTHR, B.7 ARTW or B.4 EMTW, or the name of that type, ADR 0011), or whose Inline XBRL type fact or table entry point names one regime, is linted under that type without `--type`, and the sample has no such field:
 
 ```bash
 uv run micar-lint examples/numbered-other-draft.xhtml --type other
