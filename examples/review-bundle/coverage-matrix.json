@@ -1,6 +1,6 @@
 {
   "schema": "micar-whitepaper-linter.coverage-matrix.v1",
-  "generated_at": "2026-12-15T20:39:05.399358+00:00",
+  "generated_at": "2027-01-01T15:23:43.854628+00:00",
   "title": "Synthetic EuroStable ART White Paper",
   "whitepaper_type": "art",
   "summary": {
@@ -126,8 +126,8 @@
       "source_anchor": {
         "section_key": "issuer",
         "parser_source_type": "json",
-        "stable_anchor_id": "json:issuer:c3834ef82da3c4f2",
-        "section_length": 738
+        "stable_anchor_id": "json:issuer:0f4e98a381801a27",
+        "section_length": 865
       }
     },
     {
@@ -143,8 +143,8 @@
       "source_anchor": {
         "section_key": "issuer",
         "parser_source_type": "json",
-        "stable_anchor_id": "json:issuer:dff196932bf49acb",
-        "section_length": 738
+        "stable_anchor_id": "json:issuer:9c1756a46fdc49ff",
+        "section_length": 865
       }
     },
     {
@@ -171,14 +171,14 @@
       "citation": "Anhang II Teil A MiCAR",
       "severity": "BLOCKER",
       "status": "pass",
-      "word_count": 106,
+      "word_count": 121,
       "blocker": false,
       "next_action": "Keep disclosure under lawyer review before external use.",
       "source_anchor": {
         "section_key": "issuer",
         "parser_source_type": "json",
-        "stable_anchor_id": "json:issuer:da249e20d09a5abd",
-        "section_length": 738
+        "stable_anchor_id": "json:issuer:5ab3df660a79a448",
+        "section_length": 865
       }
     },
     {
@@ -205,14 +205,14 @@
       "citation": "Anhang II Teil C MiCAR",
       "severity": "BLOCKER",
       "status": "pass",
-      "word_count": 80,
+      "word_count": 83,
       "blocker": false,
       "next_action": "Keep disclosure under lawyer review before external use.",
       "source_anchor": {
         "section_key": "offer_or_admission",
         "parser_source_type": "json",
-        "stable_anchor_id": "json:offer_or_admission:bac27967d9315f4b",
-        "section_length": 501
+        "stable_anchor_id": "json:offer_or_admission:7ffd9c763510dd39",
+        "section_length": 531
       }
     },
     {
@@ -470,5 +470,5 @@
     "RTS.CLASSIFICATION_DATA"
   ],
   "review_notice": "Coverage matrix is a deterministic disclosure checklist. It is not legal advice, a signature, a notification, or filing approval.",
-  "digest": "e434aec7651cc31a85c4210685ae4d8d24355d837d251d22d33afdf089a910e7"
+  "digest": "9ee32d8c0e47116193fa3baa2500375e052ee16fc058dfd9d0c6075695f8be2e"
 }

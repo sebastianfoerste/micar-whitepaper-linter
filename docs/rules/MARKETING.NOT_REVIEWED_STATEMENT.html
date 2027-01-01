@@ -20,7 +20,7 @@
 <div class="panel"><dl class="facts">
 <dt>Citation</dt><dd>Art. 7(1), point (e) MiCAR</dd>
 <dt>Canonical form</dt><dd lang="de">Art. 7 Abs. 1 Buchst. e MiCAR</dd>
-<dt>Runs for</dt><dd>Marketing communications · crypto-assets other than ARTs and EMTs (Art. 7 MiCAR)</dd>
+<dt>Runs for</dt><dd>Marketing communications · Art. 7, Art. 29 and Art. 53 MiCAR</dd>
 <dt>Severity if open</dt><dd>BLOCKER</dd>
 <dt>Section key</dt><dd><code>marketing_communication</code></dd>
 <dt>Minimum words</dt><dd>none: checks for the statement's wording</dd>
@@ -34,7 +34,7 @@
 <h2>Legal basis</h2>
 <p>Art. 7(1), point (e) MiCAR</p>
 <ul class="plain"><li><a href="https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng">https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng</a></li></ul>
-<p class="callout">Checked on 2026-11-25 against the Official Journal text of Art. 7(1) MiCAR in English and German (OJ L 150, 9.6.2023; CELEX 32023R1114), as the Publications Office Cellar served it that day. Amendments and corrigenda of Art. 7 were not checked separately.</p>
+<p class="callout">Checked on 2027-01-01 against the Official Journal text of Art. 7, Art. 29, Art. 53 and Art. 143(2)(a) MiCAR in English and German (OJ L 150, 9.6.2023; CELEX 32023R1114), as the Publications Office Cellar served it that day. Amendments and corrigenda of those articles were not checked separately.</p>
 <h2>Synthetic examples</h2>
 <p class="small muted">Each example is linted when this page is generated. The build fails if a result differs.</p>
 <div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>Empty communication</strong></div><p class="small muted">An empty text is missing for every marketing rule.</p><pre><code>{
@@ -69,7 +69,7 @@ No white paper given (no --whitepaper).</code></pre></div><div class="example"><
 
 No white paper given (no --whitepaper).</code></pre></div>
 <h2>Limitations</h2>
-<ul class="plain"><li>Reads the whole text of the marketing communication as a reader sees it: the <code>text</code> value of a JSON file, or the text of a Markdown, text, HTML, XHTML, DOCX or PDF file without what the loader finds a reader cannot see. It cannot see layout, placement, prominence, images, audio or video, so wording shown only in an image, a banner or a voice-over is not read.</li><li>Matches the English and German wording of Art. 7(1)(e) MiCAR only. The draft's language decides which, so a statement in the other language or in a third one goes to review. Case, line ends and soft hyphens are ignored. It cannot see whether the statement is clear and prominent. The German second subparagraph names the “Person, die die Zulassung zum Handel beantragt” and the “Betreiber der Handelsplattform” without printing a sentence for them; the check accepts both with or without “des Kryptowerts”.</li><li>Status and severity are fixed by the rule. A draft cannot waive or downgrade them.</li><li>The marketing communication checks have not yet been run against a real marketing communication.</li></ul>
+<ul class="plain"><li>Reads the whole text of the marketing communication as a reader sees it: the <code>text</code> value of a JSON file, or the text of a Markdown, text, HTML, XHTML, DOCX or PDF file without what the loader finds a reader cannot see. It cannot see layout, placement, prominence, images, audio or video, so wording shown only in an image, a banner or a voice-over is not read.</li><li>Matches the English and German wording of Art. 7(1)(e) MiCAR only. The draft's language decides which, so a statement in the other language or in a third one goes to review. Case, line ends and soft hyphens are ignored. It cannot see whether the statement is clear and prominent. The German second subparagraph names the “Person, die die Zulassung zum Handel beantragt” and the “Betreiber der Handelsplattform” without printing a sentence for them; the check accepts both with or without “des Kryptowerts”. The matcher uses the same reading as ANNEX_I.NOT_APPROVED_STATEMENT.</li><li>Status and severity are fixed by the rule. A draft cannot waive or downgrade them.</li><li>The marketing communication checks have not yet been run against a real marketing communication.</li></ul>
 <p class="small muted">Disagree with this rule, or missing one? <a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/issues/new?template=rule-proposal.yml">Propose a rule change</a>.</p>
 
 </main>

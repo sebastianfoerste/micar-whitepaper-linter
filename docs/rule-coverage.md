@@ -56,7 +56,7 @@ These rules also run on white papers but cite an Article or a template, not a Pa
 - Implementing Regulation (EU) 2024/2984: `COMMON.IXBRL_TAGGING`, which never reports a pass, `ITS.PREDEFINED_TEXT`, `ITS.NOTIFICATION_DATE_FORMAT`, `ITS.FIELD_FORMATS`, `ITS.CODE_LISTS`, `ITS.CROSS_FIELD_CONSISTENCY` (also citing MiCAR) and `ITS.TAG_TEXT_CONSISTENCY`.
 - Delegated Regulation (EU) 2025/421: `RTS.CLASSIFICATION_DATA`.
 
-The `ITS.*` and `RTS.*` rules run on numbered-field XHTML only, except `ITS.NOTIFICATION_DATE_FORMAT`. The `MARKETING.*` and `EXPLANATION.*` rules check other documents and no Annex Part, and only for crypto-assets other than ARTs and EMTs; see [Marketing communications](DETAILS.md#marketing-communications) and [Explanations under Art. 8(4) MiCAR](DETAILS.md#explanations-under-art-84-micar).
+The `ITS.*` and `RTS.*` rules run on numbered-field XHTML only, except `ITS.NOTIFICATION_DATE_FORMAT`. The `MARKETING.*` rules check marketing communications under Art. 7, Art. 29 or Art. 53 MiCAR, and the `EXPLANATION.*` rules check the explanation under Art. 8(4); neither checks an Annex Part. The explanation rules cover only crypto-assets other than ARTs and EMTs; see [Marketing communications](DETAILS.md#marketing-communications) and [Explanations under Art. 8(4) MiCAR](DETAILS.md#explanations-under-art-84-micar).
 
 ## Required content that no rule asks for
 

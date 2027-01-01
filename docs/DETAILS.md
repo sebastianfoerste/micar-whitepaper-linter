@@ -48,7 +48,7 @@ A saved iXBRL viewer page packs the white paper into a script and shows it only 
 
 ## Marketing communications
 
-`--marketing` checks a marketing communication for a crypto-asset other than an ART or EMT against Art. 7(1) MiCAR instead of a white paper ([ADR 0009](adr/0009-marketing-communications.md)). Five rules run: a marketing label in the title or the opening words, listed misleading claims, consistency with the white paper given with `--whitepaper`, the statement that a white paper has been published with a website, a telephone number and an e-mail address, and the statement of Art. 7(1)(e) word for word in English or German. Without `--whitepaper` the consistency check does not run. Art. 7(2), Art. 29 and Art. 53 are not covered. The checks have not yet been run against a real marketing communication.
+`--marketing` checks a marketing communication against Art. 7, Art. 29 or Art. 53 MiCAR instead of a white paper ([ADR 0009](adr/0009-marketing-communications.md)). The rules cover a marketing label in the title or the opening words, listed misleading claims, consistency with the white paper given with `--whitepaper`, the statement that a white paper has been published with a website, a telephone number and an e-mail address, a dissemination date on or after the white paper's publication date, the statement of Art. 7(1)(e) for Title II, and the redemption statement of Art. 29(2) or Art. 53(2). Without `--whitepaper` the consistency and timing checks do not run. The checks have not yet been run against a real marketing communication.
 
 ```bash
 uv run micar-lint examples/marketing-other.md --marketing --whitepaper examples/other-crypto-asset.json --strict

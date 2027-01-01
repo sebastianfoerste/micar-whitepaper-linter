@@ -1,9 +1,9 @@
 {
   "schema": "micar-whitepaper-linter.artifact-manifest.v1",
-  "generated_at": "2026-12-15T20:39:05.399358+00:00",
+  "generated_at": "2027-01-01T15:23:43.854628+00:00",
   "source": {
     "path": "examples/art-stablecoin.json",
-    "sha256": "eb1fa481e730137719b20c81986c85a1a5343fc350f8e149ef1c55402df01024"
+    "sha256": "8ed68a4c824d42a34757ab78b886bf8a01d6160508c1eec48e5df7d5a179f2cb"
   },
   "report": {
     "title": "Synthetic EuroStable ART White Paper",
@@ -22,7 +22,7 @@
   "outputs": [
     {
       "path": "dist/review-bundle/compliance-checklist.md",
-      "sha256": "5786f6e8eaca8638b917f191a799a49a347530a457ee1d55fa61cbfef4415b1a",
+      "sha256": "924cef94dbe7859b28f95dc5d70f7521e2c9417300ddefe9952300681651c058",
       "role": "compliance_checklist"
     },
     {
@@ -32,12 +32,12 @@
     },
     {
       "path": "dist/review-bundle/coverage-matrix.json",
-      "sha256": "f41887e2450c239641cc1446be15c1d2b15b78e89291813500d634ad99ae9f00",
+      "sha256": "3099e79397fa9d4b8901dd573cd6495ef7a0b8ae4993ef7887f282ca218aa55b",
       "role": "coverage_matrix"
     },
     {
       "path": "dist/review-bundle/review-table.json",
-      "sha256": "c901f757bd1c70721bb1c274e462e743a47ab4bc5ffa444edaf23001fa9649f3",
+      "sha256": "9811647822bf71deeb7e2a8ad55760c38d6ff441de881398709f771ac83b5142",
       "role": "review_table_json"
     },
     {
@@ -47,7 +47,7 @@
     },
     {
       "path": "dist/review-bundle/reviewer-signoff.md",
-      "sha256": "3a215c8bd462b3d4df72f8c6e415d3a13f218422c5f0d083c4f5a078e96eb4aa",
+      "sha256": "69081b61f23b5ea22d24ad7dd8ecdc819c4a7b7c55758e2838435f635c21efe9",
       "role": "lawyer_signoff"
     }
   ],
@@ -64,6 +64,6 @@
     "notice": "Automated linter output requires substantive lawyer review before external use."
   },
   "review_notice": "Manifest proves local artifact integrity only. It is not a legal opinion, signature, notification, or filing approval.",
-  "overall_digest": "27c5e6e5dae9812d2157b5c9f66ea206786bbf0e9b8abf2ead6a694768ba1b6a",
+  "overall_digest": "5d9d2c8065bca2cdc70f5a5937eae65837acef289fb96d8d78eb1e326dd6184e",
   "bundle_schema": "micar-whitepaper-linter.review-bundle.v1"
 }

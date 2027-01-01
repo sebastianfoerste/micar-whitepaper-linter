@@ -59,7 +59,7 @@ This document details the functional features implemented in the MiCAR Whitepape
 
 ## 7. Marketing communication checks
 
-- **Description**: Checks a marketing communication for a crypto-asset other than an ART or EMT against Art. 7(1) MiCAR with five `MARKETING.*` rules: a marketing label, listed misleading claims, consistency of its identifiers, dates, amounts and contact details with the white paper given with `--whitepaper`, the statement that a white paper has been published with website, telephone number and e-mail address, and the statement of Art. 7(1)(e). It does not cover Art. 7(2), Art. 29 or Art. 53 ([ADR 0009](adr/0009-marketing-communications.md)).
+- **Description**: Checks a marketing communication against Art. 7, Art. 29 or Art. 53 MiCAR with the `MARKETING.*` rules: a marketing label, listed misleading claims, consistency of labelled names, identifiers, dates, amounts and contact details with the white paper given with `--whitepaper`, the statement that a white paper has been published with website, telephone number and e-mail address, a dissemination date on or after the white paper's publication date, the Art. 7(1)(e) statement for Title II, and the redemption statement of Art. 29(2) or Art. 53(2) for ARTs and EMTs ([ADR 0009](adr/0009-marketing-communications.md)).
 - **Related Files**:
   - [src/micar_linter/rules/marketing.py](../src/micar_linter/rules/marketing.py)
   - [src/micar_linter/marketing_checks.py](../src/micar_linter/marketing_checks.py)

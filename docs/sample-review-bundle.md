@@ -84,7 +84,7 @@ Pass: 18  |  Review: 3  |  Missing: 1  |  Blockers: 4
 [PASS  ] [BLOCKER] ANNEX_II.A  Information about the issuer of the ART (identity, management body, governance arrangements)
            Cite:  Annex II, Part A MiCAR
            Text:  https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng
-           Section: 'issuer'  (106 words)
+           Section: 'issuer'  (121 words)
 
 [PASS  ] [BLOCKER] ANNEX_II.B  Information about the asset-referenced token (characteristics, plans and milestones)
            Cite:  Annex II, Part B MiCAR
@@ -94,7 +94,7 @@ Pass: 18  |  Review: 3  |  Missing: 1  |  Blockers: 4
 [PASS  ] [BLOCKER] ANNEX_II.C  Information about the offer to the public of the ART or its admission to trading
            Cite:  Annex II, Part C MiCAR
            Text:  https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng
-           Section: 'offer_or_admission'  (80 words)
+           Section: 'offer_or_admission'  (83 words)
 
 [PASS  ] [BLOCKER] ANNEX_II.D  Rights and obligations of holders (permanent right of redemption, complaints handling)
            Cite:  Annex II, Part D in conjunction with Art. 39 MiCAR

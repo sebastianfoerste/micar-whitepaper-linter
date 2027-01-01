@@ -441,6 +441,7 @@ def test_the_rules_whose_pass_rests_on_finding_nothing():
         "ANNEX_II.I",
         "MARKETING.MISLEADING_CLAIMS",
         "MARKETING.CONSISTENCY",
+        "MARKETING.PUBLICATION_TIMING",
         "MARKETING.IDENTIFIABLE",
         "EXPLANATION.CONFIRMATION",
         "EXPLANATION.PERSONS",

@@ -1,11 +1,11 @@
 {
   "schema": "micar-whitepaper-linter.review-table",
-  "generated_at": "2026-12-15T20:39:05.399358+00:00",
+  "generated_at": "2027-01-01T15:23:43.854628+00:00",
   "title": "Synthetic EuroStable ART White Paper",
   "whitepaper_type": "art",
   "source": {
     "path": "examples/art-stablecoin.json",
-    "sha256": "eb1fa481e730137719b20c81986c85a1a5343fc350f8e149ef1c55402df01024"
+    "sha256": "8ed68a4c824d42a34757ab78b886bf8a01d6160508c1eec48e5df7d5a179f2cb"
   },
   "summary": {
     "total": 22,
@@ -1054,8 +1054,8 @@
       "source_anchor": {
         "section_key": "issuer",
         "parser_source_type": "json",
-        "stable_anchor_id": "json:issuer:c3834ef82da3c4f2",
-        "section_length": 738
+        "stable_anchor_id": "json:issuer:0f4e98a381801a27",
+        "section_length": 865
       },
       "anchor_verified": true,
       "citation_coverage": "anchor_and_citation",
@@ -1161,7 +1161,7 @@
         {
           "column_id": "source_anchor",
           "label": "Source anchor",
-          "value": "json:issuer:c3834ef82da3c4f2",
+          "value": "json:issuer:0f4e98a381801a27",
           "status": "complete",
           "review_gate": "Qualified lawyer review required before external use.",
           "external_action_allowed": false
@@ -1201,8 +1201,8 @@
       "source_anchor": {
         "section_key": "issuer",
         "parser_source_type": "json",
-        "stable_anchor_id": "json:issuer:dff196932bf49acb",
-        "section_length": 738
+        "stable_anchor_id": "json:issuer:9c1756a46fdc49ff",
+        "section_length": 865
       },
       "anchor_verified": true,
       "citation_coverage": "anchor_and_citation",
@@ -1308,7 +1308,7 @@
         {
           "column_id": "source_anchor",
           "label": "Source anchor",
-          "value": "json:issuer:dff196932bf49acb",
+          "value": "json:issuer:9c1756a46fdc49ff",
           "status": "complete",
           "review_gate": "Qualified lawyer review required before external use.",
           "external_action_allowed": false
@@ -1487,7 +1487,7 @@
       "severity": "BLOCKER",
       "status": "pass",
       "blocker": false,
-      "word_count": 106,
+      "word_count": 121,
       "issues": [],
       "remediation": "Keep disclosure under lawyer review before external use.",
       "reviewer_decision": "pending_lawyer_confirmation",
@@ -1495,8 +1495,8 @@
       "source_anchor": {
         "section_key": "issuer",
         "parser_source_type": "json",
-        "stable_anchor_id": "json:issuer:da249e20d09a5abd",
-        "section_length": 738
+        "stable_anchor_id": "json:issuer:5ab3df660a79a448",
+        "section_length": 865
       },
       "anchor_verified": true,
       "citation_coverage": "anchor_and_citation",
@@ -1570,7 +1570,7 @@
         {
           "column_id": "word_count",
           "label": "Word count",
-          "value": "106",
+          "value": "121",
           "status": "complete",
           "review_gate": "Qualified lawyer review required before external use.",
           "external_action_allowed": false
@@ -1602,7 +1602,7 @@
         {
           "column_id": "source_anchor",
           "label": "Source anchor",
-          "value": "json:issuer:da249e20d09a5abd",
+          "value": "json:issuer:5ab3df660a79a448",
           "status": "complete",
           "review_gate": "Qualified lawyer review required before external use.",
           "external_action_allowed": false
@@ -1781,7 +1781,7 @@
       "severity": "BLOCKER",
       "status": "pass",
       "blocker": false,
-      "word_count": 80,
+      "word_count": 83,
       "issues": [],
       "remediation": "Keep disclosure under lawyer review before external use.",
       "reviewer_decision": "pending_lawyer_confirmation",
@@ -1789,8 +1789,8 @@
       "source_anchor": {
         "section_key": "offer_or_admission",
         "parser_source_type": "json",
-        "stable_anchor_id": "json:offer_or_admission:bac27967d9315f4b",
-        "section_length": 501
+        "stable_anchor_id": "json:offer_or_admission:7ffd9c763510dd39",
+        "section_length": 531
       },
       "anchor_verified": true,
       "citation_coverage": "anchor_and_citation",
@@ -1864,7 +1864,7 @@
         {
           "column_id": "word_count",
           "label": "Word count",
-          "value": "80",
+          "value": "83",
           "status": "complete",
           "review_gate": "Qualified lawyer review required before external use.",
           "external_action_allowed": false
@@ -1896,7 +1896,7 @@
         {
           "column_id": "source_anchor",
           "label": "Source anchor",
-          "value": "json:offer_or_admission:bac27967d9315f4b",
+          "value": "json:offer_or_admission:7ffd9c763510dd39",
           "status": "complete",
           "review_gate": "Qualified lawyer review required before external use.",
           "external_action_allowed": false
@@ -3398,5 +3398,5 @@
     "Field-level checks of the templates of Implementing Regulation (EU) 2024/2984 and Delegated Regulations (EU) 2025/421 and 2025/422 run only on drafts in the numbered-field layout (XHTML). This draft has no field numbers, so 65 point checks and 7 template checks did not run. They are left out of this report and count neither as passed nor as open; check the white paper in the numbered-field layout to run them."
   ],
   "review_notice": "Review table rows are deterministic linter outputs. Reviewer decisions remain pending until a qualified lawyer signs off.",
-  "digest": "5a2f10f42d6710c9360a16543f51ea96717b2ec28129c6508fe133f55e774a43"
+  "digest": "fec16df7964da5bd53599dae3bc702d0b4d7c50170406e67acd23ecc0189f9a7"
 }

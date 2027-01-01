@@ -1,4 +1,4 @@
-"""Text helpers for the marketing communication rules of Art. 7 MiCAR (rules/marketing.py, ADR 0009).
+"""Text helpers for the marketing rules of Art. 7, 29 and 53 MiCAR (rules/marketing.py, ADR 0009).
 
 linter.py turns these readings into findings. Each helper reads text only: it cannot see layout, placement or
 prominence, and it does not know whose website, number or address a value is.
@@ -7,9 +7,11 @@ prominence, and it does not know whose website, number or address a value is.
 from __future__ import annotations
 
 import re
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from micar_linter.lei import has_valid_check_digits
+from micar_linter.template_checks import calendar_dates_in
 
 # How many opening words count as the opening of the communication for Art. 7(1)(a).
 OPENING_WORDS = 40
@@ -196,3 +198,100 @@ def _unique(items):
         if item not in seen:
             seen.append(item)
     return seen
+
+
+# Token name, ticker and party name: labelled values only, so a free sentence is not read as a name.
+_TOKEN_NAME = re.compile(
+    r"\b(?:crypto-?asset(?:s)?\s+name|token\s+name|commercial\s+name|trading\s+name|"
+    r"name\s+of\s+the\s+(?:crypto-?asset|token)|kryptowerte?-?name|token-?name|"
+    r"handelsname|handelsbezeichnung)\s*[:\-]\s*(?P<name>[^\n,;.]{2,80})",
+    re.IGNORECASE,
+)
+_TICKER = re.compile(
+    r"\b(?:ticker|abbreviation|token\s+abbreviation|kürzel|abkürzung)\s*[:\-]\s*"
+    r"(?P<ticker>[A-Z0-9]{2,12})\b",
+    re.IGNORECASE,
+)
+_PARTY_NAME = re.compile(
+    r"\b(?:offeror|issuer|operator(?:\s+of\s+the\s+trading\s+platform)?|"
+    r"anbieter|emittent|betreiber(?:\s+der\s+handelsplattform)?)\s*[:\-]\s*"
+    r"(?P<name>[^\n,;]{3,80})",
+    re.IGNORECASE,
+)
+_LEGAL_NAME = re.compile(
+    r"\b((?:[A-ZÄÖÜ][\w.&'-]+(?:\s+[A-ZÄÖÜ][\w.&'-]+){0,6})\s+"
+    r"(?:GmbH|AG|UG(?:\s+\(haftungsbeschränkt\))?|Ltd\.?|Limited|S\.A\.|SE|Inc\.?))\b"
+)
+
+# A labelled publication date of the white paper, and a labelled date of the marketing communication.
+_PUBLICATION_LABEL = re.compile(
+    r"\b(?:publication\s+date|date\s+of\s+publication|published\s+on|"
+    r"datum\s+der\s+veröffentlichung|veröffentlicht\s+am)\b",
+    re.IGNORECASE,
+)
+_MARKETING_DATE_LABEL = re.compile(
+    r"\b(?:dissemination\s+date|marketing\s+date|date\s+of\s+(?:this\s+)?(?:marketing\s+)?communication|"
+    r"disseminated\s+on|datum\s+der\s+(?:marketing)?mitteilung|verbreitet\s+am)\b",
+    re.IGNORECASE,
+)
+
+# Art. 29(2) and Art. 53(2): a right of redemption against the issuer at any time; EMT also at par value.
+_REDEMPTION_EN = re.compile(
+    r"\bright\s+of\s+redemption\b.{0,80}?\bat\s+any\s+time\b|\bat\s+any\s+time\b.{0,80}?\bright\s+of\s+redemption\b",
+    re.IGNORECASE | re.DOTALL,
+)
+_REDEMPTION_DE = re.compile(
+    r"\brecht\s+auf\s+rücktausch\b.{0,80}?\bjederzeit\b|\bjederzeit\b.{0,80}?\brecht\s+auf\s+rücktausch\b",
+    re.IGNORECASE | re.DOTALL,
+)
+_PAR_VALUE = re.compile(r"\b(?:par\s+value|nennwert)\b", re.IGNORECASE)
+
+
+def labelled_token_names(text: str) -> list[str]:
+    return _unique(match["name"].strip() for match in _TOKEN_NAME.finditer(text) if match["name"].strip())
+
+
+def labelled_tickers(text: str) -> list[str]:
+    return _unique(match["ticker"].upper() for match in _TICKER.finditer(text))
+
+
+def labelled_party_names(text: str) -> list[str]:
+    names = [match["name"].strip() for match in _PARTY_NAME.finditer(text) if match["name"].strip()]
+    names += [match.group(1).strip() for match in _LEGAL_NAME.finditer(text)]
+    return _unique(names)
+
+
+def _dates_after_label(text: str, label: re.Pattern[str]) -> list[date]:
+    found: list[date] = []
+    for match in label.finditer(text):
+        window = text[match.end() : match.end() + 48]
+        for day in calendar_dates_in(window):
+            if day not in found:
+                found.append(day)
+    return found
+
+
+def publication_dates_in(text: str) -> list[date]:
+    """Calendar dates that follow a publication-date label of the white paper."""
+    return _dates_after_label(text, _PUBLICATION_LABEL)
+
+
+def marketing_dates_in(text: str) -> list[date]:
+    """Calendar dates that follow a dissemination-date label of the communication."""
+    return _dates_after_label(text, _MARKETING_DATE_LABEL)
+
+
+def states_redemption(text: str, *, par_value: bool) -> bool:
+    """True where the text states a right of redemption at any time (and, for an EMT, at par value)."""
+    collapsed = " ".join(text.split())
+    found = bool(_REDEMPTION_EN.search(collapsed) or _REDEMPTION_DE.search(collapsed))
+    if not found:
+        return False
+    return (not par_value) or bool(_PAR_VALUE.search(collapsed))
+
+
+def plain_statement_text(text: str) -> str:
+    """The Art. 7(1)(e) reading: the same collapse as the first-page white paper statement."""
+    cleaned = re.sub(r"\u00ad\s*|[\u200b\u200c\u200d\u2060\ufeff]", "", text)
+    cleaned = cleaned.translate(str.maketrans({"\u2010": "-", "\u2011": "-"}))
+    return " ".join(cleaned.split()).lower()

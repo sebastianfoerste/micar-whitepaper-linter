@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- `--marketing` now also checks Art. 7(2) MiCAR and, with `--type art` or `emt`, the marketing rules of Art. 29 and Art. 53 ([ADR 0009](docs/adr/0009-marketing-communications.md), amended). `MARKETING.PUBLICATION_TIMING` compares a labelled dissemination date, or a JSON `date`, with the white paper's publication date and goes to Review where either date is missing or the communication is earlier. `MARKETING.CONSISTENCY` also compares labelled token names, tickers and party names. ART and EMT communications run `MARKETING.REDEMPTION` in place of the Art. 7(1)(e) statement. Art. 143(2)(a) is noted: Art. 7 applies to marketing communications of legacy Title II tokens published after 30 December 2024. The articles were read in the Official Journal text in English and German on 2027-01-01. `examples/marketing-art.md` and `examples/marketing-emt.md` pass with their synthetic white papers.
+
 ## 1.5.0 - 2026-12-31
 
 ### Upgrading

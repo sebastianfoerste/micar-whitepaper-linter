@@ -1,6 +1,6 @@
 # Marketing communication: MeshCompute utility token offer
 
-This is a crypto-asset marketing communication about the offer to the public of the MeshCompute utility token. MeshCompute, its offeror and every detail below are fictional and synthetic.
+This is a crypto-asset marketing communication about the offer to the public of the MeshCompute utility token. Dissemination date: 2026-04-06. MeshCompute, its offeror and every detail below are fictional and synthetic.
 
 MeshCompute Labs UG (haftungsbeschränkt) (LEI 9999SYNTHMESHCMP0151) offers the MeshCompute token, which holders use to pay protocol fees on the MeshCompute marketplace for verifiable off-chain compute.
 
