@@ -1323,12 +1323,13 @@ def test_hidden_text_in_a_docx_never_completes_a_code_that_is_shown_malformed(
 def test_a_code_that_a_docx_shows_valid_still_passes(tmp_path: Path, placement: str, hiding: str):
     # Shown as Word shows it, the code is valid. A 1 pt font is not under 1 pt, and half-width characters of an 11 pt
     # font are not under 1 pt wide, so they count as shown (ADR 0007).
-    # In a body paragraph or a list item a tracked insertion is no section text, so the section quotes the code
-    # malformed and the rule goes to review, which fails safe (ADR 0007); so does a body paragraph of a section the
-    # regime drops, whose text the rule still reads as the section text reads it. Everywhere else the rule passes.
+    # In a body paragraph, a list item or a table cell a tracked insertion is no section text, so the section
+    # quotes the code malformed and the rule goes to review, which fails safe (ADR 0007); so does a body
+    # paragraph of a section the regime drops, whose text the rule still reads as the section text reads it.
+    # Everywhere else the rule passes.
     regime = WhitepaperType.ART if placement == "dropped section" else WhitepaperType.OTHER
     check_digits, _ = _check_digits(_docx_hidden(tmp_path / "shown.docx", placement, hiding), regime)
-    in_section_runs = placement in ("body paragraph", "list item", "dropped section")
+    in_section_runs = placement in ("body paragraph", "list item", "dropped section", "table cell")
     assert check_digits.status == ("review" if in_section_runs and hiding == "tracked insertion" else "pass")
 
 

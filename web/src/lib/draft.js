@@ -7,8 +7,11 @@ export function validateDraft(body) {
     return { error: "Send a JSON object with the draft text." };
   }
   const format = typeof body.format === "string" ? body.format.trim().toLowerCase() : "";
-  if (format === "pdf" || format === "docx") {
-    return { error: "PDF and DOCX stay on the command-line linter. This checker accepts JSON and XHTML." };
+  if (format === "pdf") {
+    return { error: "PDF stays on the command-line linter. This checker accepts JSON, XHTML and Word (.docx)." };
+  }
+  if (format === "docx") {
+    return { error: "A Word draft is checked in this browser and is not sent to the server." };
   }
   if (format !== "json" && format !== "xhtml") {
     return { error: "Use a JSON or XHTML draft." };

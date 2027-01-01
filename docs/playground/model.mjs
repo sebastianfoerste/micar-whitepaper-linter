@@ -9,16 +9,20 @@ export const REGIMES = {
 // Notified XHTML white papers run to a few megabytes once fonts and images are inlined. The Python
 // loader unpacks a saved iXBRL viewer page up to the same size (MAX_UNPACKED_BYTES in xhtml_parser.py).
 export const MAX_XHTML_BYTES = 8 * 1024 * 1024;
-export const FORMATS = { json: "JSON", xhtml: "XHTML" };
+export const MAX_DOCX_BYTES = 8 * 1024 * 1024;
+export const FORMATS = { json: "JSON", xhtml: "XHTML", docx: "DOCX" };
 
-// A draft that opens with markup is XHTML; anything else has to be JSON.
-export function draftFormat(text) {
+// A draft that opens with markup is XHTML; anything else has to be JSON. A Word draft is not held as
+// textarea text: the page keeps the bytes and shows a preview, and names the format itself.
+export function draftFormat(text, named = "") {
+  if (named === "docx") return "docx";
   return text.trimStart().startsWith("<") ? "xhtml" : "json";
 }
 
 // Returns the format and the regime the draft itself states. An XHTML draft states none:
 // the user chooses it, because template wording names every regime.
-export function validateDraft(text) {
+export function validateDraft(text, named = "") {
+  if (named === "docx") return { format: "docx", regime: null };
   if (draftFormat(text) === "json") return { format: "json", regime: parseDraft(text).type.toLowerCase() };
   if (new TextEncoder().encode(text).length > MAX_XHTML_BYTES) {
     throw new Error(`This playground accepts XHTML drafts up to ${MAX_XHTML_BYTES / 1024 / 1024} MB. Use the CLI for larger files.`);

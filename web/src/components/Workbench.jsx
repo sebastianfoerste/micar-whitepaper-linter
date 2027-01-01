@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { bytesToBase64, docxLimit, lintDocx, previewDocx } from "../lib/docx-browser.js";
 
 const FILTERS = [
   ["open", "Open items"],
@@ -94,6 +95,7 @@ export function Workbench() {
   const [filter, setFilter] = useState("open");
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState(null);
+  const [docxBytes, setDocxBytes] = useState("");
 
   async function refreshRuns() {
     const response = await fetch("/api/runs");
@@ -142,6 +144,7 @@ export function Workbench() {
     setFormat("json");
     setRegime("");
     setName("incomplete.json");
+    setDocxBytes("");
   }
 
   async function onFile(event) {
@@ -149,8 +152,33 @@ export function Workbench() {
     event.target.value = "";
     if (!file) return;
     const nextFormat = sniffFormat(file.name, "");
-    if (nextFormat === "pdf" || nextFormat === "docx") {
-      setError("PDF and DOCX stay on the command-line linter. Upload JSON or XHTML.");
+    if (nextFormat === "pdf") {
+      setError("PDF stays on the command-line linter. Use JSON, XHTML or Word (.docx).");
+      return;
+    }
+    if (/\.docx?$/i.test(file.name) && nextFormat !== "docx") {
+      setError("This checker reads Word drafts saved as .docx. Older .doc files are not supported.");
+      return;
+    }
+    if (nextFormat === "docx") {
+      if (file.size > docxLimit()) {
+        setError("Word drafts are limited to 8 MB.");
+        return;
+      }
+      setError("");
+      try {
+        const preview = await previewDocx(file);
+        if (preview.error) {
+          setError(preview.error);
+          return;
+        }
+        setDocxBytes(bytesToBase64(await file.arrayBuffer()));
+        setText(preview.preview);
+        setFormat("docx");
+        setName(file.name);
+      } catch {
+        setError("The Word draft could not be opened in this browser. The file was not uploaded.");
+      }
       return;
     }
     if (file.size > (nextFormat === "xhtml" ? 2_000_000 : 1_000_000)) {
@@ -167,6 +195,7 @@ export function Workbench() {
     setText(body);
     setFormat(detected);
     setName(file.name);
+    setDocxBytes("");
     if (detected === "json") setRegime("");
   }
 
@@ -179,6 +208,18 @@ export function Workbench() {
     setRunning(true);
     setError("");
     try {
+      if (format === "docx") {
+        const payload = await lintDocx(docxBytes, { regime, name });
+        if (payload.error) {
+          setError(payload.error);
+          return;
+        }
+        setResult({ report: payload.report, text: payload.text, saved: false, runId: null, storage: "local" });
+        setRanText(text);
+        setActiveId(null);
+        setFilter("open");
+        return;
+      }
       const response = await fetch("/api/lint", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -254,7 +295,8 @@ export function Workbench() {
             <p className="eyebrow">FIRST-PASS SCREENING</p>
             <h1>Check a draft before legal review.</h1>
             <p className="lede">
-              Paste or upload a JSON or XHTML white paper. The checker runs the same deterministic Annex rules as the
+              Paste or upload a JSON or XHTML white paper, or import a Word (.docx) draft. A Word file stays in this
+              browser and is not uploaded. The checker runs the same deterministic Annex rules as the
               command-line linter and cites each finding. A pass means the check matched. It is not a decision that the
               white paper is lawful or complete.
             </p>
@@ -265,24 +307,24 @@ export function Workbench() {
           <section className="panel" aria-labelledby="draft-heading">
             <div className="panel-head">
               <h2 id="draft-heading">Draft</h2>
-              <span className="badge">{format === "xhtml" ? "XHTML" : "JSON"}</span>
+              <span className="badge">{format === "xhtml" ? "XHTML" : format === "docx" ? "DOCX" : "JSON"}</span>
             </div>
             <div className="draft-tools">
               <button type="button" id="load-sample" onClick={loadSample}>Load synthetic example</button>
-              <button type="button" onClick={() => fileRef.current?.click()}>Upload JSON or XHTML</button>
+              <button type="button" onClick={() => fileRef.current?.click()}>Upload JSON, XHTML or Word</button>
               <input
                 ref={fileRef}
                 type="file"
-                accept=".json,.xhtml,.html,.htm,application/json,application/xhtml+xml,text/html"
+                accept=".json,.xhtml,.html,.htm,.docx,application/json,application/xhtml+xml,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 hidden
                 onChange={onFile}
               />
             </div>
-            {format === "xhtml" ? (
+            {format === "xhtml" || format === "docx" ? (
               <label className="regime">
-                Regime of this XHTML file
+                Regime of this {format === "docx" ? "Word" : "XHTML"} file
                 <select id="regime" value={regime} onChange={(event) => setRegime(event.target.value)}>
-                  <option value="">Choose the regime…</option>
+                  <option value="">{format === "docx" ? "Decide from the draft…" : "Choose the regime…"}</option>
                   <option value="other">Annex I · Other crypto-assets</option>
                   <option value="art">Annex II · Asset-referenced tokens</option>
                   <option value="emt">Annex III · E-money tokens</option>
@@ -298,6 +340,7 @@ export function Workbench() {
               id="draft-input"
               value={text}
               spellCheck={false}
+              readOnly={format === "docx"}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => {
                 if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -315,7 +358,7 @@ export function Workbench() {
               <span className="shortcut">Ctrl or Cmd + Enter</span>
             </div>
             <p className="note" id="draft-note">
-              JSON up to 1 MB, XHTML up to 2 MB. Use a synthetic or public draft.
+              JSON up to 1 MB, XHTML up to 2 MB, Word (.docx) up to 8 MB. A Word file stays in this browser. Use a synthetic or public draft.
             </p>
             {error ? <p className="error" role="alert">{error}</p> : null}
             {session.state === "in" && session.storage === "on" ? (

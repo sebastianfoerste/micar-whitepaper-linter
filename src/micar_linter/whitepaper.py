@@ -138,8 +138,9 @@ _RESERVED_METADATA_KEYS = (
     # Set by the XHTML loader for a numbered-field draft that is no saved viewer page: its tagged facts of the
     # regime's table (tagged_facts.py), which ITS.TAG_TEXT_CONSISTENCY compares with the field answers.
     "tagged_facts",
-    # Set by the PDF loader where it read the sections by the field numbers the PDF prints (pdf_fields.py).
-    # The note on the checks that did not run reads it, and the operator fingerprint of portfolio.py.
+    # Set by the PDF loader, and by the DOCX loader, where it read the sections by the field numbers the
+    # file prints (pdf_fields.py, docx_fields.py). The note on the checks that did not run reads it, and
+    # the operator fingerprint of portfolio.py.
     "printed_field_numbers",
     # Set by the document loaders: the whole text of the file, headings, tables and text in no section
     # included, and the text of each section the regime drops, which COMMON.LEI_CHECK_DIGITS reads besides the
@@ -811,6 +812,8 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     # whether the sections of a PDF were read by the field numbers it prints.
     table_type: WhitepaperType | None = None
     printed_field_numbers = False
+    docx_table_fields = None
+    docx_printed_fields = None
     try:
         if suffix == ".pdf":
             from micar_linter.document import parse_pdf
@@ -833,11 +836,27 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
                 placeholder_fields = by_field.placeholder_fields
                 extraction_notes = (*extraction_notes, *by_field.notes)
         elif suffix == ".docx":
-            from micar_linter.document import parse_docx
+            from micar_linter.document import docx_unsupported_notes, parse_docx
+            from micar_linter.docx_fields import read_docx_fields
 
             parsed = parse_docx(path)
             sections, extracted, headings = parsed.sections, parsed.text, parsed.headings
             document_text, shown_text = parsed.document_text, parsed.shown_text
+            try:
+                import docx
+
+                extraction_notes = (*extraction_notes, *docx_unsupported_notes(docx.Document(path)))
+            except Exception:
+                pass
+            declared = read_declared_type(document_text, shown_text)
+            fields, from_tables, found_table = read_docx_fields(path)
+            if from_tables:
+                docx_table_fields = fields
+                numbered = True
+            else:
+                docx_printed_fields = fields
+            if found_table is not None and whitepaper_type is None and declared.type is None:
+                table_type = found_table
         elif suffix == ".md":
             from micar_linter.document import load_from_markdown
 
@@ -926,9 +945,29 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     elif numbered and ixbrl_regime is not None:
         wp_type = ixbrl_regime
     else:
-        # A PDF that prints the names and numbers of one of the template's tables is of that table's regime,
-        # whatever its wording mentions: the template's own wording names every regime.
+        # A PDF or DOCX that prints the names and numbers of one of the template's tables is of that
+        # table's regime, whatever its wording mentions: the template's own wording names every regime.
         wp_type = table_type or _inferred_type(suffix, sections, extracted, headings)
+    if suffix == ".docx" and docx_table_fields is not None:
+        from micar_linter.docx_fields import DOCX_TABLE_FIELDS_NOTE
+        from micar_linter.numbered_fields import field_answers, field_labels, sections_from_numbered_fields
+
+        sections, field_notes, placeholder_fields = sections_from_numbered_fields(docx_table_fields, wp_type)
+        numbered_fields = field_answers(docx_table_fields, wp_type)
+        numbered_field_labels = field_labels(docx_table_fields, wp_type)
+        extraction_notes = (*extraction_notes, DOCX_TABLE_FIELDS_NOTE, *field_notes)
+    elif suffix == ".docx" and docx_printed_fields is not None:
+        from micar_linter.docx_fields import DOCX_PRINTED_FIELDS_NOTE, printed_field_layout
+        from micar_linter.pdf_fields import read_pdf
+
+        if printed_field_layout(docx_printed_fields, wp_type):
+            parsed_docx = parsed
+            by_number = read_pdf(parsed_docx.lines)
+            by_field = _pdf_field_sections(parsed_docx, by_number, wp_type)
+            if by_field is not None:
+                printed_field_numbers, sections = True, by_field.sections
+                placeholder_fields = by_field.placeholder_fields
+                extraction_notes = (*extraction_notes, DOCX_PRINTED_FIELDS_NOTE, *by_field.notes[1:])
     extraction_notes = (
         *extraction_notes,
         *declared_type_notes(declared, whitepaper_type, inferred, by_table=table_type is not None),

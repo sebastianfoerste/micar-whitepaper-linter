@@ -14,7 +14,7 @@ The core linter runs locally and does not require external LLM or network proces
 
 ## Hosted checker
 
-The app in `web/` sends the draft to its own server so the same linter can run there. The check does not call a language model, and the draft is not sent to another service. An anonymous check is not stored. A signed-in viewer's check is stored in that app's database for that viewer. The GitHub Pages playground is separate and still runs in the browser.
+The app in `web/` sends a JSON or XHTML draft to its own server so the same linter can run there. A Word (`.docx`) draft is checked in the browser and is not uploaded. The check does not call a language model, and the draft is not sent to another service. An anonymous check is not stored. A signed-in viewer's JSON or XHTML check is stored in that app's database for that viewer. A Word check is not stored. The GitHub Pages playground is separate and still runs in the browser.
 
 ## Generated Artifacts
 
