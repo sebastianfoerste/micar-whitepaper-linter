@@ -1,16 +1,25 @@
-import { FORMATS, MAX_BYTES, MAX_XHTML_BYTES, REGIMES, checksLabel, displayCitation, draftFormat, findingScope, formatDraft, inspectableSection,
+import { FORMATS, MAX_BYTES, MAX_DOCX_BYTES, MAX_XHTML_BYTES, REGIMES, checksLabel, displayCitation, draftFormat, findingScope, formatDraft, inspectableSection,
   parseDraft, reportIsCurrent, ruleDocHref, sectionSelection, selectFindings, validateDraft } from "./model.mjs";
 
 const $ = id => document.getElementById(id);
 const input = $("input");
-let worker, timer, ready = false, busy = false, samples, markupReady = false;
+let worker, timer, ready = false, busy = false, samples, markupReady = false, parserReady = false;
 let report = null, reportText = "", checkedKey = "", checkedFormat = "json", pendingKey = "", pendingFormat = "json", requestId = 0;
-let filter = "open", modified = false, expanded = false, draftName = "";
+let filter = "open", modified = false, expanded = false, draftName = "", docxBytes = "", pendingDocx = "";
 
-// An XHTML draft is checked under the regime the user chose, so the choice is part of what was checked.
-const chosenRegime = () => draftFormat(input.value) === "xhtml" ? $("regime-select").value : "";
-const draftKey = () => `${chosenRegime()}\n${input.value}`;
+const currentFormat = () => docxBytes ? "docx" : draftFormat(input.value);
+// An XHTML draft is checked under the regime the user chose. A Word draft may take a stated regime;
+// without one the loader decides as the CLI does.
+const chosenRegime = () => ["xhtml", "docx"].includes(currentFormat()) ? $("regime-select").value : "";
+const draftKey = () => `${chosenRegime()}\n${docxBytes || input.value}`;
 const isCurrent = () => reportIsCurrent(report, checkedKey, draftKey());
+
+function bytesToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
 
 function showError(id, message = "") {
   $(id).textContent = message;
@@ -20,13 +29,18 @@ function showError(id, message = "") {
 function syncDraft() {
   const size = new TextEncoder().encode(input.value).length;
   $("size").textContent = `${(size / 1024).toFixed(1)} KB`;
-  const format = draftFormat(input.value);
+  const format = currentFormat();
   $("format-badge").textContent = FORMATS[format];
-  $("regime-row").hidden = format !== "xhtml";
+  $("regime-row").hidden = format !== "xhtml" && format !== "docx";
+  $("regime-help").textContent = format === "docx"
+    ? "Optional. Without a choice the checks use the type the draft declares, the table it prints, or its wording."
+    : "You choose the regime. It is never inferred from the text.";
+  $("regime-select").previousElementSibling.textContent = format === "docx" ? "Regime of this Word file" : "Regime of this XHTML file";
   $("format").disabled = format !== "json";
+  input.readOnly = format === "docx";
   try {
-    const draft = validateDraft(input.value);
-    $("regime").textContent = REGIMES[draft.regime ?? chosenRegime()] ?? "Choose the regime of this file";
+    const draft = validateDraft(input.value, format === "docx" ? "docx" : "");
+    $("regime").textContent = REGIMES[draft.regime ?? chosenRegime()] ?? (format === "docx" ? "Regime decided when the checks run" : "Choose the regime of this file");
   } catch { $("regime").textContent = "Draft structure needs attention"; }
   const current = isCurrent();
   $("stale").hidden = !report || current;
@@ -47,10 +61,11 @@ input.addEventListener("input", () => {
   syncDraft();
 });
 
-function replaceDraft(text, name = "", regime = "") {
-  if (input.value && modified && !window.confirm("Replace this edited draft? Save a copy first if you need to keep it.")) return;
+function replaceDraft(text, name = "", regime = "", bytes = "") {
+  if ((input.value || docxBytes) && modified && !window.confirm("Replace this edited draft? Save a copy first if you need to keep it.")) return;
   input.value = text;
   draftName = name;
+  docxBytes = bytes;
   $("regime-select").value = regime;
   modified = false;
   showError("input-error");
@@ -94,6 +109,26 @@ $("file").onchange = async event => {
   if (!file) return;
   const before = input.value;
   try {
+    if (/\.docx$/i.test(file.name)) {
+      if (file.size > MAX_DOCX_BYTES) {
+        throw new Error(`The file exceeds the ${MAX_DOCX_BYTES / 1024 / 1024} MB Word playground limit. Use the CLI for larger files.`);
+      }
+      if (!ready) throw new Error("The rule engine is still loading. Import the Word draft when the page is ready.");
+      const bytes = bytesToBase64(await file.arrayBuffer());
+      if (input.value !== before) throw new Error("The draft changed while the file was opening. Import the file again when you are ready.");
+      busy = true;
+      requestId += 1;
+      pendingFormat = "docx";
+      pendingDocx = bytes;
+      draftName = file.name;
+      syncDraft();
+      timer = setTimeout(() => runtimeFailed("The Word draft could not be opened. Retry the engine and import it again."), 120000);
+      worker.postMessage({ type: "preview-docx", id: requestId, bytes, name: file.name });
+      return;
+    }
+    if (/\.docx?$/i.test(file.name) || /\.docm$/i.test(file.name)) {
+      throw new Error("This playground reads Word drafts saved as .docx. Older .doc files and macro-enabled .docm files are not supported.");
+    }
     const markup = /\.(xhtml|html?)$/i.test(file.name);
     if (file.size > (markup ? MAX_XHTML_BYTES : MAX_BYTES)) {
       throw new Error(`The file exceeds the ${markup ? `${MAX_XHTML_BYTES / 1024 / 1024} MB XHTML` : "1 MB JSON"} playground limit. Use the CLI for larger files.`);
@@ -105,7 +140,7 @@ $("file").onchange = async event => {
     if (validateDraft(text).format !== (markup ? "xhtml" : "json")) throw new Error("The file content does not match its extension.");
     if (input.value !== before) throw new Error("The draft changed while the file was opening. Import the file again when you are ready.");
     replaceDraft(text, file.name);
-  } catch (error) { showError("input-error", error.message || "The file could not be read. Try a UTF-8 JSON or XHTML file."); }
+  } catch (error) { showError("input-error", error.message || "The file could not be read. Try a UTF-8 JSON, XHTML or Word (.docx) file."); }
 };
 
 $("format").onclick = () => {
@@ -138,6 +173,7 @@ function startRuntime() {
   ready = false;
   busy = false;
   markupReady = false;
+  parserReady = false;
   $("retry").hidden = true;
   $("status-dot").className = "status-dot";
   $("status").textContent = "Loading Python runtime…";
@@ -165,9 +201,17 @@ function startRuntime() {
         else if (data.id === requestId) {
           clearTimeout(timer);
           busy = false;
-          showError("run-error", data.text);
+          showError(pendingFormat === "docx" && !docxBytes ? "input-error" : "run-error", data.text);
           syncDraft();
         }
+      }
+      if (data.type === "preview" && data.id === requestId) {
+        clearTimeout(timer);
+        busy = false;
+        parserReady = true;
+        replaceDraft(data.preview, draftName || "whitepaper-draft.docx", $("regime-select").value, pendingDocx);
+        pendingDocx = "";
+        syncDraft();
       }
       if (data.type === "result" && data.id === requestId) {
         clearTimeout(timer);
@@ -177,12 +221,17 @@ function startRuntime() {
         checkedKey = pendingKey;
         checkedFormat = pendingFormat;
         markupReady ||= pendingFormat === "xhtml";
+        parserReady ||= pendingFormat === "docx";
         renderReport();
         syncDraft();
       }
     };
     const wheelName = document.querySelector("script[data-wheel]").dataset.wheel;
-    instance.postMessage({ type: "init", wheelUrl: new URL(wheelName, location.href).href });
+    instance.postMessage({
+      type: "init",
+      wheelUrl: new URL(wheelName, location.href).href,
+      docxWheelUrl: new URL("vendor/python_docx-1.2.0-py3-none-any.whl", location.href).href,
+    });
   } catch { runtimeFailed("This browser could not start the rule engine. Enable web workers and retry, or use the CLI."); }
 }
 
@@ -191,7 +240,7 @@ function runChecks() {
   showError("input-error");
   showError("run-error");
   let draft;
-  try { draft = validateDraft(input.value); }
+  try { draft = validateDraft(input.value, currentFormat() === "docx" ? "docx" : ""); }
   catch (error) {
     showError("input-error", error.message);
     input.setAttribute("aria-invalid", "true");
@@ -209,10 +258,13 @@ function runChecks() {
   pendingFormat = draft.format;
   requestId += 1;
   syncDraft();
-  // The first XHTML check also downloads the XML parser; an 8 MB XHTML draft can take tens of seconds on a slow device.
+  // The first XHTML or Word check also downloads a parser; an 8 MB draft can take tens of seconds on a slow device.
   timer = setTimeout(() => runtimeFailed("The check timed out. Retry the engine and run the checks again."),
-    draft.format === "xhtml" ? (markupReady ? 60000 : 120000) : 30000);
-  worker.postMessage({ type: "lint", id: requestId, text: input.value, format: draft.format, regime: chosenRegime(), name: draftName });
+    draft.format === "xhtml" || draft.format === "docx" ? ((draft.format === "docx" ? parserReady : markupReady) ? 60000 : 120000) : 30000);
+  worker.postMessage({
+    type: "lint", id: requestId, text: draft.format === "docx" ? docxBytes : input.value,
+    format: draft.format, regime: chosenRegime(), name: draftName,
+  });
 }
 $("lint").onclick = runChecks;
 $("retry").onclick = startRuntime;
@@ -343,9 +395,23 @@ function download(text, filename, type) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-$("download-draft").onclick = () => draftFormat(input.value) === "xhtml"
-  ? download(input.value, "whitepaper-draft.xhtml", "application/xhtml+xml")
-  : download(input.value, "whitepaper-draft.json", "application/json");
+$("download-draft").onclick = () => {
+  if (currentFormat() === "docx") {
+    const binary = Uint8Array.from(atob(docxBytes), char => char.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([binary], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+    const link = node("a");
+    link.href = url;
+    link.download = draftName || "whitepaper-draft.docx";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
+  }
+  draftFormat(input.value) === "xhtml"
+    ? download(input.value, "whitepaper-draft.xhtml", "application/xhtml+xml")
+    : download(input.value, "whitepaper-draft.json", "application/json");
+};
 $("export-json").onclick = () => {
   if (!busy && isCurrent()) download(JSON.stringify(report, null, 2), "micar-review.json", "application/json");
 };

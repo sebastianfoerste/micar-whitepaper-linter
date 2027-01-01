@@ -439,8 +439,10 @@ class DocumentSections:
     the whole text of the file (document_text): for a PDF that is the extracted text, for a DOCX every w:t
     of the body and of the headers and footers (_docx_texts: the paragraphs of tables and text boxes, tracked
     insertions, content controls, text moved away under tracked changes and any w:t inside a tracked
-    deletion included). The sections and the extracted text of a DOCX hold only the runs and hyperlinks
-    directly in a body paragraph (python-docx's paragraph text). It also reads the same text without what a
+    deletion included). The sections of a DOCX hold the runs and hyperlinks of a body paragraph and of a
+    paragraph in a table cell (python-docx's paragraph text). The extracted text used for regime inference
+    holds the body paragraphs only, as before. A paragraph in a table is body text of the section then
+    open; it is no heading, so heading_positions stays aligned with the paragraphs directly in the body. It also reads the same text without what a
     reader cannot see (shown_text: _docx_texts for a DOCX, _pdf_lines for a PDF), which is empty where it
     equals document_text. For a DOCX, heading_positions gives each heading's place among the paragraphs
     directly in the body (python-docx's Document.paragraphs, empty ones included), which the change sets of
@@ -448,7 +450,7 @@ class DocumentSections:
     each page whose text pypdf could not extract, counted from 1, with the name of pypdf's error; none of
     the texts above holds anything from it. partly_read_pages gives each page, counted from 1, on which pypdf
     left out the text of a form XObject (_pypdf_forms_left_out); the texts above hold the rest of that page
-    (_pdf_lines). For a PDF, lines gives the lines the extracted text is made of.
+    (_pdf_lines). For a PDF and a DOCX, lines gives the lines the extracted text is made of.
     """
 
     sections: dict[str, str]
@@ -1297,6 +1299,73 @@ def _docx_label_heading(paragraph, text: str) -> bool:
     )
 
 
+def _iter_docx_flow(doc) -> Iterator[tuple[object, bool, int | None]]:
+    """Each non-empty paragraph of a DOCX in document order: the paragraph, whether it sits in a table,
+    and its index among the paragraphs directly in the body (None for a table paragraph).
+
+    Merged cells are visited once. Nested tables are walked after the paragraphs of the cell that holds
+    them. Text boxes stay out of the sections, as before; document_text still reads them.
+    """
+    from docx.oxml.ns import qn
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+
+    body_pos = 0
+
+    def walk(parent, container, in_table: bool) -> Iterator[tuple[object, bool, int | None]]:
+        nonlocal body_pos
+        for child in parent.iterchildren():
+            if child.tag == qn("w:p"):
+                paragraph = Paragraph(child, container)
+                position = None
+                if not in_table:
+                    position = body_pos
+                    body_pos += 1
+                yield paragraph, in_table, position
+            elif child.tag == qn("w:tbl"):
+                table = Table(child, container)
+                seen: set[int] = set()
+                for row in table.rows:
+                    for cell in row.cells:
+                        marker = id(cell._tc)
+                        if marker in seen:
+                            continue
+                        seen.add(marker)
+                        yield from walk(cell._tc, cell, True)
+
+    yield from walk(doc.element.body, doc, False)
+
+
+def docx_unsupported_notes(doc) -> tuple[str, ...]:
+    """Notes on DOCX content the checks do not read as section text. They name the kind of content, never
+    the draft's words."""
+    from docx.oxml.ns import qn
+
+    notes: list[str] = []
+    root = doc.element
+    if root.find(".//" + qn("w:drawing")) is not None or root.find(".//" + qn("w:pict")) is not None:
+        notes.append(
+            "This Word draft holds a drawing or a picture. The checks read its text, not the image."
+        )
+    if root.find(".//" + qn("w:txbxContent")) is not None:
+        notes.append(
+            "This Word draft holds a text box. The checks read the body and the tables; text that sits "
+            "only in a text box is not placed in a section."
+        )
+    comments = False
+    try:
+        comments = any("comments" in rel.reltype for rel in doc.part.rels.values())
+    except Exception:
+        comments = False
+    if comments:
+        notes.append("This Word draft holds comments. The checks do not read comment text.")
+    if root.find(".//" + qn("w:object")) is not None:
+        notes.append(
+            "This Word draft holds an embedded object. The checks do not open embedded files."
+        )
+    return tuple(notes)
+
+
 def parse_docx(path: Path) -> DocumentSections:
     """Parse a DOCX file and group text paragraphs under identified section headings.
 
@@ -1304,6 +1373,7 @@ def parse_docx(path: Path) -> DocumentSections:
     or in capitals. Heading text is not section body. A heading that names no section ends the
     current section unless it is a sub-heading of the heading that opened it (see _ends_section),
     and a sub-heading that names the redemption alone keeps the rights section open (see _within_rights).
+    Paragraphs of tables join the section then open.
     """
     try:
         import docx
@@ -1312,7 +1382,14 @@ def parse_docx(path: Path) -> DocumentSections:
             "DOCX support requires the optional 'docx' extra: pip install micar-whitepaper-linter[docx]"
         ) from exc
 
-    doc = docx.Document(path)
+    try:
+        doc = docx.Document(path)
+    except Exception as exc:
+        raise SystemExit(
+            "This file could not be read as a Word document (.docx). Save it as .docx without a password "
+            "and try again. Older .doc files are not supported."
+        ) from exc
+
     sections: dict[str, list[str]] = {}
     headings: list[str] = []
     texts: list[str] = []
@@ -1322,14 +1399,22 @@ def parse_docx(path: Path) -> DocumentSections:
     opener: str | None = None
     opener_number: str | None = None
     section_level: float | None = None
-    body_paragraphs = doc.paragraphs
-    paragraphs = [(para, para.text.strip()) for para in body_paragraphs if para.text.strip()]
-    positions = [position for position, para in enumerate(body_paragraphs) if para.text.strip()]
+    flow = [
+        (para, text, in_table, position)
+        for para, in_table, position in _iter_docx_flow(doc)
+        if (text := para.text.strip())
+    ]
+    paragraphs = [(para, text) for para, text, _, _ in flow]
     heading_positions: list[int] = []
     paragraph_texts = [text for _, text in paragraphs]
     statement_end = 0
+    # Regime inference reads the paragraphs of the body only, as in 1.2.1: a phrase that sits only in a
+    # table does not name the regime. lines holds the tables too, for the numbered-field reader.
+    body_texts: list[str] = []
 
-    for index, (para, text) in enumerate(paragraphs):
+    for index, ((para, text), (_, _, in_table, position)) in enumerate(zip(paragraphs, flow, strict=True)):
+        if not in_table:
+            body_texts.append(text)
         texts.append(text)
         if index < statement_end or opens_statement(paragraph_texts, index):
             if index >= statement_end:
@@ -1341,14 +1426,24 @@ def parse_docx(path: Path) -> DocumentSections:
                     paragraph_texts,
                     index,
                     lambda i, marks=marks: (
-                        _docx_heading_level(paragraphs[i][0]) is not None
-                        or (
-                            _docx_label_heading(*paragraphs[i])
-                            and (paragraphs[i][1].isupper(), _docx_fully_bold(paragraphs[i][0])) != marks
+                        (not flow[i][2])
+                        and (
+                            _docx_heading_level(paragraphs[i][0]) is not None
+                            or (
+                                _docx_label_heading(*paragraphs[i])
+                                and (paragraphs[i][1].isupper(), _docx_fully_bold(paragraphs[i][0])) != marks
+                            )
                         )
                     ),
                 )
             sections.setdefault("not_approved_statement", []).append(text)
+            continue
+
+        # A table paragraph is body text of the section then open, never a heading: collaboration places
+        # a change by the heading's index among the paragraphs directly in the body.
+        if in_table:
+            for k in current_keys:
+                sections.setdefault(k, []).append(text)
             continue
 
         # The Title style names the white paper, not one of its sections.
@@ -1364,7 +1459,9 @@ def parse_docx(path: Path) -> DocumentSections:
             continue
 
         headings.append(text)
-        heading_positions.append(positions[index])
+        heading_positions.append(position if position is not None else 0)
+        if position is None:
+            raise RuntimeError("A DOCX heading must be a paragraph of the body.")
         keys = match_heading_to_section(text)
         kind = _template_kind(text)
         number = _outline_number(text)
@@ -1391,10 +1488,11 @@ def parse_docx(path: Path) -> DocumentSections:
     return DocumentSections(
         {k: "\n".join(v) for k, v in sections.items()},
         tuple(headings),
-        "\n".join(texts),
+        "\n".join(body_texts),
         document_text,
         shown_text if shown_text != document_text else "",
         tuple(heading_positions),
+        lines=tuple(TextLine(text) for text in texts),
     )
 
 

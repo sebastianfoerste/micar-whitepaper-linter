@@ -1460,15 +1460,16 @@ _NOT_RUN_NOTE = (
 # and whose sections, but not its single answers, were read by them (pdf_fields.py).
 _NO_FIELD_NUMBERS = ("This draft has no field numbers", "Dieser Entwurf hat keine Feldnummern")
 _PRINTED_FIELD_NUMBERS = (
-    "This PDF prints field numbers, but no table cells that keep the answer of one field apart from the next",
-    "Dieses PDF druckt Feldnummern, aber keine Tabellenzellen, die die Antwort eines Feldes von der des "
+    "This draft prints field numbers, but no table cells that keep one field's answer apart from the next",
+    "Dieser Entwurf druckt Feldnummern, aber keine Tabellenzellen, die die Antwort eines Feldes von der des "
     "nächsten trennen",
 )
 
 
 def has_field_numbers(whitepaper: Whitepaper) -> bool:
-    """Whether the draft carries the numbered fields of the template (only the XHTML loader sets them; the PDF
-    loader reads sections by the field numbers a PDF prints and keeps no single answers)."""
+    """Whether the draft carries the numbered fields of the template (the XHTML loader sets them, and so
+    does the DOCX loader where table cells keep each answer; a PDF, and a Word draft whose numbers are not
+    in such cells, keep no single answers)."""
     return _numbered(whitepaper) is not None
 
 
@@ -1490,7 +1491,7 @@ def field_rules_not_run(rules: tuple[Rule, ...], whitepaper: Whitepaper) -> tupl
 
 def not_run_note(not_run: tuple[Rule, ...], is_de: bool, printed: bool = False) -> str:
     """The one report note that names how many point and template checks did not run, and why: printed is
-    whether the draft is a PDF whose sections were read by the field numbers it prints."""
+    whether the draft is a PDF or a Word file whose sections were read by the field numbers it prints."""
     reason = (_PRINTED_FIELD_NUMBERS if printed else _NO_FIELD_NUMBERS)[is_de]
     points = sum(rule.rule_id in POINT_RULE_IDS for rule in not_run)
     templates = len(not_run) - points
