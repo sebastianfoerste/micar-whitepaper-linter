@@ -162,6 +162,10 @@ OJ_CHECKED = {
     "ANNEX_III.G": _oj_checked(
         "Art. 51(1), point (g), Art. 4 of Delegated Regulation (EU) 2025/422 or the templates", SUSTAINABILITY
     ),
+    "COMMON.NOTIFICATION_LEAD_TIME": (
+        "Checked on 2027-01-01 against the Official Journal text of Art. 8(5), Art. 12(2) and Art. 51(11) "
+        "MiCAR in English and German (OJ L 150, 9.6.2023; CELEX 32023R1114)."
+    ),
     "COMMON.NOTIFICATION_DATE": (
         "Checked on 2026-10-27 against the Official Journal text in English and German (OJ L 150, 9.6.2023) "
         "and the consolidated version of 9 January 2024. No amendment and no English or German corrigendum "
@@ -258,6 +262,7 @@ OJ_CHECKED = {
 # Rules that pass when the section holds a value of the right kind, a date, a language or contact details, at
 # any length (linter.py).
 ANSWER_CHECKS = {
+    "COMMON.NOTIFICATION_LEAD_TIME": "the weekday count between notification and publication",
     "COMMON.NOTIFICATION_DATE": "a calendar date",
     "COMMON.LANGUAGE": "an official EU language",
     **dict.fromkeys(CONTACT_POINT_RULE_IDS, "a telephone number, an e-mail address and a period in days"),
@@ -720,6 +725,42 @@ def examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                     else " The sentences for the person seeking admission to trading and the operator of the "
                     "trading platform, as field 02 of Table 2 prints them, pass too."
                 ),
+            ),
+        ]
+    if rule.rule_id == "COMMON.NOTIFICATION_LEAD_TIME":
+        return [
+            Example(
+                "No notification date",
+                "missing",
+                _draft(rule, regime, "TBD"),
+                "Without a notification date the period cannot be counted, so the rule fails closed.",
+            ),
+            Example(
+                "Fewer than 20 weekdays",
+                "review",
+                {
+                    "title": "Synthetic rule example",
+                    "type": regime.value,
+                    "sections": {
+                        "notification_date": "Date of notification: 2026-03-02",
+                        "offer_or_admission": "Publication date: 2026-03-27.",
+                    },
+                },
+                "Nineteen weekdays lie between the dates. Public holidays are not deducted; a short "
+                "count goes to review.",
+            ),
+            Example(
+                "More than the review margin",
+                "pass",
+                {
+                    "title": "Synthetic rule example",
+                    "type": regime.value,
+                    "sections": {
+                        "notification_date": "Date of notification: 2026-03-02",
+                        "offer_or_admission": "Publication date: 2026-04-06.",
+                    },
+                },
+                "Twenty-five weekdays lie between the dates, above the review margin.",
             ),
         ]
     if rule.rule_id in ANSWER_CHECKS:
@@ -1575,7 +1616,7 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
             ),
             _numbered_example(
                 "Lead time within the review margin",
-                "review",
+                "pass",
                 regime,
                 (
                     ("01", "Date of notification", "2026-03-02"),
@@ -1583,9 +1624,8 @@ def _template_examples(rule: Rule, regime: WhitepaperType) -> list[Example]:
                     ("F.10", "Publication date", "2026-03-30"),
                     ("F.9", "Starting date of offer to the public or admission to trading", "2026-04-01"),
                 ),
-                "20 weekdays lie between 2026-03-02 and 2026-03-30, counting the publication day. Counts of 20 to "
-                "24 go to review: public holidays are not deducted, and whether the publication day counts is "
-                "left open.",
+                "The lead time of 20 weekdays is reported by COMMON.NOTIFICATION_LEAD_TIME, not here. Publication "
+                "precedes the starting date, so this rule passes.",
             ),
             _numbered_example(
                 "Goals in a crypto-asset and in euro",
@@ -1924,14 +1964,11 @@ def _template_status_logic(rule: Rule) -> str:
             "groups below can be compared: a date group needs both dates written YYYY-MM-DD, the goals need two "
             "goals in the same unit, the time-limited offer flag needs a subscription date that holds a date or "
             "is written as not applicable, and the other flag groups need the flags and the fields named.</li>"
-            "<li><strong>Review</strong>: the finding names each check that fails. (1) Lead time: counting "
-            "weekdays (Monday to Friday) from the day after notification up to and including the publication "
-            "day, fewer than 20 under Art. 8(5) MiCAR for Title II and Art. 51(11) for e-money tokens, or fewer "
-            "than 7 for a Title II <code>MODI</code> under Art. 12(2); counts of 20 to 24 (7 to 9 for "
-            "<code>MODI</code>) go to review too, with a note that this margin is the linter's own allowance for "
-            "public holidays and for the open question whether the publication day counts. A publication date "
+            "<li><strong>Review</strong>: the finding names each check that fails. (1) The notification lead "
+            "time of Art. 8(5), Art. 12(2) and Art. 51(11) is reported by "
+            "<code>COMMON.NOTIFICATION_LEAD_TIME</code>, not here. A publication date "
             "earlier than the date of notification goes to review in every regime, found by comparing the two "
-            "dates, and no weekdays are counted for it. The lead time and this order check are skipped only where "
+            "dates, and no weekdays are counted for it. This order check is skipped only where "
             "the submission type gives <code>CORR</code>, <code>EROR</code> or both and no other code; they run "
             "where the draft gives no submission type, where the linter cannot read it (two codes without a "
             "comma, for example) and where <code>CORR</code> or <code>EROR</code> comes with <code>NEWT</code> or "
@@ -3616,6 +3653,14 @@ def _status_logic(rule: Rule) -> str:
             "or empty, holds only placeholder text such as TBD or TBC, or opens with the starter template's "
             "<code>REPLACE:</code> note.</li>"
         )
+        if rule.rule_id == "COMMON.NOTIFICATION_LEAD_TIME":
+            return (
+                missing + "<li><strong>Review</strong>: no publication date was found, the publication date is "
+                "earlier than the notification date, or the weekday count is below the minimum or inside the "
+                "review margin (20 to 24 weekdays, or 7 to 9 for a Title II modification).</li>"
+                "<li><strong>Pass</strong>: the weekday count is above that margin. Public holidays are not "
+                "deducted. A pass is not a finding that the statutory period was kept.</li></ul>"
+            )
         if rule.rule_id == "COMMON.NOTIFICATION_DATE":
             return (
                 missing + "<li><strong>Review</strong>: the section names no calendar date, that is no day, month "
