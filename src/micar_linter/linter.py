@@ -181,6 +181,9 @@ class Linter:
         if rule.rule_id == "COMMON.NOTIFICATION_DATE":
             return _notification_date_finding(rule, whitepaper)
 
+        if rule.rule_id == "COMMON.NOTIFICATION_LEAD_TIME":
+            return _notification_lead_finding(rule, whitepaper)
+
         if rule.rule_id == "COMMON.LANGUAGE":
             return _language_finding(rule, whitepaper)
 
@@ -1107,6 +1110,14 @@ def names_eu_language(text: str) -> bool:
     return bool(_EU_LANGUAGE.search(text))
 
 
+def _notification_lead_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Art. 8(5), Art. 12(2) and Art. 51(11): weekdays between notification and publication."""
+    from micar_linter.notification_lead import lead_time_finding_data
+
+    status, issues = lead_time_finding_data(whitepaper, whitepaper.language == "de")
+    return Finding(rule=rule, status=status, word_count=0, issues=issues)
+
+
 def _notification_date_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     """Passes on a calendar date, however short the section: "Date of notification: 2026-03-02"."""
     return _answer_finding(
@@ -1641,7 +1652,9 @@ def _sustainability_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
 def _cross_field_consistency_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     """Cross-field and MiCAR statutory timeline checks across numbered fields (consistency.py)."""
     answers, _ = _fields(whitepaper)
-    status, issues = cross_field_issues(answers, whitepaper.type, whitepaper.language == "de")
+    status, issues = cross_field_issues(
+        answers, whitepaper.type, whitepaper.language == "de", check_lead=False
+    )
     return Finding(rule=rule, status=status, word_count=0, issues=issues)
 
 

@@ -318,7 +318,7 @@ class _Compared:
         return ("Verglichene Feldgruppen: " if is_de else "Compared field groups: ") + "; ".join(parts) + "."
 
 
-def _lead_time_issue(
+def lead_time_issue(
     wd: int, minimum: int, article: tuple[str, str], labels: tuple[str, str], is_modi: bool, is_de: bool
 ) -> str | None:
     """Below the minimum: too short. From the minimum up to the margin: review with the linter's allowance."""
@@ -358,7 +358,12 @@ def _lead_time_issue(
 
 
 def _check_timelines(
-    answers: Mapping[str, str], regime: WhitepaperType, is_de: bool, compared: _Compared
+    answers: Mapping[str, str],
+    regime: WhitepaperType,
+    is_de: bool,
+    compared: _Compared,
+    *,
+    check_lead: bool = True,
 ) -> list[str]:
     issues: list[str] = []
 
@@ -384,7 +389,7 @@ def _check_timelines(
     start_lbl = _label(start_field, regime, is_de)
 
     # 1. Notification to publication lead time (MiCAR Art. 8(5), 12(2), 51(11))
-    if notif_date is not None and pub_date is not None and not is_corr:
+    if check_lead and notif_date is not None and pub_date is not None and not is_corr:
         compared.add("lead", notif_field, pub_field)
         lead: tuple[int, tuple[str, str]] | None = None
         if regime is WhitepaperType.OTHER:
@@ -408,7 +413,7 @@ def _check_timelines(
         elif lead is not None:
             minimum, article = lead
             wd = weekdays_between(notif_date, pub_date)
-            issue = _lead_time_issue(wd, minimum, article, (notif_lbl, pub_lbl), is_modi, is_de)
+            issue = lead_time_issue(wd, minimum, article, (notif_lbl, pub_lbl), is_modi, is_de)
             if issue:
                 issues.append(issue)
 
@@ -628,15 +633,16 @@ def _check_utility_and_issuer(answers: Mapping[str, str], is_de: bool, compared:
 
 
 def cross_field_issues(
-    answers: Mapping[str, str], regime: WhitepaperType, is_de: bool
+    answers: Mapping[str, str], regime: WhitepaperType, is_de: bool, *, check_lead: bool = True
 ) -> tuple[str, tuple[str, ...]]:
     """Run all cross-field and MiCAR time-limit checks on a numbered-field draft.
 
     Missing when no field group could be compared. Otherwise review with the issues, or pass; either way the
-    last entry names the compared field groups, so a pass shows what it rests on.
+    last entry names the compared field groups, so a pass shows what it rests on. ``check_lead`` is false
+    when COMMON.NOTIFICATION_LEAD_TIME reports the same dates, so the defect is reported once.
     """
     compared = _Compared()
-    issues = _check_timelines(answers, regime, is_de, compared)
+    issues = _check_timelines(answers, regime, is_de, compared, check_lead=check_lead)
     issues += _check_subscription_and_goals(answers, regime, is_de, compared)
     if regime is WhitepaperType.OTHER:
         issues += _check_utility_and_issuer(answers, is_de, compared)

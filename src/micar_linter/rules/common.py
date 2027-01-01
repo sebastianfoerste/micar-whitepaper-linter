@@ -186,6 +186,20 @@ COMMON_RULES: tuple[Rule, ...] = (
     ),
 )
 
+# Art. 8(5) and Art. 51(11) MiCAR: notification at least 20 working days before publication; Art. 12(2):
+# seven working days for a modified Title II white paper. ART white papers have no such paragraph.
+NOTIFICATION_LEAD_TIME = Rule(
+    rule_id="COMMON.NOTIFICATION_LEAD_TIME",
+    citation="Art. 8 Abs. 5, Art. 12 Abs. 2, Art. 51 Abs. 11 MiCAR",
+    section="notification_date",
+    label=(
+        "At least 20 working days between notification and publication, or seven for a modified Title II "
+        "white paper (weekdays; public holidays not deducted)"
+    ),
+    min_words=0,
+    severity=Severity.MAJOR,
+)
+
 # Art. 51 Abs. 4 MiCAR asks an e-money token white paper only to warn that investor compensation
 # and deposit guarantee schemes do not cover the token. The loss-of-value, transferability and
 # liquidity statements of Art. 6 Abs. 5 and Art. 19 Abs. 4 have no counterpart there.
