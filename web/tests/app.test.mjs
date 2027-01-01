@@ -59,8 +59,8 @@ describe("hosted checker", { concurrency: 1 }, () => {
     const bridge = sha256(path.join(webRoot, "vendor/lint_bridge.py"));
     const playground = sha256(path.join(repoRoot, "docs/playground/lint.py"));
     assert.equal(bridge, playground);
-    const wheel = sha256(path.join(webRoot, "vendor/micar_whitepaper_linter-1.5.0-py3-none-any.whl"));
-    const published = sha256(path.join(repoRoot, "docs/playground/micar_whitepaper_linter-1.5.0-py3-none-any.whl"));
+    const wheel = sha256(path.join(webRoot, "vendor/micar_whitepaper_linter-1.6.0-py3-none-any.whl"));
+    const published = sha256(path.join(repoRoot, "docs/playground/micar_whitepaper_linter-1.6.0-py3-none-any.whl"));
     assert.equal(wheel, published);
     assert.equal(
       sha256(path.join(webRoot, "vendor/lxml-6.0.0-cp313-cp313-pyodide_2025_0_wasm32.whl")),

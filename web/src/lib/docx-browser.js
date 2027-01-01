@@ -20,7 +20,7 @@ async function boot() {
   const { loadPyodide } = await import("pyodide");
   const pyodide = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.28.2/full/" });
   await pyodide.loadPackage(["micropip", "lxml", "typing-extensions"]);
-  const wheel = await fetch("/engine/micar_whitepaper_linter-1.5.0-py3-none-any.whl");
+  const wheel = await fetch("/engine/micar_whitepaper_linter-1.6.0-py3-none-any.whl");
   const docxWheel = await fetch("/engine/python_docx-1.2.0-py3-none-any.whl");
   if (!wheel.ok || !docxWheel.ok) throw new Error("engine");
   pyodide.FS.writeFile("/tmp/micar-linter.whl", new Uint8Array(await wheel.arrayBuffer()));
