@@ -4,7 +4,7 @@
 - **Regime/Type**: ART
 - **Source File**: examples/art-stablecoin.json
 - **SHA-256 Checksum**: `8ed68a4c824d42a34757ab78b886bf8a01d6160508c1eec48e5df7d5a179f2cb`
-- **Review Timestamp**: 2027-01-01 15:23:43
+- **Review Timestamp**: 2027-01-01 15:42:39
 
 ## Extraction Notes
 
@@ -24,6 +24,7 @@ The linter recorded these notes while reading the draft. They can qualify any au
 | `COMMON.IXBRL_TAGGING` | Art. 2 VO (EU) 2024/2984 | Inline XBRL (iXBRL) compliance and ESMA metadata tagging | BLOCKER | **MISSING** | [ ] |
 | `COMMON.LEI_CHECK_DIGITS` | Anhang I Teil A Nr. 5, Teil B Nr. 5, Teil C Nr. 5, Anhang II Teil A Nr. 5, Anhang III Teil A Nr. 5 MiCAR | Legal Entity Identifier format and check digits (ISO 17442, ISO/IEC 7064 MOD 97-10) | MAJOR | **PASS** | [x] |
 | `COMMON.LEI_CONSISTENCY` | Anhang I Teil A Nr. 5, Teil B Nr. 5, Teil C Nr. 5, Anhang II Teil A Nr. 5, Anhang III Teil A Nr. 5 MiCAR | Legal Entity Identifiers agree across the party sections and the rest of the draft | MAJOR | **PASS** | [x] |
+| `COMMON.ABSOLUTE_CLAIMS` | Art. 6 Abs. 2, Art. 19 Abs. 2, Art. 51 Abs. 2 MiCAR | No listed absolute claims that can make the information misleading (wording only; every section; Review only) | MAJOR | **PASS** | [x] |
 | `ANNEX_II.FUTURE_VALUE` | Art. 19 Abs. 3 MiCAR | No assertions on the future value of the crypto-asset other than the loss-of-value statement of Art. 19(4) (listed wording only; every section) | MAJOR | **PASS** | [x] |
 | `ANNEX_II.A` | Anhang II Teil A MiCAR | Information about the issuer of the ART (identity, management body, governance arrangements) | BLOCKER | **PASS** | [x] |
 | `ANNEX_II.B` | Anhang II Teil B MiCAR | Information about the asset-referenced token (characteristics, plans and milestones) | BLOCKER | **PASS** | [x] |
@@ -41,7 +42,7 @@ The linter recorded these notes while reading the draft. They can qualify any au
 
 ## Summary of Findings
 
-- **Passed Checks**: 18
+- **Passed Checks**: 19
 - **Under Review**: 3
 - **Missing Sections**: 1
 - **BLOCKER Issues**: 4

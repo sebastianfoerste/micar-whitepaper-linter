@@ -1,6 +1,6 @@
 {
   "schema": "micar-whitepaper-linter.artifact-manifest.v1",
-  "generated_at": "2027-01-01T15:23:43.854628+00:00",
+  "generated_at": "2027-01-01T15:42:39.599666+00:00",
   "source": {
     "path": "examples/art-stablecoin.json",
     "sha256": "8ed68a4c824d42a34757ab78b886bf8a01d6160508c1eec48e5df7d5a179f2cb"
@@ -8,7 +8,7 @@
   "report": {
     "title": "Synthetic EuroStable ART White Paper",
     "whitepaper_type": "art",
-    "passed": 18,
+    "passed": 19,
     "review": 3,
     "missing": 1,
     "blockers": 4,
@@ -22,7 +22,7 @@
   "outputs": [
     {
       "path": "dist/review-bundle/compliance-checklist.md",
-      "sha256": "924cef94dbe7859b28f95dc5d70f7521e2c9417300ddefe9952300681651c058",
+      "sha256": "910862c07c3abc0319deb0134670972c844accbd23124cb530fd7c4c815014a5",
       "role": "compliance_checklist"
     },
     {
@@ -32,22 +32,22 @@
     },
     {
       "path": "dist/review-bundle/coverage-matrix.json",
-      "sha256": "3099e79397fa9d4b8901dd573cd6495ef7a0b8ae4993ef7887f282ca218aa55b",
+      "sha256": "01ef23ea1752a9792a2d76c825cb5f8ebe5e50e06f43a0066fc9dc7895196d46",
       "role": "coverage_matrix"
     },
     {
       "path": "dist/review-bundle/review-table.json",
-      "sha256": "9811647822bf71deeb7e2a8ad55760c38d6ff441de881398709f771ac83b5142",
+      "sha256": "6fa9642513c0a00feefca9e77db34efa80c5b1f2a9931a5f218a8dc328318ff5",
       "role": "review_table_json"
     },
     {
       "path": "dist/review-bundle/review-table.md",
-      "sha256": "0533cfc15b2cfd670a7cf2056682ab99f7db804d8e8241bd5577177adc152385",
+      "sha256": "3d6b9f1f4dc0571c6efb6ba0dda158341185ffa8903deb1492b5417b7b7df29a",
       "role": "review_table_markdown"
     },
     {
       "path": "dist/review-bundle/reviewer-signoff.md",
-      "sha256": "69081b61f23b5ea22d24ad7dd8ecdc819c4a7b7c55758e2838435f635c21efe9",
+      "sha256": "55f9df84c164da8dbd051630a45a37771f1e203cb9981d45d19c09e6ac1a2307",
       "role": "lawyer_signoff"
     }
   ],
@@ -64,6 +64,6 @@
     "notice": "Automated linter output requires substantive lawyer review before external use."
   },
   "review_notice": "Manifest proves local artifact integrity only. It is not a legal opinion, signature, notification, or filing approval.",
-  "overall_digest": "5d9d2c8065bca2cdc70f5a5937eae65837acef289fb96d8d78eb1e326dd6184e",
+  "overall_digest": "6be06b9fdab0ec1cacd82e4bf9b6353f373e8156f09c871b3b8a199a7c43fa2f",
   "bundle_schema": "micar-whitepaper-linter.review-bundle.v1"
 }

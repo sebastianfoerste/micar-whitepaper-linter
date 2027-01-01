@@ -36,6 +36,7 @@ from micar_linter.placeholders import (
 )
 from micar_linter.point_fields import ANNEX_REGIMES, POINTS_BY_RULE, REASON_NOTE, point_issues
 from micar_linter.rules import EXPLANATION_RULESETS, MARKETING_RULESETS, RULESETS
+from micar_linter.rules.absolute_claims import ABSOLUTE_CLAIMS_RULE_IDS
 from micar_linter.rules.base import Finding, Rule, Severity
 from micar_linter.rules.future_value import FUTURE_VALUE_RULE_IDS
 from micar_linter.rules.marketing import (
@@ -176,6 +177,9 @@ class Linter:
 
         if rule.rule_id in FUTURE_VALUE_RULE_IDS:
             return _future_value_finding(rule, whitepaper)
+
+        if rule.rule_id in ABSOLUTE_CLAIMS_RULE_IDS:
+            return _absolute_claims_finding(rule, whitepaper)
 
         if rule.rule_id == "COMMON.NOTIFICATION_DATE":
             return _notification_date_finding(rule, whitepaper)
@@ -1051,6 +1055,58 @@ def _future_value_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
         if is_de
         else f"Wording that may assert the future value of the crypto-asset, which {bar_en} MiCAR bars other "
         f"than the statement of {statement_en}: {found}. Check each in context."
+    )
+    return Finding(rule=rule, status="review", word_count=0, issues=(msg,))
+
+
+def _absolute_claims_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Art. 6(2), Art. 19(2) and Art. 51(2): listed absolute claims, Review only."""
+    is_de = whitepaper.language == "de"
+    patterns = (*rule.prohibited_patterns, *rule.prohibited_patterns_de)
+    known = {other.section for other in RULESETS[whitepaper.type]} | set(PARTY_SECTIONS)
+    places: dict[str, list[str]] = {}
+    read = False
+    for key, text in whitepaper.sections.items():
+        if _absent(text or "", is_de):
+            continue
+        read = True
+        place = _place(key, is_de) if key in known else _OTHER_SECTION[1 if is_de else 0]
+        for name in assertion_names(text, patterns):
+            if place not in places.setdefault(name, []):
+                places[name].append(place)
+    if not read:
+        msg = (
+            "Kein Abschnitt des Entwurfs enthält Text außer Platzhaltern, daher konnte nicht nach "
+            "absoluten Behauptungen gesucht werden."
+            if is_de
+            else "No section of the draft holds text other than a placeholder, so nothing could be searched "
+            "for absolute claims."
+        )
+        return Finding(rule=rule, status="missing", word_count=0, issues=(msg,))
+    document_text = str(whitepaper.metadata.get("document_text", ""))
+    if not _absent(document_text, is_de):
+        for name in assertion_names(document_text, patterns):
+            if name not in places:
+                places[name] = [_place(None, is_de)]
+    if not places:
+        return Finding(rule=rule, status="pass", word_count=0)
+    found = "; ".join(f"{name} {_listed(where, 'und' if is_de else 'and')}" for name, where in places.items())
+    article_en = {
+        WhitepaperType.OTHER: "Art. 6(2)",
+        WhitepaperType.ART: "Art. 19(2)",
+        WhitepaperType.EMT: "Art. 51(2)",
+    }[whitepaper.type]
+    article_de = {
+        WhitepaperType.OTHER: "Art. 6 Abs. 2",
+        WhitepaperType.ART: "Art. 19 Abs. 2",
+        WhitepaperType.EMT: "Art. 51 Abs. 2",
+    }[whitepaper.type]
+    msg = (
+        f"Formulierungen, die die Informationen nach {article_de} MiCAR irreführend machen können: {found}. "
+        "Jede im Zusammenhang prüfen."
+        if is_de
+        else f"Wording that can make the information misleading under {article_en} MiCAR: {found}. "
+        "Check each in context."
     )
     return Finding(rule=rule, status="review", word_count=0, issues=(msg,))
 
