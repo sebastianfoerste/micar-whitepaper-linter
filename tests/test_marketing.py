@@ -92,6 +92,24 @@ def test_rule_set_follows_article_7_1_and_keeps_its_own_namespace():
     )
 
 
+def test_art_and_emt_findings_cite_articles_29_and_53():
+    art = statuses(communication("Buy this token now.", regime=WhitepaperType.ART))
+    assert "Art. 29(1)(a)" in art["MARKETING.IDENTIFIABLE"][1][0]
+    assert "Art. 29(1)(d)" in art["MARKETING.WHITE_PAPER_AND_CONTACT"][1][0]
+    assert "issuer" in art["MARKETING.WHITE_PAPER_AND_CONTACT"][1][0]
+    claims = statuses(
+        communication("Advertisement. Guaranteed returns.", regime=WhitepaperType.ART)
+    )["MARKETING.MISLEADING_CLAIMS"]
+    assert "Art. 29(1)(b)" in claims[1][0]
+    emt = statuses(communication("Jetzt kaufen.", regime=WhitepaperType.EMT, language="de"))
+    assert "Art. 53 Abs. 1 Buchst. a" in emt["MARKETING.IDENTIFIABLE"][1][0]
+    assert "Art. 53 Abs. 1 Buchst. d" in emt["MARKETING.WHITE_PAPER_AND_CONTACT"][1][0]
+    german_claims = statuses(
+        communication("Werbung. Garantierte Renditen.", regime=WhitepaperType.EMT, language="de")
+    )["MARKETING.MISLEADING_CLAIMS"]
+    assert "Art. 53 Abs. 1 Buchst. b" in german_claims[1][0]
+
+
 def test_art_and_emt_rule_sets_follow_articles_29_and_53():
     art = MARKETING_RULESETS[WhitepaperType.ART]
     emt = MARKETING_RULESETS[WhitepaperType.EMT]
