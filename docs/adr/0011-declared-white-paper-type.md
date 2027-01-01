@@ -46,6 +46,8 @@ The regime is taken, in this order, from:
 
 Added 2026-12-22 ([ADR 0017](0017-pdf-sections-by-field-number.md), Proposed): for a PDF, the table of the template whose field names it prints under their numbers comes between 3 and 4, with a note. Where no table can be told, the phrases decide as before.
 
+Amended 2027-01-01: a type field that answers exactly the template or taxonomy name of the type (`CODE_NAMES` of OTHR, ARTW and EMTW) declares that type, with the same field-ending and numbering rules as a bare code. A numbered-field XHTML draft that declares no type takes the regime named by the tagged type-of-white-paper fact or by a single table entry point in `link:schemaRef`, when those two agree; a disagreement names none. `--type` stays the override. Hidden iXBRL facts count for this reading, because the type is typically tagged in `ix:hidden`; a shown type field that declares a type still wins.
+
 What declares a type (`read_declared_type`):
 
 - A type field is a line of the draft's text (the loaders' `document_text`; for a numbered-field draft the same text, one cell or block per line) that starts with one of the four names above, in any letter case, after nothing but a field number ("F.4", "F.4:", "F.04", "B.7 -") and the marks of a Markdown heading, quotation, bulleted list (`-`, `+`, `*`, `•`), table, emphasis or code span; or whose line before holds a field number alone. Any of the four names counts on any field number, since published papers print the Table 4 name on F.4.

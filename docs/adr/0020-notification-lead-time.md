@@ -1,4 +1,4 @@
-# 0018. Notification lead times of Art. 8(5), Art. 12(2) and Art. 51(11) MiCAR
+# 0020. Notification lead times of Art. 8(5), Art. 12(2) and Art. 51(11) MiCAR
 
 Status: Accepted (2027-01-01). Rank 7 of the [competitive update](../research/2026-11-competitive-update.md).
 

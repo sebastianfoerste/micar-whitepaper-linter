@@ -1,4 +1,4 @@
-# 0019. Absolute claims under Art. 6(2), Art. 19(2) and Art. 51(2) MiCAR
+# 0021. Absolute claims under Art. 6(2), Art. 19(2) and Art. 51(2) MiCAR
 
 Status: Accepted (2027-01-01). Rank 6 of the [competitive update](../research/2026-11-competitive-update.md): the future-value rules were built on 2026-12-15; absolute claims beyond the future value were left open.
 

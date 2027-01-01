@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Check a MiCAR crypto-asset white paper draft with cited Annex checks in your browser. Deterministic rules, and nothing you paste leaves the page. Not legal advice.">
+<meta name="description" content="Check a MiCAR crypto-asset white paper draft with cited Annex checks in your browser. Deterministic rules, and nothing you paste or import leaves the page. Not legal advice.">
 <link rel="canonical" href="https://sebastianfoerste.github.io/micar-whitepaper-linter/playground/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="micar-whitepaper-linter">
@@ -40,7 +40,7 @@
       <div class="draft-controls">
         <label for="example">Start with a synthetic example</label>
         <div class="example-row"><select id="example"><option value="incomplete">Incomplete ART draft</option><option value="other">Annex I · Other crypto-asset</option><option value="art">Annex II · Asset-referenced token</option><option value="emt">Annex III · E-money token</option><option value="numbered">XHTML · Annex I in the numbered-field layout</option></select><button id="load-example" disabled>Load</button></div>
-        <div class="import-row"><button id="import" class="text-button">↑ Import JSON or XHTML</button><span>Local file · JSON up to 1 MB, XHTML up to 8 MB</span><input type="file" id="file" accept=".json,.xhtml,.html,.htm,application/json,application/xhtml+xml,text/html" hidden></div>
+        <div class="import-row"><button id="import" class="text-button">↑ Import JSON, XHTML or Word</button><span>Local file · JSON up to 1 MB, XHTML up to 8 MB, Word (.docx) up to 8 MB. The file stays in this tab.</span><input type="file" id="file" accept=".json,.xhtml,.html,.htm,.docx,application/json,application/xhtml+xml,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></div>
         <div class="regime-row" id="regime-row" hidden><label for="regime-select">Regime of this XHTML file</label><select id="regime-select" aria-describedby="regime-help"><option value="">Choose the regime…</option><option value="other">Annex I · Other crypto-assets</option><option value="art">Annex II · Asset-referenced tokens</option><option value="emt">Annex III · E-money tokens</option></select><p id="regime-help">You choose the regime. It is never inferred from the text.</p></div>
         <p id="sample-error" class="error" role="alert" hidden></p>
       </div>
@@ -56,7 +56,7 @@
 
     <section class="panel results-panel" aria-labelledby="results-heading" aria-busy="false">
       <div class="panel-heading"><div><span class="eyebrow">OUTPUT</span><h2 id="results-heading">Review findings</h2></div><span class="file-badge" id="result-state">Awaiting checks</span></div>
-      <div id="empty" class="empty-state"><div class="document-icon" aria-hidden="true"><span></span><span></span><span></span><b>✓</b></div><h3>Your review starts here</h3><p>Load an example or import a JSON or XHTML draft,<br>then run the checks to see what needs attention.</p><div class="legend"><span class="badge missing">Missing</span><span class="badge review">Review</span><span class="badge pass">Pass</span></div><p class="empty-footnote">Cited findings. No language model in the checking path.</p></div>
+      <div id="empty" class="empty-state"><div class="document-icon" aria-hidden="true"><span></span><span></span><span></span><b>✓</b></div><h3>Your review starts here</h3><p>Load an example or import a JSON, XHTML or Word draft,<br>then run the checks to see what needs attention.</p><div class="legend"><span class="badge missing">Missing</span><span class="badge review">Review</span><span class="badge pass">Pass</span></div><p class="empty-footnote">Cited findings. No language model in the checking path.</p></div>
       <div id="results" hidden>
         <div class="report-heading"><h3 id="report-title"></h3><p id="report-regime"></p></div>
         <p id="stale" class="notice" role="status" hidden>Draft changed. Run checks again to refresh these findings and enable export.</p>

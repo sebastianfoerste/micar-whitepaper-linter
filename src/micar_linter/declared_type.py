@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 
 from micar_linter.classification_data import ITEMS_BY_NUMBER
 from micar_linter.template_fields import FIELD_NAMES
-from micar_linter.template_types import FIELD_TYPES
+from micar_linter.template_types import CODE_NAMES, FIELD_TYPES
 from micar_linter.whitepaper import WhitepaperType
 
 # Per regime: the number of the type field in its table and the table's one code for it.
@@ -174,7 +174,22 @@ def _field(lines: list[str], index: int) -> tuple[str, str, str] | None:
         return "", printed, CODES
     if bare.upper() in REGIME_OF_CODE:
         return "", printed, CASE
+    if code := _label_code(bare):
+        if printed and printed != NUMBER_OF_CODE[code]:
+            return code, printed, NUMBER
+        return code, printed, "" if ended else OPEN
     return "", printed, TEXT
+
+
+def _label_code(answer: str) -> str:
+    """The type code whose template or taxonomy name the answer is, or ""."""
+    words = " ".join(re.findall(r"[^\W_]+", answer.casefold()))
+    for code, names in CODE_NAMES.items():
+        if code not in REGIME_OF_CODE:
+            continue
+        if any(words == " ".join(re.findall(r"[^\W_]+", name.casefold())) for name in names):
+            return code
+    return ""
 
 
 def _read(text: str) -> DeclaredType:
@@ -223,7 +238,12 @@ def confirm_numbered(declared: DeclaredType, answer: str) -> DeclaredType:
     none where a line of it is not exactly the code, so the declaration and ITS.CODE_LISTS read the same
     field."""
     lines = [line for line in answer.split("\n") if line.strip()]
-    if declared.type is None or (lines and all(_bare(line) == declared.code for line in lines)):
+    if declared.type is None or (
+        lines
+        and all(
+            _bare(line) == declared.code or _label_code(_bare(line)) == declared.code for line in lines
+        )
+    ):
         return declared
     return DeclaredType(problems=(NUMBERED,))
 
@@ -242,7 +262,9 @@ _REASONS = {
         "the Markdown file holds HTML, an HTML comment or a fenced code block, which can hide text or set it "
         "apart, so its type field is not read"
     ),
-    NUMBERED: "the numbered field, as the field-level checks read it, does not hold exactly the code",
+    NUMBERED: (
+        "the numbered field, as the field-level checks read it, does not hold exactly the code or its name"
+    ),
 }
 _MEANING = {
     WhitepaperType.OTHER: (

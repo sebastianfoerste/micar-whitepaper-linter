@@ -398,3 +398,71 @@ def test_a_one_cell_row_stays_where_the_layout_prints_no_type_column(tmp_path: P
     )
     fields = {field.field_id: field.content for field in extract_numbered_fields(_write(tmp_path, body))}
     assert fields["A.1"].endswith("Second paragraph of the answer")
+
+
+def test_a_heading_after_a_field_does_not_join_its_answer(tmp_path: Path):
+    body = (
+        "<p>01 Date of notification</p><p>2026-03-02</p>"
+        "<h2>Statement in accordance with Article 6(3)</h2>"
+        "<p>02 Statement</p><p>This crypto-asset white paper has not been approved.</p>"
+        "<p>A.1 Name</p><p>Meadow Labs</p><p>D.1 Project</p><p>Meadow</p><p>H.1 DLT</p><p>Ledger</p>"
+    )
+    fields = {field.field_id: field.content for field in extract_numbered_fields(_write(tmp_path, body))}
+    assert fields["01"] == "2026-03-02"
+
+
+def test_a_balance_sheet_row_is_not_read_as_a_template_field(tmp_path: Path):
+    body = (
+        "<table>"
+        f"<tr><td>D.1</td><td>{NAMES['D.1']}</td><td>Meadow</td></tr>"
+        f"<tr><td>A.1</td><td>{NAMES['A.1']}</td><td>Meadow Labs</td></tr>"
+        f"<tr><td>H.1</td><td>{NAMES['H.1']}</td><td>Ledger</td></tr>"
+        "<tr><td>C.1</td><td>Cash and cash equivalents</td><td>1000000</td></tr>"
+        f"<tr><td>F.4</td><td>{NAMES['F.4']}</td><td>OTHR</td></tr>"
+        "</table>"
+    )
+    fields = {field.field_id: field for field in extract_numbered_fields(_write(tmp_path, body))}
+    assert "C.1" not in fields
+
+
+def test_a_data_type_word_before_the_answer_is_not_the_answer(tmp_path: Path):
+    rows = {
+        "D.1": "Meadow",
+        "D.2": "A synthetic project.",
+        "H.1": "Ledger",
+        "F.4": "OTHR",
+        "01": "date 2026-03-02",
+        "A.5": "date 2020-01-15",
+        "B.1": "boolean true",
+        "A.1": "Meadow Labs",
+    }
+    cells = "".join(
+        f"<tr><td>{number}</td><td>{NAMES.get(number, '')}</td><td>{answer}</td></tr>"
+        for number, answer in rows.items()
+    )
+    path = _write(tmp_path, f"<table>{cells}</table>")
+    findings = {finding.rule.rule_id: finding for finding in lint_whitepaper(load_whitepaper(path, WhitepaperType.OTHER)).findings}
+    assert findings["ITS.NOTIFICATION_DATE_FORMAT"].status == "pass"
+    assert "A.5" not in " ".join(findings["ITS.FIELD_FORMATS"].issues)
+    assert "B.1" not in " ".join(findings["ITS.FIELD_FORMATS"].issues)
+
+
+def test_a_wrong_type_code_and_a_ticker_in_a_dti_field_still_fail(tmp_path: Path):
+    rows = {
+        "D.1": "Meadow",
+        "D.2": "A synthetic project.",
+        "H.1": "Ledger",
+        "F.4": "ARTW",
+        "F.13": "MDW",
+        "A.1": "Meadow Labs",
+    }
+    cells = "".join(
+        f"<tr><td>{number}</td><td>{NAMES.get(number, '')}</td><td>{answer}</td></tr>"
+        for number, answer in rows.items()
+    )
+    path = _write(tmp_path, f"<table>{cells}</table>")
+    findings = {finding.rule.rule_id: finding for finding in lint_whitepaper(load_whitepaper(path, WhitepaperType.OTHER)).findings}
+    assert findings["ITS.CODE_LISTS"].status == "review"
+    assert "F.4" in " ".join(findings["ITS.CODE_LISTS"].issues)
+    assert findings["ITS.FIELD_FORMATS"].status == "review"
+    assert "F.13" in " ".join(findings["ITS.FIELD_FORMATS"].issues)

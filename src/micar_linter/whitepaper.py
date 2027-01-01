@@ -138,8 +138,9 @@ _RESERVED_METADATA_KEYS = (
     # Set by the XHTML loader for a numbered-field draft that is no saved viewer page: its tagged facts of the
     # regime's table (tagged_facts.py), which ITS.TAG_TEXT_CONSISTENCY compares with the field answers.
     "tagged_facts",
-    # Set by the PDF loader where it read the sections by the field numbers the PDF prints (pdf_fields.py).
-    # The note on the checks that did not run reads it, and the operator fingerprint of portfolio.py.
+    # Set by the PDF loader, and by the DOCX loader, where it read the sections by the field numbers the
+    # file prints (pdf_fields.py, docx_fields.py). The note on the checks that did not run reads it, and
+    # the operator fingerprint of portfolio.py.
     "printed_field_numbers",
     # Set by the document loaders: the whole text of the file, headings, tables and text in no section
     # included, and the text of each section the regime drops, which COMMON.LEI_CHECK_DIGITS reads besides the
@@ -810,10 +811,13 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
     # 0011): the XHTML loader reads it itself, before it reads the fields under the regime.
     numbered = False
     declared = None
+    ixbrl_regime = None
     # For a PDF without a stated or declared regime, the regime whose table it prints (pdf_fields.py), and
     # whether the sections of a PDF were read by the field numbers it prints.
     table_type: WhitepaperType | None = None
     printed_field_numbers = False
+    docx_table_fields = None
+    docx_printed_fields = None
     try:
         if suffix == ".pdf":
             from micar_linter.document import parse_pdf
@@ -836,11 +840,27 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
                 placeholder_fields = by_field.placeholder_fields
                 extraction_notes = (*extraction_notes, *by_field.notes)
         elif suffix == ".docx":
-            from micar_linter.document import parse_docx
+            from micar_linter.document import docx_unsupported_notes, parse_docx
+            from micar_linter.docx_fields import read_docx_fields
 
             parsed = parse_docx(path)
             sections, extracted, headings = parsed.sections, parsed.text, parsed.headings
             document_text, shown_text = parsed.document_text, parsed.shown_text
+            try:
+                import docx
+
+                extraction_notes = (*extraction_notes, *docx_unsupported_notes(docx.Document(path)))
+            except Exception:
+                pass
+            declared = read_declared_type(document_text, shown_text)
+            fields, from_tables, found_table = read_docx_fields(path)
+            if from_tables:
+                docx_table_fields = fields
+                numbered = True
+            else:
+                docx_printed_fields = fields
+            if found_table is not None and whitepaper_type is None and declared.type is None:
+                table_type = found_table
         elif suffix == ".md":
             from micar_linter.document import load_from_markdown
 
@@ -868,9 +888,17 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
                     answer = field_answers(fields, declared.type).get(NUMBER_OF_CODE[declared.code], "")
                     declared = confirm_numbered(declared, answer)
                 # The template wording names every regime ("not an asset-referenced token"), so the regime of
-                # a numbered white paper is never inferred from its text: it is stated, or the draft declares
-                # it in its type field.
-                regime = whitepaper_type or declared.type
+                # a numbered white paper is never inferred from its text: it is stated, the draft declares
+                # it in its type field (the code or the template's name of the type), or the Inline XBRL
+                # tags or the table entry point name it.
+                if declared.type is None:
+                    from micar_linter.tagged_facts import read_ixbrl_regime
+
+                    try:
+                        ixbrl_regime = read_ixbrl_regime(source)
+                    except Exception:
+                        ixbrl_regime = None
+                regime = whitepaper_type or declared.type or ixbrl_regime
                 if regime is None:
                     subject = f"The white paper packed in {path.name}" if script_packed else path.name
                     reason = f" {problem_sentence(declared)}" if declared.problems else ""
@@ -881,6 +909,13 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
                 sections, extraction_notes, placeholder_fields = sections_from_numbered_fields(fields, regime)
                 numbered_fields = field_answers(fields, regime)
                 numbered_field_labels = field_labels(fields, regime)
+                if ixbrl_regime is not None and whitepaper_type is None and declared.type is None:
+                    extraction_notes = (
+                        *extraction_notes,
+                        "No regime was stated and the type field declares none, so the checks ran under "
+                        "the regime the Inline XBRL tags or the table entry point name "
+                        f"({ixbrl_regime.value}).",
+                    )
             else:
                 sections = load_from_xhtml(source)
             if script_packed:
@@ -911,10 +946,32 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
         wp_type = declared.type
         if not numbered:
             inferred = _inferred_type(suffix, sections, extracted, headings)
+    elif numbered and ixbrl_regime is not None:
+        wp_type = ixbrl_regime
     else:
-        # A PDF that prints the names and numbers of one of the template's tables is of that table's regime,
-        # whatever its wording mentions: the template's own wording names every regime.
+        # A PDF or DOCX that prints the names and numbers of one of the template's tables is of that
+        # table's regime, whatever its wording mentions: the template's own wording names every regime.
         wp_type = table_type or _inferred_type(suffix, sections, extracted, headings)
+    if suffix == ".docx" and docx_table_fields is not None:
+        from micar_linter.docx_fields import DOCX_TABLE_FIELDS_NOTE
+        from micar_linter.numbered_fields import field_answers, field_labels, sections_from_numbered_fields
+
+        sections, field_notes, placeholder_fields = sections_from_numbered_fields(docx_table_fields, wp_type)
+        numbered_fields = field_answers(docx_table_fields, wp_type)
+        numbered_field_labels = field_labels(docx_table_fields, wp_type)
+        extraction_notes = (*extraction_notes, DOCX_TABLE_FIELDS_NOTE, *field_notes)
+    elif suffix == ".docx" and docx_printed_fields is not None:
+        from micar_linter.docx_fields import DOCX_PRINTED_FIELDS_NOTE, printed_field_layout
+        from micar_linter.pdf_fields import read_pdf
+
+        if printed_field_layout(docx_printed_fields, wp_type):
+            parsed_docx = parsed
+            by_number = read_pdf(parsed_docx.lines)
+            by_field = _pdf_field_sections(parsed_docx, by_number, wp_type)
+            if by_field is not None:
+                printed_field_numbers, sections = True, by_field.sections
+                placeholder_fields = by_field.placeholder_fields
+                extraction_notes = (*extraction_notes, DOCX_PRINTED_FIELDS_NOTE, *by_field.notes[1:])
     extraction_notes = (
         *extraction_notes,
         *declared_type_notes(declared, whitepaper_type, inferred, by_table=table_type is not None),
@@ -926,7 +983,7 @@ def _load_document(path: Path, suffix: str, whitepaper_type: WhitepaperType | No
 
             # A stated or declared regime drives the taxonomy table checks. A regime read from the wording
             # alone yields to the entry point the file's schemaRef names, and the gate names a disagreement.
-            if whitepaper_type is None and declared.type is None:
+            if whitepaper_type is None and declared.type is None and ixbrl_regime is None:
                 ixbrl_issues = validate_ixbrl(path, None, worded_type=wp_type)
             else:
                 ixbrl_issues = validate_ixbrl(path, whitepaper_type=wp_type)

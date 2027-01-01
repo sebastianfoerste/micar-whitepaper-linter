@@ -10,6 +10,7 @@ its time or reason. One other word can be the answer, and the field then stays a
 
 from __future__ import annotations
 
+import itertools
 import re
 from functools import lru_cache
 
@@ -116,7 +117,8 @@ def without_sub_headings(text: str) -> str:
     it alone is given where the others hold "N/A" or "Unknown". Sub-headings and row counts with nothing under
     them give an empty text, or "-" where a dash stands there. A mark after a row count ("Line ID 1: N/A") and
     one mark repeated ("N/A N/A N/A") are read in the same way. A field with an answer under one sub-heading
-    ("Address Unknown Country Malta") stays as it is."""
+    ("Address Unknown Country Malta") stays as it is. unanswered_required_headings names the printed
+    required sub-headings of such a field that still hold no answer."""
     start = _end(_BETWEEN, text, 0)
     if any(pattern.match(text, start) for pattern in (_HEADING_HERE, _MARK, _BLANK, _ROW_HERE)):
         return _marks_only(text)
@@ -194,3 +196,90 @@ def _mark(text: str, position: int, *, in_table: bool) -> tuple[str, int] | None
     if end > found.end("mark") and (declined(said) or not_known(said)):
         return (found["mark"] if re.sub(r"\W", "", said[len(found["mark"]) :]).lower() == "na" else said), end
     return found["mark"], found.end("mark")
+
+
+# Required parts of the table of persons and of an address. Amount parts are alternatives (currency, units
+# or a digital token identifier), so an unanswered one beside an answered one is no gap. Sub-division, city,
+# street and postcode of an address are optional.
+_PERSON_HEADING = re.compile(
+    r"(?:(?:full\s+|first\s+|last\s+|family\s+)?names?(?:\s+of\s+(?:the\s+)?(?:company|entity|member|person))?"
+    r"|surname|identity|functions?|roles?|positions?"
+    r"|(?:business\s+|head\s+office\s+|postal\s+|registered\s+)?add?r?esse?s?"
+    r"(?:\s+of\s+(?:the\s+)?(?:company|person))?"
+    r"|(?:vor|nach)?name|identit(?:ä|ae)t|funktion|rolle|stellung"
+    r"|(?:eingetragene\s+)?anschrift|gesch(?:ä|ae)ftsa(?:nschrift|dresse))",
+    re.I,
+)
+_ADDRESS_HEADING = re.compile(
+    r"(?:(?:business\s+|head\s+office\s+|postal\s+|registered\s+)?add?r?esse?s?"
+    r"(?:\s+of\s+(?:the\s+)?(?:company|person))?"
+    r"|country(?:\s+of\s+(?:domicile|incorporation|registration|residence))?|land|sitz"
+    r"|(?:eingetragene\s+)?anschrift|gesch(?:ä|ae)ftsa(?:nschrift|dresse))",
+    re.I,
+)
+_AMOUNT_HEADING = re.compile(
+    r"(?:fees?|goals?|goasl|targets?)\s+expressed\s+in\s+(?:currency|units|digital\s+token\s+identifier)",
+    re.I,
+)
+
+
+def unanswered_required_headings(text: str) -> tuple[str, ...]:
+    """The printed required sub-headings of a field that hold no answer, when another part answers.
+
+    Empty where the field prints no such headings, where every required printed heading answers, where
+    none of them answers (without_sub_headings then reads the field as the mark), or where the text cannot
+    be split into the closed list of headings. Heading names are the template's words, never the answer.
+    """
+    parts = _heading_parts(text)
+    if not parts:
+        return ()
+    required = [
+        (heading, content)
+        for heading, content in parts
+        if not _AMOUNT_HEADING.fullmatch(heading)
+        and (_PERSON_HEADING.fullmatch(heading) or _ADDRESS_HEADING.fullmatch(heading))
+    ]
+    if len({heading.casefold() for heading, _ in required}) < 2:
+        return ()
+    answered = {heading.casefold() for heading, content in required if _part_answers(content)}
+    open_heads = [
+        heading
+        for heading, content in required
+        if not _part_answers(content) and heading.casefold() not in answered
+    ]
+    if not answered or not open_heads:
+        return ()
+    return tuple(dict.fromkeys(open_heads))
+
+
+def _part_answers(content: str) -> bool:
+    text = content.strip(" \t:|-—,;")
+    if not text or text in {"-", "\u2013", "\u2014"}:
+        return False
+    if is_placeholder(text) or declined(text) or not_known(text):
+        return False
+    return not (_BLANK.fullmatch(text) or _MARK.fullmatch(text))
+
+
+_HEADING_FIND = re.compile(rf"(?<!\w)(?:{_HEADING})", re.I)
+
+
+def _heading_parts(text: str) -> list[tuple[str, str]] | None:
+    """Each printed sub-heading with the text under it, or None where the field is not in that layout.
+
+    Pair and stacked layouts ("Identity: Alex Function: N/A", "Identity\\nAlex\\nFunction\\nN/A") are read.
+    A table whose headings stand together as a head ("Identity Function Business address" then a row of
+    cells) is not split: the cells cannot be assigned without guessing, so the field stays as it is.
+    """
+    flat = " ".join(text.replace("\n", " | ").split())
+    matches = list(_HEADING_FIND.finditer(flat))
+    if len(matches) < 2:
+        return None
+    for left, right in itertools.pairwise(matches):
+        if _BETWEEN.fullmatch(flat[left.end() : right.start()]):
+            return None
+    parts = []
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(flat)
+        parts.append((match.group(), flat[match.end() : end]))
+    return parts

@@ -354,7 +354,7 @@ def test_field_level_checks_do_not_run_on_a_pdf_and_the_note_says_why(tmp_path: 
     assert report.not_run
     assert not {rule.rule_id for rule in report.not_run} & {finding.rule.rule_id for finding in report.findings}
     note = next(warning for warning in report.warnings if "did not run" in warning)
-    assert "This PDF prints field numbers" in note
+    assert "This draft prints field numbers" in note
     assert "has no field numbers" not in note
 
 
