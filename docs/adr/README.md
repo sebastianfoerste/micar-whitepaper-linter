@@ -20,6 +20,7 @@
 | [0016](0016-fail-on-severity.md) | A severity threshold for the exit code: `--fail-on` | Accepted (2026-12-23) |
 | [0017](0017-pdf-sections-by-field-number.md) | Read the sections of a PDF by the field numbers it prints | Proposed (built 2026-12-22; three points for the owner) |
 | [0018](0018-notification-lead-time.md) | Notification lead times of Art. 8(5), Art. 12(2) and Art. 51(11) MiCAR | Accepted (2027-01-01) |
+| [0019](0019-absolute-claims.md) | Absolute claims under Art. 6(2), Art. 19(2) and Art. 51(2) MiCAR | Accepted (2027-01-01) |
 
 Each record has Status, Context, Options, Decision, Consequences and a non-negotiables check. "Accepted" records describe code in this repository; "Proposed" records describe nothing built yet, except ADR 0005, whose point rules are built for every Annex point that a template field carries, ADR 0016, whose flag is built and awaits the owner's decision, and ADR 0017, whose reader is built and whose open points are the owner's.
 

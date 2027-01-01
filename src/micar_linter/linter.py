@@ -36,7 +36,7 @@ from micar_linter.placeholders import (
 )
 from micar_linter.point_fields import ANNEX_REGIMES, POINTS_BY_RULE, REASON_NOTE, point_issues
 from micar_linter.rules import EXPLANATION_RULESETS, MARKETING_RULESETS, RULESETS
-from micar_linter.rules.absolute_claims import ABSOLUTE_CLAIMS_RULE_IDS
+from micar_linter.rules.absolute_claims import ABSOLUTE_CLAIMS_RULE_IDS, claim_names
 from micar_linter.rules.base import Finding, Rule, Severity
 from micar_linter.rules.future_value import FUTURE_VALUE_RULE_IDS
 from micar_linter.rules.marketing import (
@@ -1071,7 +1071,7 @@ def _absolute_claims_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
             continue
         read = True
         place = _place(key, is_de) if key in known else _OTHER_SECTION[1 if is_de else 0]
-        for name in assertion_names(text, patterns):
+        for name in claim_names(text, patterns):
             if place not in places.setdefault(name, []):
                 places[name].append(place)
     if not read:
@@ -1085,7 +1085,7 @@ def _absolute_claims_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
         return Finding(rule=rule, status="missing", word_count=0, issues=(msg,))
     document_text = str(whitepaper.metadata.get("document_text", ""))
     if not _absent(document_text, is_de):
-        for name in assertion_names(document_text, patterns):
+        for name in claim_names(document_text, patterns):
             if name not in places:
                 places[name] = [_place(None, is_de)]
     if not places:

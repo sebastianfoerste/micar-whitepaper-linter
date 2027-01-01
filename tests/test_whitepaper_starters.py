@@ -58,9 +58,9 @@ def test_an_untouched_starter_reports_every_drafting_section_as_missing(name: st
 @REGIMES
 @pytest.mark.parametrize("lead", ["", "Draft. REPLACE: ", "**REPLACE:** "])
 def test_a_note_whose_marker_no_longer_opens_it_passes_no_content_rule(tmp_path: Path, name: str, lead: str):
-        # The linter knows a note by the marker that opens it. A user who removes the marker, or writes before it, and
-        # leaves the note must not read a Pass for a disclosure nobody wrote. The future-value and absolute-claims
-        # rules pass where the draft makes no such assertion, and the notes make none.
+    # The linter knows a note by the marker that opens it. A user who removes the marker, or writes before it, and
+    # leaves the note must not read a Pass for a disclosure nobody wrote. The future-value and absolute-claims
+    # rules pass where the draft makes no such assertion, and the notes make none.
     starter = json.loads(STARTERS[name].read_text(encoding="utf-8"))
     starter["sections"] = {
         key: lead + text.removeprefix("REPLACE:").strip() for key, text in starter["sections"].items()

@@ -9,8 +9,8 @@ from micar_linter.rules.absolute_claims import (
     ABSOLUTE_CLAIM_PATTERNS_DE,
     ABSOLUTE_CLAIM_PATTERNS_EN,
     ABSOLUTE_CLAIMS_RULE,
+    claim_names,
 )
-from micar_linter.value_assertions import assertion_names
 from micar_linter.whitepaper import Whitepaper, WhitepaperType
 
 PATTERNS = ABSOLUTE_CLAIM_PATTERNS_EN + ABSOLUTE_CLAIM_PATTERNS_DE
@@ -31,17 +31,23 @@ def test_every_pattern_has_one_named_group():
 
 
 def test_listed_wording_is_found_and_negation_stops_a_match():
-    assert assertion_names("This token is risk-free.", PATTERNS) == ["no risk"]
-    assert assertion_names("Guaranteed returns for early holders.", PATTERNS) == ["guaranteed return"]
-    assert assertion_names("Approved by BaFin.", PATTERNS) == ["approval claim"]
-    assert assertion_names("The token is completely safe.", PATTERNS) == ["completely safe"]
-    assert assertion_names("A government-guaranteed token.", PATTERNS) == ["state guarantee"]
-    assert assertion_names("Holdings are fully insured.", PATTERNS) == ["fully insured"]
-    assert assertion_names("Der Token ist risikofrei.", PATTERNS) == ["kein risiko"]
-    assert assertion_names("Staatlich garantiert.", PATTERNS) == ["staatlich garantiert"]
-    assert assertion_names("The token is not risk-free.", PATTERNS) == []
-    assert assertion_names("There are no guaranteed returns.", PATTERNS) == []
-    assert assertion_names("Nicht risikofrei.", PATTERNS) == []
+    assert claim_names("This token is risk-free.", PATTERNS) == ["no risk"]
+    assert claim_names("Guaranteed returns for early holders.", PATTERNS) == ["guaranteed return"]
+    assert claim_names("Approved by BaFin.", PATTERNS) == ["approval claim"]
+    assert claim_names("The token is completely safe.", PATTERNS) == ["completely safe"]
+    assert claim_names("A government-guaranteed token.", PATTERNS) == ["state guarantee"]
+    assert claim_names("Holdings are fully insured.", PATTERNS) == ["fully insured"]
+    assert claim_names("Without any risk.", PATTERNS) == ["no risk"]
+    assert claim_names("Der Token ist risikofrei.", PATTERNS) == ["kein risiko"]
+    assert claim_names("Staatlich garantiert.", PATTERNS) == ["staatlich garantiert"]
+    assert claim_names("Vollständig versichert.", PATTERNS) == ["voll versichert"]
+    assert claim_names("The token is not risk-free.", PATTERNS) == []
+    assert claim_names("The token is not completely safe.", PATTERNS) == []
+    assert claim_names("No holder should assume the token is completely safe.", PATTERNS) == []
+    assert claim_names("This white paper does not claim that the token is risk-free.", PATTERNS) == []
+    assert claim_names("There are no guaranteed returns.", PATTERNS) == []
+    assert claim_names("Nicht risikofrei.", PATTERNS) == []
+    assert claim_names("Der Token ist nicht völlig sicher.", PATTERNS) == []
 
 
 def test_review_only_and_cites_the_regime_paragraph():

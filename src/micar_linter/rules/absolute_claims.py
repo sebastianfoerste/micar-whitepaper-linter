@@ -16,6 +16,8 @@ Art. 19(2) and Art. 51(2) use the same requirement.
 
 from __future__ import annotations
 
+import re
+
 from micar_linter.rules.base import Rule, Severity
 
 NO_RISK_EN = (
@@ -24,7 +26,8 @@ NO_RISK_EN = (
     r"|(?<!\bnot )\bwithout\s+(?:any\s+)?risks?\b)"
 )
 COMPLETELY_SAFE_EN = (
-    r"(?P<completely_safe>\b(?:completely|totally|absolutely|entirely|100\s*%|fully)\s+safe\b"
+    r"(?P<completely_safe>(?<!\bnot )(?<!\bnever )\b(?:completely|totally|absolutely|entirely|100\s*%|fully)"
+    r"\s+safe\b"
     r"|\b(?:the\s+)?safest\s+(?:investment|crypto-asset|token|option)\b)"
 )
 GUARANTEED_RETURN_EN = (
@@ -53,7 +56,7 @@ NO_RISK_DE = (
     r"|(?<!\bnicht )\bohne\s+(?:jedes\s+|jegliches\s+)?risiko\b|\bkein(?:erlei)?\s+risiko\b)"
 )
 COMPLETELY_SAFE_DE = (
-    r"(?P<voellig_sicher>\b(?:völlig|voellig|absolut|hundertprozentig)\s+sicher\w*\b"
+    r"(?P<voellig_sicher>(?<!\bnicht )\b(?:völlig|voellig|absolut|hundertprozentig)\s+sicher\w*\b"
     r"|\bsicherste[nrs]?\s+(?:anlage|kryptowert|token)\b)"
 )
 GUARANTEED_RETURN_DE = (
@@ -106,3 +109,43 @@ ABSOLUTE_CLAIMS_RULE = Rule(
     severity=Severity.MAJOR,
 )
 ABSOLUTE_CLAIMS_RULE_IDS = frozenset({ABSOLUTE_CLAIMS_RULE.rule_id})
+
+# Same sentence split as the future-value helper. A negation within six words before the match stops it,
+# so "not completely safe" and "does not claim that the token is risk-free" do not count. "without" is not
+# a negation here: "without any risk" is itself a listed claim.
+_SENTENCE_END = re.compile(r"[.!?;](?=\s|$)|\n\s*\n")
+_SOFT_BREAK = re.compile(r"\u00ad\s*|[\u200b\u200c\u200d\u2060\ufeff]")
+_UNICODE_HYPHENS = str.maketrans({"\u2010": "-", "\u2011": "-"})
+_WHITESPACE = re.compile(r"[ \t\r\f\v]+")
+_NEAR_NEGATION = re.compile(
+    r"\b(?:no|not|never|nor|cannot|can't|neither|kein\w*|nicht|nie|niemals)\b(?:\s+\S+){0,6}\s*$",
+    re.IGNORECASE,
+)
+
+
+def _normalised(text: str) -> str:
+    return _WHITESPACE.sub(" ", _SOFT_BREAK.sub("", text).translate(_UNICODE_HYPHENS))
+
+
+def _negated_before(text: str, start: int) -> bool:
+    begin = 0
+    for found in _SENTENCE_END.finditer(text, 0, start):
+        begin = found.end()
+    return bool(_NEAR_NEGATION.search(text[begin:start]))
+
+
+def claim_names(text: str, patterns: tuple[str, ...]) -> list[str]:
+    """The names of listed absolute claims outside a nearby negation, each once, underscores as spaces."""
+    normalised = _normalised(text)
+    names: list[str] = []
+    for pattern in patterns:
+        compiled = re.compile(pattern, re.IGNORECASE)
+        for match in compiled.finditer(normalised):
+            if _negated_before(normalised, match.start()):
+                continue
+            for name, value in match.groupdict().items():
+                label = name.replace("_", " ")
+                if value is not None and label not in names:
+                    names.append(label)
+            break
+    return names
