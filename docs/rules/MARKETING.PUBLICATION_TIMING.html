@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Not disseminated before the white paper is published: a marketing date on or after the white paper&#x27;s publication date. Art. 7(2) MiCAR.">
+<title>MARKETING.PUBLICATION_TIMING: MiCAR Whitepaper Linter rule</title>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">M</span><span>MiCAR <strong>Whitepaper Linter</strong></span></a>
+  <nav aria-label="Site"><a href="../">Overview</a><a href="../rules/">Rules</a><a href="../playground/">Playground</a><a href="https://github.com/sebastianfoerste/micar-whitepaper-linter">Source</a></nav>
+</header>
+<main id="main">
+<p class="eyebrow">Rule · MAJOR</p>
+<h1>MARKETING.PUBLICATION_TIMING</h1>
+<p class="lede">Not disseminated before the white paper is published: a marketing date on or after the white paper&#x27;s publication date</p>
+<div class="panel"><dl class="facts">
+<dt>Citation</dt><dd>Art. 7(2) MiCAR</dd>
+<dt>Canonical form</dt><dd lang="de">Art. 7 Abs. 2 MiCAR</dd>
+<dt>Runs for</dt><dd>Marketing communications · Art. 7, Art. 29 and Art. 53 MiCAR</dd>
+<dt>Severity if open</dt><dd>MAJOR</dd>
+<dt>Section key</dt><dd><code>marketing_communication</code></dd>
+<dt>Minimum words</dt><dd>none: checks for a dissemination date on or after the white paper's publication date</dd>
+<dt>Listed terms (English)</dt><dd>none</dd>
+<dt>Listed terms (German)</dt><dd lang="de">none</dd>
+<dt>Package version</dt><dd>1.5.0, built from source that may include unreleased changes</dd>
+<dt>Source</dt><dd><a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/src/micar_linter/rules/marketing.py">rules/marketing.py</a></dd>
+</dl></div>
+<h2>How the status is set</h2>
+<ul class="plain"><li><strong>Missing</strong>: the text is empty or holds only placeholders such as TBD.</li><li><strong>Review</strong>: the white paper names no publication date, the communication names no dissemination date, or the communication's date is earlier than the publication date.</li><li><strong>Pass</strong>: both dates are read and the communication's date is on or after the publication date.</li><li><strong>Not run</strong>: no white paper was given.</li><li><strong>Review in place of a Pass</strong>: the draft is a PDF of which pypdf could not read all the text, because it read no text of a page or left out a form XObject on one. An extraction note names those pages, and so does the finding, which quotes no text of the draft. That text may hold what this check looks for, so the check does not pass on the text that was read.</li></ul><p>Art. 7(2), Art. 29(6) and Art. 53(6) MiCAR each bar dissemination before the white paper is published. The check is the same; the citation follows the regime.</p>
+<h2>Legal basis</h2>
+<p>Art. 7(2) MiCAR</p>
+<ul class="plain"><li><a href="https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng">https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng</a></li></ul>
+<p class="callout">Checked on 2027-01-01 against the Official Journal text of Art. 7, Art. 29, Art. 53 and Art. 143(2)(a) MiCAR in English and German (OJ L 150, 9.6.2023; CELEX 32023R1114), as the Publications Office Cellar served it that day. Amendments and corrigenda of those articles were not checked separately.</p>
+<h2>Synthetic examples</h2>
+<p class="small muted">Each example is linted when this page is generated. The build fails if a result differs.</p>
+<div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>Empty communication (Annex I)</strong></div><p class="small muted">An empty text is missing for every marketing rule.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;&quot;
+}
+
+White paper given with --whitepaper, as its text reads:
+Synthetic white paper. Offeror LEI 9999SYNTH0000ZZQ0166. Contact: telephone +49 30 0000 0000, e-mail contact@synthetic-offeror.example. Date of notification: 2026-03-02. Fixed price EUR 0.10 per token. Publication date: 2026-04-06.</code></pre></div><div class="example"><div class="example-head"><span class="badge neutral">Not run</span><strong>No white paper given (Annex I)</strong></div><p class="small muted">Without --whitepaper the rule gives no finding, and the report says so.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Advertisement. Dissemination date: 2026-04-06.&quot;
+}
+
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Disseminated before publication (Annex I)</strong></div><p class="small muted">The communication&#x27;s date is earlier than the white paper&#x27;s publication date.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Advertisement. Dissemination date: 2026-04-01.&quot;
+}
+
+White paper given with --whitepaper, as its text reads:
+Synthetic white paper. Offeror LEI 9999SYNTH0000ZZQ0166. Contact: telephone +49 30 0000 0000, e-mail contact@synthetic-offeror.example. Date of notification: 2026-03-02. Fixed price EUR 0.10 per token. Publication date: 2026-04-06.</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>Disseminated on the publication day (Annex I)</strong></div><p class="small muted">A date on the publication day meets the bar on dissemination before publication.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Advertisement. Dissemination date: 2026-04-06.&quot;
+}
+
+White paper given with --whitepaper, as its text reads:
+Synthetic white paper. Offeror LEI 9999SYNTH0000ZZQ0166. Contact: telephone +49 30 0000 0000, e-mail contact@synthetic-offeror.example. Date of notification: 2026-03-02. Fixed price EUR 0.10 per token. Publication date: 2026-04-06.</code></pre></div><div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>Empty communication (Annex II)</strong></div><p class="small muted">An empty text is missing for every marketing rule.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;&quot;
+}
+
+White paper given with --whitepaper, as its text reads:
+Synthetic white paper. Offeror LEI 9999SYNTH0000ZZQ0166. Contact: telephone +49 30 0000 0000, e-mail contact@synthetic-offeror.example. Date of notification: 2026-03-02. Fixed price EUR 0.10 per token. Publication date: 2026-04-06.</code></pre></div><div class="example"><div class="example-head"><span class="badge neutral">Not run</span><strong>No white paper given (Annex II)</strong></div><p class="small muted">Without --whitepaper the rule gives no finding, and the report says so.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Advertisement. Dissemination date: 2026-04-06.&quot;
+}
+
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Disseminated before publication (Annex II)</strong></div><p class="small muted">The communication&#x27;s date is earlier than the white paper&#x27;s publication date.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Advertisement. Dissemination date: 2026-04-01.&quot;
+}
+
+White paper given with --whitepaper, as its text reads:
+Synthetic white paper. Offeror LEI 9999SYNTH0000ZZQ0166. Contact: telephone +49 30 0000 0000, e-mail contact@synthetic-offeror.example. Date of notification: 2026-03-02. Fixed price EUR 0.10 per token. Publication date: 2026-04-06.</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>Disseminated on the publication day (Annex II)</strong></div><p class="small muted">A date on the publication day meets the bar on dissemination before publication.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Advertisement. Dissemination date: 2026-04-06.&quot;
+}
+
+White paper given with --whitepaper, as its text reads:
+Synthetic white paper. Offeror LEI 9999SYNTH0000ZZQ0166. Contact: telephone +49 30 0000 0000, e-mail contact@synthetic-offeror.example. Date of notification: 2026-03-02. Fixed price EUR 0.10 per token. Publication date: 2026-04-06.</code></pre></div><div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>Empty communication (Annex III)</strong></div><p class="small muted">An empty text is missing for every marketing rule.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;&quot;
+}
+
+White paper given with --whitepaper, as its text reads:
+Synthetic white paper. Offeror LEI 9999SYNTH0000ZZQ0166. Contact: telephone +49 30 0000 0000, e-mail contact@synthetic-offeror.example. Date of notification: 2026-03-02. Fixed price EUR 0.10 per token. Publication date: 2026-04-06.</code></pre></div><div class="example"><div class="example-head"><span class="badge neutral">Not run</span><strong>No white paper given (Annex III)</strong></div><p class="small muted">Without --whitepaper the rule gives no finding, and the report says so.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Advertisement. Dissemination date: 2026-04-06.&quot;
+}
+
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Disseminated before publication (Annex III)</strong></div><p class="small muted">The communication&#x27;s date is earlier than the white paper&#x27;s publication date.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Advertisement. Dissemination date: 2026-04-01.&quot;
+}
+
+White paper given with --whitepaper, as its text reads:
+Synthetic white paper. Offeror LEI 9999SYNTH0000ZZQ0166. Contact: telephone +49 30 0000 0000, e-mail contact@synthetic-offeror.example. Date of notification: 2026-03-02. Fixed price EUR 0.10 per token. Publication date: 2026-04-06.</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>Disseminated on the publication day (Annex III)</strong></div><p class="small muted">A date on the publication day meets the bar on dissemination before publication.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Advertisement. Dissemination date: 2026-04-06.&quot;
+}
+
+White paper given with --whitepaper, as its text reads:
+Synthetic white paper. Offeror LEI 9999SYNTH0000ZZQ0166. Contact: telephone +49 30 0000 0000, e-mail contact@synthetic-offeror.example. Date of notification: 2026-03-02. Fixed price EUR 0.10 per token. Publication date: 2026-04-06.</code></pre></div>
+<h2>Limitations</h2>
+<ul class="plain"><li>Reads the whole text of the marketing communication as a reader sees it: the <code>text</code> value of a JSON file, or the text of a Markdown, text, HTML, XHTML, DOCX or PDF file without what the loader finds a reader cannot see. It cannot see layout, placement, prominence, images, audio or video, so wording shown only in an image, a banner or a voice-over is not read.</li><li>Reads a labelled publication date of the white paper (Publication date, date of publication, Datum der Veröffentlichung) or, in a numbered-field draft, field F.10, B.12 or B.9, and a labelled dissemination date of the communication or a JSON <code>date</code> value. An unlabelled date is not read as either. Market soundings are not distinguished. It does not run without a white paper.</li><li>Status and severity are fixed by the rule. A draft cannot waive or downgrade them.</li><li>The marketing communication checks have not yet been run against a real marketing communication.</li><li>On a PDF, the check reads only the text pypdf can read. Where pypdf reads no text of a page or leaves out a form XObject, the check reports Review in place of a Pass and cannot tell what that text holds, so those pages need checking in the PDF itself.</li></ul>
+<p class="small muted">Disagree with this rule, or missing one? <a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/issues/new?template=rule-proposal.yml">Propose a rule change</a>.</p>
+
+</main>
+<footer><span>MiCAR Whitepaper Linter 1.5.0 · MIT licence · First-pass screening, not legal advice.</span><span>Generated from the rule set by <code>scripts/build_rule_docs.py</code>.</span></footer>
+</body>
+</html>

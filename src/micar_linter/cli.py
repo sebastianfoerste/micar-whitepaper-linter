@@ -132,10 +132,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--marketing",
         action="store_true",
         help=(
-            "Check the file as a marketing communication under Art. 7 MiCAR (crypto-assets other than ARTs "
-            "and EMTs) instead of a white paper: JSON with a 'text' value, Markdown, text, HTML, XHTML, "
-            "DOCX or PDF. Works with --json, --strict, --fail-on, --lang, --citation-style and the CI "
-            "outputs."
+            "Check the file as a marketing communication under Art. 7, Art. 29 or Art. 53 MiCAR instead of "
+            "a white paper: JSON with a 'text' value, Markdown, text, HTML, XHTML, DOCX or PDF. Works with "
+            "--json, --strict, --fail-on, --lang, --type, --citation-style and the CI outputs."
         ),
     )
     parser.add_argument(
@@ -153,7 +152,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help=(
             "With --marketing: the white paper the communication must be consistent with "
-            "(Art. 7(1)(c) MiCAR). Without it, MARKETING.CONSISTENCY does not run. With --explanation: the "
+            "(Art. 7(1)(c), Art. 29(1)(c) or Art. 53(1)(c) MiCAR). Without it, MARKETING.CONSISTENCY and "
+            "MARKETING.PUBLICATION_TIMING do not run. With --explanation: the "
             "white paper the explanation refers to. Without it, EXPLANATION.WHITE_PAPER_CONSISTENCY does not "
             "run. With --verify-bundle: the white paper the bundle was written for, whose SHA-256 is "
             "compared with the one the manifest records."
@@ -603,29 +603,26 @@ def _run_marketing(args: argparse.Namespace, paths: list[Path]) -> int:
     if unsupported:
         print(f"error: --marketing does not support {', '.join(unsupported)}", file=sys.stderr)
         return 2
-    if args.type not in (None, WhitepaperType.OTHER.value):
-        print(
-            "error: --marketing covers crypto-assets other than ARTs and EMTs (Art. 7 MiCAR); "
-            "Art. 29 and Art. 53 MiCAR are not covered",
-            file=sys.stderr,
-        )
-        return 2
     if len(paths) != 1 or paths[0].is_dir():
         print("error: --marketing takes one marketing communication file", file=sys.stderr)
         return 2
     path = paths[0]
+    stated = WhitepaperType(args.type) if args.type else None
 
     reference = None
     if args.whitepaper:
-        reference = load_whitepaper(args.whitepaper, WhitepaperType.OTHER)
-        if reference.type is not WhitepaperType.OTHER:
+        reference = load_whitepaper(args.whitepaper, stated)
+        if stated is not None and reference.type is not stated:
             print(
-                f"error: {args.whitepaper} is a white paper for an {reference.type.value.upper()}; "
-                "Art. 7 MiCAR covers crypto-assets other than ARTs and EMTs",
+                f"error: {args.whitepaper} is a white paper for {reference.type.value}, not {stated.value}",
                 file=sys.stderr,
             )
             return 2
-    communication = load_marketing_communication(path, reference)
+    try:
+        communication = load_marketing_communication(path, reference, stated)
+    except SystemExit as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if args.lang != "auto":
         communication.metadata["language"] = args.lang
     report = lint_marketing(communication)

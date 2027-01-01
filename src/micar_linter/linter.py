@@ -330,6 +330,7 @@ UNREAD_PAGES_RULE_IDS = frozenset(
         "COMMON.LEI_CONSISTENCY",
         "ANNEX_II.I",
         "MARKETING.CONSISTENCY",
+        "MARKETING.PUBLICATION_TIMING",
         "MARKETING.IDENTIFIABLE",
         "EXPLANATION.CONFIRMATION",
         "EXPLANATION.PERSONS",
@@ -1478,7 +1479,7 @@ def runs_on(rule: Rule, whitepaper: Whitepaper) -> bool:
     """Whether the rule runs on the draft: every rule but the field-only ones, and those on a numbered-field
     draft; MARKETING.CONSISTENCY only on a marketing communication given with its white paper, and
     EXPLANATION.WHITE_PAPER_CONSISTENCY only on an explanation given with its white paper."""
-    if rule.rule_id == "MARKETING.CONSISTENCY":
+    if rule.rule_id in {"MARKETING.CONSISTENCY", "MARKETING.PUBLICATION_TIMING"}:
         return isinstance(whitepaper.metadata.get("reference_text"), str)
     if rule.rule_id == "EXPLANATION.WHITE_PAPER_CONSISTENCY":
         return isinstance(whitepaper.metadata.get("reference_whitepaper"), dict)
@@ -1719,6 +1720,16 @@ def _marketing_text(rule: Rule, whitepaper: Whitepaper) -> tuple[str, int, str |
     return text, _count_words(text), _absent(text, whitepaper.language == "de")
 
 
+def _marketing_point(whitepaper: Whitepaper, letter: str) -> tuple[str, str]:
+    """English and German citation of Art. 7(1), Art. 29(1) or Art. 53(1), point ``letter``."""
+    article = {
+        WhitepaperType.OTHER: "7",
+        WhitepaperType.ART: "29",
+        WhitepaperType.EMT: "53",
+    }[whitepaper.type]
+    return f"Art. {article}(1)({letter})", f"Art. {article} Abs. 1 Buchst. {letter}"
+
+
 def _marketing_identifiable_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     text, words, absent = _marketing_text(rule, whitepaper)
     if absent:
@@ -1726,14 +1737,15 @@ def _marketing_identifiable_finding(rule: Rule, whitepaper: Whitepaper) -> Findi
     if marketing_checks.has_marketing_label(whitepaper.title, text):
         return Finding(rule=rule, status="pass", word_count=words)
     opening = marketing_checks.OPENING_WORDS
+    point_en, point_de = _marketing_point(whitepaper, "a")
     msg = (
         f"Weder der Titel noch die ersten {opening} Wörter bezeichnen die Mitteilung als Werbung, etwa als "
-        "„Marketingmitteilung“ oder „Werbung“. Nach Art. 7 Abs. 1 Buchst. a MiCAR muss sie eindeutig als "
+        f"„Marketingmitteilung“ oder „Werbung“. Nach {point_de} MiCAR muss sie eindeutig als "
         "solche "
         "erkennbar sein; die Aufmachung prüfen."
         if whitepaper.language == "de"
         else f"Neither the title nor the first {opening} words label the text as marketing, for example as a "
-        "\"marketing communication\" or an \"advertisement\". Art. 7(1)(a) MiCAR requires the communication "
+        f"\"marketing communication\" or an \"advertisement\". {point_en} MiCAR requires the communication "
         "to be "
         "clearly identifiable as such; check its presentation."
     )
@@ -1758,11 +1770,13 @@ def _marketing_claims_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     if not names:
         return Finding(rule=rule, status="pass", word_count=words)
     is_de = whitepaper.language == "de"
+    point_en, point_de = _marketing_point(whitepaper, "b")
     msg = (
         "Formulierungen, die die Informationen unredlich, uneindeutig oder irreführend machen können "
-        f"(Art. 7 Abs. 1 Buchst. b MiCAR): {_listed(names, 'und')}. Jede im Zusammenhang prüfen."
+        f"({point_de} MiCAR): {_listed(names, 'und')}. Jede im Zusammenhang prüfen."
         if is_de
-        else "Wording that can make the information unfair, unclear or misleading (Art. 7(1)(b) MiCAR): "
+        else "Wording that can make the information unfair, unclear or misleading "
+        f"({point_en} MiCAR): "
         f"{_listed(names, 'and')}. Check each in context."
     )
     return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
@@ -1771,6 +1785,9 @@ def _marketing_claims_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
 _VALUE_KINDS = {
     "lei": ("LEI", "LEI"),
     "identifier": ("token identifier", "Token-Kennung"),
+    "token_name": ("token name", "Token-Name"),
+    "ticker": ("ticker", "Kürzel"),
+    "party": ("party name", "Name der Partei"),
     "email": ("e-mail address", "E-Mail-Adresse"),
     "website": ("web address", "Webadresse"),
     "telephone": ("telephone number", "Telefonnummer"),
@@ -1812,12 +1829,24 @@ def _values_missing_from_reference(text: str, reference: str) -> list[tuple[str,
         for currency, value in marketing_checks.amounts(text)
         if (currency, value) not in amounts
     ]
+    missing += [
+        ("token_name", name)
+        for name in marketing_checks.labelled_token_names(text)
+        if name.lower() not in lower
+    ]
+    missing += [
+        ("ticker", ticker) for ticker in marketing_checks.labelled_tickers(text) if ticker not in upper
+    ]
+    missing += [
+        ("party", name) for name in marketing_checks.labelled_party_names(text) if name.lower() not in lower
+    ]
     return missing
 
 
 def _marketing_consistency_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
-    """Art. 7(1)(c): each identifier, e-mail address, web host, international telephone number, date,
-    percentage and amount of the communication must be found in the white paper given with it (runs_on)."""
+    """Art. 7(1)(c), Art. 29(1)(c) and Art. 53(1)(c): each identifier, labelled token name, ticker and party
+    name, e-mail address, web host, international telephone number, date, percentage and amount of the
+    communication must be found in the white paper given with it (runs_on)."""
     text, words, absent = _marketing_text(rule, whitepaper)
     if absent:
         return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
@@ -1832,14 +1861,23 @@ def _marketing_consistency_finding(rule: Rule, whitepaper: Whitepaper) -> Findin
     if more:
         shown.append(f"{more} weitere" if is_de else f"{more} more")
     listed = "; ".join(shown)
+    point_en = {
+        WhitepaperType.OTHER: "Art. 7(1)(c)",
+        WhitepaperType.ART: "Art. 29(1)(c)",
+        WhitepaperType.EMT: "Art. 53(1)(c)",
+    }[whitepaper.type]
+    point_de = {
+        WhitepaperType.OTHER: "Art. 7 Abs. 1 Buchst. c",
+        WhitepaperType.ART: "Art. 29 Abs. 1 Buchst. c",
+        WhitepaperType.EMT: "Art. 53 Abs. 1 Buchst. c",
+    }[whitepaper.type]
     msg = (
         f"Das Kryptowerte-Whitepaper enthält diese Angaben der Marketingmitteilung nicht: {listed}. Nach "
-        "Art. 7 "
-        "Abs. 1 Buchst. c MiCAR müssen die Informationen mit denen im Kryptowerte-Whitepaper übereinstimmen; "
+        f"{point_de} MiCAR müssen die Informationen mit denen im Kryptowerte-Whitepaper übereinstimmen; "
         "jede Angabe prüfen."
         if is_de
         else f"The white paper does not contain these values of the marketing communication: {listed}. "
-        "Art. 7(1)(c) MiCAR requires the information to be consistent with the white paper; check each value."
+        f"{point_en} MiCAR requires the information to be consistent with the white paper; check each value."
     )
     return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
 
@@ -1861,20 +1899,27 @@ def _marketing_reference_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     absent_items = [de if is_de else en for found, de, en in items if not found]
     if not absent_items:
         return Finding(rule=rule, status="pass", word_count=words)
+    point_en, point_de = _marketing_point(whitepaper, "d")
+    if whitepaper.type is WhitepaperType.OTHER:
+        website_de = (
+            "die Adresse der Website des Anbieters, der Person, die die Zulassung zum Handel beantragt, "
+            "oder des Betreibers der Handelsplattform"
+        )
+        website_en = (
+            "the address of the website of the offeror, the person seeking admission to trading or the "
+            "operator of the trading platform"
+        )
+    else:
+        website_de = "die Adresse der Website des Emittenten"
+        website_en = "the address of the website of the issuer"
     msg = (
-        f"Nicht gefunden: {_listed(absent_items, 'und')}. Art. 7 Abs. 1 Buchst. d MiCAR verlangt den "
-        "Hinweis, "
-        "dass ein Kryptowerte-Whitepaper veröffentlicht wurde, die Adresse der Website des Anbieters, der "
-        "Person, "
-        "die die Zulassung zum Handel beantragt, oder des Betreibers der Handelsplattform sowie eine "
-        "Telefonnummer "
-        "und eine E-Mail-Adresse."
+        f"Nicht gefunden: {_listed(absent_items, 'und')}. {point_de} MiCAR verlangt den Hinweis, "
+        "dass ein Kryptowerte-Whitepaper veröffentlicht wurde, "
+        f"{website_de} sowie eine Telefonnummer und eine E-Mail-Adresse."
         if is_de
-        else f"Not found: {_listed(absent_items, 'and')}. Art. 7(1)(d) MiCAR asks for a statement that a "
-        "crypto-asset "
-        "white paper has been published, the address of the website of the offeror, the person seeking "
-        "admission "
-        "to trading or the operator of the trading platform, and a telephone number and an e-mail address."
+        else f"Not found: {_listed(absent_items, 'and')}. {point_en} MiCAR asks for a statement that a "
+        "crypto-asset white paper has been published, "
+        f"{website_en}, and a telephone number and an e-mail address."
     )
     return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
 
@@ -1898,7 +1943,8 @@ def _marketing_statement_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     if absent:
         return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
     is_de = whitepaper.language == "de"
-    normalized = _collapse_whitespace(_SOFT_BREAK.sub("", text).translate(_UNICODE_HYPHENS)).lower()
+    # Same reading as ANNEX_I.NOT_APPROVED_STATEMENT: soft hyphens, Unicode hyphens, collapsed whitespace.
+    normalized = marketing_checks.plain_statement_text(text)
     first, clause = (NOT_REVIEWED_STATEMENT_DE, RESPONSIBILITY_CLAUSE_DE) if is_de else (
         NOT_REVIEWED_STATEMENT_EN,
         RESPONSIBILITY_CLAUSE_EN,
@@ -1937,24 +1983,106 @@ def _marketing_statement_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
     return Finding(rule=rule, status="review" if issues else "pass", word_count=words, issues=tuple(issues))
 
 
+def _marketing_redemption_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Art. 29(2) and Art. 53(2): a right of redemption at any time; for an EMT, also at par value."""
+    text, words, absent = _marketing_text(rule, whitepaper)
+    if absent:
+        return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
+    par = whitepaper.type is WhitepaperType.EMT
+    if marketing_checks.states_redemption(text, par_value=par):
+        return Finding(rule=rule, status="pass", word_count=words)
+    is_de = whitepaper.language == "de"
+    if par:
+        msg = (
+            "Kein Hinweis, dass Inhaber jederzeit ein Recht auf Rücktausch zum Nennwert haben. "
+            "Art. 53 Abs. 2 MiCAR verlangt diese Angabe klar und eindeutig."
+            if is_de
+            else "No statement that holders have a right of redemption at any time and at par value. "
+            "Art. 53(2) MiCAR asks for that statement clearly and unambiguously."
+        )
+    else:
+        msg = (
+            "Kein Hinweis, dass Inhaber jederzeit ein Recht auf Rücktausch beim Emittenten haben. Art. 29 "
+            "Abs. 2 MiCAR verlangt diese Angabe klar und eindeutig."
+            if is_de
+            else "No statement that holders have a right of redemption against the issuer at any time. "
+            "Art. 29(2) MiCAR asks for that statement clearly and unambiguously."
+        )
+    return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
+
+
+def _marketing_timing_finding(rule: Rule, whitepaper: Whitepaper) -> Finding:
+    """Art. 7(2), Art. 29(6) and Art. 53(6): no dissemination before the white paper is published."""
+    from datetime import date
+
+    from micar_linter.template_checks import calendar_dates_in
+
+    text, words, absent = _marketing_text(rule, whitepaper)
+    if absent:
+        return Finding(rule=rule, status="missing", word_count=0, issues=(absent,))
+    is_de = whitepaper.language == "de"
+    published = [
+        date.fromisoformat(value) for value in whitepaper.metadata.get("reference_publication_dates", ())
+    ]
+    stated = str(whitepaper.metadata.get("marketing_date", "")).strip()
+    marketing_days = calendar_dates_in(stated) if stated else marketing_checks.marketing_dates_in(text)
+    article_en = {
+        WhitepaperType.OTHER: "Art. 7(2)",
+        WhitepaperType.ART: "Art. 29(6)",
+        WhitepaperType.EMT: "Art. 53(6)",
+    }[whitepaper.type]
+    article_de = {
+        WhitepaperType.OTHER: "Art. 7 Abs. 2",
+        WhitepaperType.ART: "Art. 29 Abs. 6",
+        WhitepaperType.EMT: "Art. 53 Abs. 6",
+    }[whitepaper.type]
+    if not published:
+        msg = (
+            f"Das Kryptowerte-Whitepaper nennt kein Veröffentlichungsdatum, daher kann {article_de} MiCAR "
+            "nicht geprüft werden."
+            if is_de
+            else f"The white paper names no publication date, so {article_en} MiCAR cannot be checked."
+        )
+        return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
+    if not marketing_days:
+        msg = (
+            f"Die Mitteilung nennt kein Datum der Verbreitung. {article_de} MiCAR verbietet die Verbreitung "
+            "vor der Veröffentlichung des Kryptowerte-Whitepapers; das Datum prüfen."
+            if is_de
+            else f"The communication names no dissemination date. {article_en} MiCAR bars dissemination "
+            "before the white paper is published; check the date."
+        )
+        return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
+    earliest_marketing = min(marketing_days)
+    publication = min(published)
+    if earliest_marketing < publication:
+        msg = (
+            f"Das Datum der Mitteilung liegt vor dem Veröffentlichungsdatum des Whitepapers. {article_de} "
+            "MiCAR verbietet die Verbreitung vor dieser Veröffentlichung."
+            if is_de
+            else f"The communication's date is earlier than the white paper's publication date. {article_en} "
+            "MiCAR bars dissemination before that publication."
+        )
+        return Finding(rule=rule, status="review", word_count=words, issues=(msg,))
+    return Finding(rule=rule, status="pass", word_count=words)
+
+
 MARKETING_RULE_CHECKS: dict[str, Callable[[Rule, Whitepaper], Finding]] = {
     "MARKETING.IDENTIFIABLE": _marketing_identifiable_finding,
     "MARKETING.MISLEADING_CLAIMS": _marketing_claims_finding,
     "MARKETING.CONSISTENCY": _marketing_consistency_finding,
     "MARKETING.WHITE_PAPER_AND_CONTACT": _marketing_reference_finding,
     "MARKETING.NOT_REVIEWED_STATEMENT": _marketing_statement_finding,
+    "MARKETING.REDEMPTION": _marketing_redemption_finding,
+    "MARKETING.PUBLICATION_TIMING": _marketing_timing_finding,
 }
 _MARKETING_NOT_RUN_NOTE = (
-    "No white paper was given (--whitepaper), so MARKETING.CONSISTENCY did not run. It is left out of this "
-    "report "
-    "and counts neither as passed nor as open; give the white paper to compare the communication's "
-    "identifiers, "
-    "dates, percentages, amounts and contact details with it.",
-    "Es wurde kein Kryptowerte-Whitepaper angegeben (--whitepaper), daher lief MARKETING.CONSISTENCY nicht. "
-    "Die "
-    "Prüfung fehlt in diesem Bericht und zählt weder als bestanden noch als offen; geben Sie das Whitepaper "
-    "an, um "
-    "Kennungen, Daten, Prozentsätze, Beträge und Kontaktangaben der Mitteilung damit abzugleichen.",
+    "No white paper was given (--whitepaper), so MARKETING.CONSISTENCY and MARKETING.PUBLICATION_TIMING did "
+    "not run. They are left out of this report and count neither as passed nor as open; give the white paper "
+    "to compare the communication with it.",
+    "Es wurde kein Kryptowerte-Whitepaper angegeben (--whitepaper), daher liefen MARKETING.CONSISTENCY und "
+    "MARKETING.PUBLICATION_TIMING nicht. Die Prüfungen fehlen in diesem Bericht und zählen weder als "
+    "bestanden noch als offen; geben Sie das Whitepaper an, um die Mitteilung damit abzugleichen.",
 )
 
 

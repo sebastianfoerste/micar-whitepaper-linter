@@ -1,4 +1,4 @@
-"""Marketing communications under Art. 7 MiCAR (rules/marketing.py, marketing_checks.py, ADR 0009)."""
+"""Marketing communications under Art. 7, 29 and 53 MiCAR (rules/marketing.py, marketing_checks.py, ADR 0009)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from micar_linter.cli import main
 from micar_linter.linter import lint_marketing, lint_whitepaper
 from micar_linter.report import render_json, render_text
 from micar_linter.rules import MARKETING_RULESETS, RULESETS
-from micar_linter.rules.marketing import MARKETING_RULES, MARKETING_SECTION
+from micar_linter.rules.marketing import MARKETING_RULES_BY_TYPE, MARKETING_SECTION
 from micar_linter.whitepaper import (
     Whitepaper,
     WhitepaperType,
@@ -41,16 +41,24 @@ CONTACT_EN = (
 
 
 def communication(
-    text: str, *, title: str = "Synthetic draft", reference: str | None = None, language: str | None = None
+    text: str,
+    *,
+    title: str = "Synthetic draft",
+    reference: str | None = None,
+    language: str | None = None,
+    regime: WhitepaperType = WhitepaperType.OTHER,
+    publication: tuple[str, ...] = (),
+    marketing_date: str = "",
 ) -> Whitepaper:
     metadata: dict = {"document_kind": "marketing_communication"}
     if reference is not None:
         metadata["reference_text"] = reference
+        metadata["reference_publication_dates"] = publication
     if language:
         metadata["language"] = language
-    return Whitepaper(
-        title=title, type=WhitepaperType.OTHER, sections={MARKETING_SECTION: text}, metadata=metadata
-    )
+    if marketing_date:
+        metadata["marketing_date"] = marketing_date
+    return Whitepaper(title=title, type=regime, sections={MARKETING_SECTION: text}, metadata=metadata)
 
 
 def statuses(document: Whitepaper) -> dict[str, tuple[str, tuple[str, ...]]]:
@@ -64,14 +72,18 @@ def test_rule_set_follows_article_7_1_and_keeps_its_own_namespace():
         "MARKETING.MISLEADING_CLAIMS",
         "MARKETING.CONSISTENCY",
         "MARKETING.WHITE_PAPER_AND_CONTACT",
+        "MARKETING.PUBLICATION_TIMING",
         "MARKETING.NOT_REVIEWED_STATEMENT",
     ]
     white_paper_ids = {r.rule_id for ruleset in RULESETS.values() for r in ruleset}
-    assert not white_paper_ids & {r.rule_id for r in rules}
-    for rule, letter in zip(rules, "abcde", strict=True):
+    marketing_ids = {r.rule_id for ruleset in MARKETING_RULESETS.values() for r in ruleset}
+    assert not white_paper_ids & marketing_ids
+    for rule, letter in zip(rules[:4], "abcd", strict=True):
         assert citations.to_english(rule.citation) == f"Art. 7(1), point ({letter}) MiCAR"
         assert citations.source_urls(rule.citation) == ["https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng"]
         assert rule.section == MARKETING_SECTION
+    assert citations.to_english(rules[4].citation) == "Art. 7(2) MiCAR"
+    assert citations.to_english(rules[5].citation) == "Art. 7(1), point (e) MiCAR"
     severities = {r.rule_id: r.severity.label for r in rules}
     assert (
         severities["MARKETING.WHITE_PAPER_AND_CONTACT"]
@@ -80,10 +92,49 @@ def test_rule_set_follows_article_7_1_and_keeps_its_own_namespace():
     )
 
 
+def test_art_and_emt_findings_cite_articles_29_and_53():
+    art = statuses(communication("Buy this token now.", regime=WhitepaperType.ART))
+    assert "Art. 29(1)(a)" in art["MARKETING.IDENTIFIABLE"][1][0]
+    assert "Art. 29(1)(d)" in art["MARKETING.WHITE_PAPER_AND_CONTACT"][1][0]
+    assert "issuer" in art["MARKETING.WHITE_PAPER_AND_CONTACT"][1][0]
+    claims = statuses(
+        communication("Advertisement. Guaranteed returns.", regime=WhitepaperType.ART)
+    )["MARKETING.MISLEADING_CLAIMS"]
+    assert "Art. 29(1)(b)" in claims[1][0]
+    emt = statuses(communication("Jetzt kaufen.", regime=WhitepaperType.EMT, language="de"))
+    assert "Art. 53 Abs. 1 Buchst. a" in emt["MARKETING.IDENTIFIABLE"][1][0]
+    assert "Art. 53 Abs. 1 Buchst. d" in emt["MARKETING.WHITE_PAPER_AND_CONTACT"][1][0]
+    german_claims = statuses(
+        communication("Werbung. Garantierte Renditen.", regime=WhitepaperType.EMT, language="de")
+    )["MARKETING.MISLEADING_CLAIMS"]
+    assert "Art. 53 Abs. 1 Buchst. b" in german_claims[1][0]
+
+
+def test_art_and_emt_rule_sets_follow_articles_29_and_53():
+    art = MARKETING_RULESETS[WhitepaperType.ART]
+    emt = MARKETING_RULESETS[WhitepaperType.EMT]
+    assert [r.rule_id for r in art] == [
+        "MARKETING.IDENTIFIABLE",
+        "MARKETING.MISLEADING_CLAIMS",
+        "MARKETING.CONSISTENCY",
+        "MARKETING.WHITE_PAPER_AND_CONTACT",
+        "MARKETING.PUBLICATION_TIMING",
+        "MARKETING.REDEMPTION",
+    ]
+    assert [r.rule_id for r in emt] == [r.rule_id for r in art]
+    assert citations.to_english(art[0].citation) == "Art. 29(1), point (a) MiCAR"
+    assert citations.to_english(art[4].citation) == "Art. 29(6) MiCAR"
+    assert citations.to_english(art[5].citation) == "Art. 29(2) MiCAR"
+    assert citations.to_english(emt[0].citation) == "Art. 53(1), point (a) MiCAR"
+    assert citations.to_english(emt[5].citation) == "Art. 53(2) MiCAR"
+    assert "MARKETING.NOT_REVIEWED_STATEMENT" not in {r.rule_id for r in art}
+
+
 def test_claim_patterns_compile_with_one_named_group_each():
-    for rule in MARKETING_RULES:
-        for pattern in (*rule.prohibited_patterns, *rule.prohibited_patterns_de):
-            assert len(re.compile(pattern, re.IGNORECASE).groupindex) == 1
+    for rules in MARKETING_RULES_BY_TYPE.values():
+        for rule in rules:
+            for pattern in (*rule.prohibited_patterns, *rule.prohibited_patterns_de):
+                assert len(re.compile(pattern, re.IGNORECASE).groupindex) == 1
 
 
 def test_consistent_example_passes_every_rule_and_strict_exits_zero(capsys):
@@ -100,7 +151,7 @@ def test_consistent_example_passes_every_rule_and_strict_exits_zero(capsys):
         == 0
     )
     out = capsys.readouterr().out
-    assert "Pass: 5  |  Review: 0  |  Missing: 0  |  Blockers: 0" in out
+    assert "Pass: 6  |  Review: 0  |  Missing: 0  |  Blockers: 0" in out
     assert "Document: marketing communication" in out
     assert "All checked items present. Lawyer review still required." in out
     assert out.rstrip().endswith("This tool is not legal advice.")
@@ -243,7 +294,7 @@ def test_negated_claims_and_the_statement_itself_pass(text):
 
 def test_consistency_does_not_run_without_a_white_paper():
     report = lint_marketing(communication(CONTACT_EN))
-    assert [r.rule_id for r in report.not_run] == ["MARKETING.CONSISTENCY"]
+    assert [r.rule_id for r in report.not_run] == ["MARKETING.CONSISTENCY", "MARKETING.PUBLICATION_TIMING"]
     assert "MARKETING.CONSISTENCY" not in {f.rule.rule_id for f in report.findings}
     assert report.warnings[-1].startswith("No white paper was given (--whitepaper)")
     german = lint_marketing(communication("Werbung. " + STATEMENT_DE))
@@ -305,7 +356,10 @@ def test_json_communication_loads_text_and_ignores_reserved_keys(tmp_path: Path)
     assert "reference_text" not in loaded.metadata
     assert STATEMENT_EN in loaded.section(MARKETING_SECTION)
     source.write_text(json.dumps({"type": "emt", "text": "x"}), encoding="utf-8")
-    with pytest.raises(SystemExit, match="'type' must be 'other'"):
+    loaded_emt = load_marketing_communication(source)
+    assert loaded_emt.type is WhitepaperType.EMT
+    source.write_text(json.dumps({"type": "fund", "text": "x"}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="'type' must be 'other', 'art' or 'emt'"):
         load_marketing_communication(source)
 
 
@@ -344,7 +398,6 @@ def test_json_report_names_the_document_kind_only_for_marketing():
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
-        (["--type", "art"], "Art. 29 and Art. 53 MiCAR are not covered"),
         (["--review-table-output", "t.json"], "does not support --review-table-output"),
         (["--coverage"], "does not support --coverage"),
     ],
@@ -361,7 +414,7 @@ def test_cli_needs_marketing_for_whitepaper_and_one_file(tmp_path: Path, capsys)
     assert "one marketing communication file" in capsys.readouterr().err
 
 
-def test_cli_refuses_an_art_white_paper_as_reference(capsys):
+def test_cli_refuses_a_white_paper_of_another_regime(capsys):
     args = [
         str(EXAMPLES / "marketing-other.md"),
         "--marketing",
@@ -369,7 +422,7 @@ def test_cli_refuses_an_art_white_paper_as_reference(capsys):
         str(EXAMPLES / "art-stablecoin.json"),
     ]
     assert main(args) == 2
-    assert "white paper for an ART" in capsys.readouterr().err
+    assert "white paper for art" in capsys.readouterr().err
 
 
 def test_cli_json_and_ci_outputs_never_echo_draft_values(tmp_path: Path, capsys):
@@ -399,9 +452,122 @@ def test_summary_states_that_consistency_did_not_run_without_quoting_the_draft(t
     source.write_text("Advertisement. " + CONTACT_EN + " " + STATEMENT_EN, encoding="utf-8")
     report = lint_marketing(load_marketing_communication(source))
     summary = render_summary(report, source)
-    assert "MARKETING.CONSISTENCY did not run" in summary
-    assert "No open findings. Lawyer review still applies." in summary
+    assert "MARKETING.CONSISTENCY and MARKETING.PUBLICATION_TIMING did not run" in summary
     assert "field-level checks" not in summary
     assert json.loads(render_sarif(report, source))["runs"][0]["properties"]["not_run"] == [
-        "MARKETING.CONSISTENCY"
+        "MARKETING.CONSISTENCY",
+        "MARKETING.PUBLICATION_TIMING",
     ]
+
+
+def test_labelled_names_and_tickers_must_appear_in_the_white_paper():
+    reference = "Offeror: MeshCompute Labs UG. Token name: MeshCompute. Ticker: MESH."
+    missing = communication(
+        "Advertisement. Token name: OtherCoin. Ticker: OTHR. Offeror: Other Labs GmbH.",
+        reference=reference,
+    )
+    status, issues = statuses(missing)["MARKETING.CONSISTENCY"]
+    assert status == "review"
+    assert "token name OtherCoin" in issues[0]
+    assert "ticker OTHR" in issues[0]
+    assert "party name Other Labs GmbH" in issues[0]
+    found = communication(
+        "Advertisement. Token name: MeshCompute. Ticker: MESH. Offeror: MeshCompute Labs UG.",
+        reference=reference,
+    )
+    assert statuses(found)["MARKETING.CONSISTENCY"][0] == "pass"
+
+
+def test_publication_timing_reviews_an_early_or_missing_date():
+    text = "Advertisement. Dissemination date: 2026-04-01. " + CONTACT_EN
+    early = communication(text, reference="Publication date: 2026-04-06.", publication=("2026-04-06",))
+    status, issues = statuses(early)["MARKETING.PUBLICATION_TIMING"]
+    assert status == "review"
+    assert "Art. 7(2)" in issues[0]
+    on_time = communication(
+        "Advertisement. Dissemination date: 2026-04-06. " + CONTACT_EN,
+        reference="Publication date: 2026-04-06.",
+        publication=("2026-04-06",),
+    )
+    assert statuses(on_time)["MARKETING.PUBLICATION_TIMING"] == ("pass", ())
+    missing = communication("Advertisement. " + CONTACT_EN, reference="No date.", publication=())
+    assert statuses(missing)["MARKETING.PUBLICATION_TIMING"][0] == "review"
+
+
+def test_german_publication_timing_and_redemption():
+    german = communication(
+        "Werbung. Verbreitet am 1. April 2026.",
+        language="de",
+        reference="Datum der Veröffentlichung: 2026-04-06.",
+        publication=("2026-04-06",),
+    )
+    status, issues = statuses(german)["MARKETING.PUBLICATION_TIMING"]
+    assert status == "review"
+    assert "Art. 7 Abs. 2" in issues[0]
+    art = communication(
+        "Werbung. Inhaber haben jederzeit ein Recht auf Rücktausch beim Emittenten.",
+        regime=WhitepaperType.ART,
+        language="de",
+    )
+    assert statuses(art)["MARKETING.REDEMPTION"] == ("pass", ())
+    emt = communication(
+        "Advertisement. Holders have a right of redemption at any time.",
+        regime=WhitepaperType.EMT,
+    )
+    assert statuses(emt)["MARKETING.REDEMPTION"][0] == "review"
+    emt_ok = communication(
+        "Advertisement. Holders have a right of redemption at any time and at par value.",
+        regime=WhitepaperType.EMT,
+    )
+    assert statuses(emt_ok)["MARKETING.REDEMPTION"] == ("pass", ())
+
+
+def test_art_and_emt_examples_pass_with_their_white_papers(capsys):
+    assert (
+        main(
+            [
+                str(EXAMPLES / "marketing-art.md"),
+                "--marketing",
+                "--type",
+                "art",
+                "--whitepaper",
+                str(EXAMPLES / "art-stablecoin.json"),
+                "--strict",
+            ]
+        )
+        == 0
+    )
+    assert (
+        main(
+            [
+                str(EXAMPLES / "marketing-emt.md"),
+                "--marketing",
+                "--type",
+                "emt",
+                "--whitepaper",
+                str(EXAMPLES / "emt-token.json"),
+                "--strict",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+
+def test_json_communication_cannot_set_reserved_marketing_keys(tmp_path: Path):
+    path = tmp_path / "ad.json"
+    path.write_text(
+        json.dumps(
+            {
+                "title": "Synthetic ad",
+                "type": "other",
+                "text": "Advertisement.",
+                "reference_text": "forged",
+                "marketing_date": "2020-01-01",
+            }
+        ),
+        encoding="utf-8",
+    )
+    loaded = load_marketing_communication(path)
+    assert "reference_text" not in loaded.metadata
+    assert loaded.metadata.get("marketing_date") != "2020-01-01"

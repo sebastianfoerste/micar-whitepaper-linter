@@ -1,6 +1,6 @@
 # 0009. Marketing communications under Art. 7 MiCAR
 
-Status: Accepted (2026-11-25). The owner chose the feature on 2026-11-25 (rank 1 of the [competitive update](../research/2026-11-competitive-update.md)). The rule IDs, the severities and the CLI shape below are the build's choices; until the owner releases them, they can still change, and after a release the IDs are stable.
+Status: Accepted (2026-11-25). Amended on 2027-01-01: Art. 7(2), Art. 29 and Art. 53, labelled names in the consistency check, and Art. 143(2)(a). The owner chose the feature on 2026-11-25 (rank 1 of the [competitive update](../research/2026-11-competitive-update.md)). The rule IDs, the severities and the CLI shape below are the build's choices; until the owner releases them, they can still change, and after a release the IDs are stable.
 
 ## Context
 
@@ -25,20 +25,23 @@ Option 1.
   |---|---|---|---|
   | `MARKETING.IDENTIFIABLE` | (a) | MAJOR | a marketing label in the title or the first 40 words |
   | `MARKETING.MISLEADING_CLAIMS` | (b) | MAJOR | listed claims (guaranteed return, no risk, rising price, approval), English and German, named by pattern, never by the matched text |
-  | `MARKETING.CONSISTENCY` | (c) | MAJOR | every LEI, nine-character code, e-mail address, web host, international telephone number, date, percentage and amount of the communication is found in the white paper |
+  | `MARKETING.CONSISTENCY` | (c) | MAJOR | every LEI, nine-character code, labelled token name, ticker and party name, e-mail address, web host, international telephone number, date, percentage and amount of the communication is found in the white paper |
   | `MARKETING.WHITE_PAPER_AND_CONTACT` | (d) | BLOCKER | the published-white-paper statement, a website, a telephone number and an e-mail address |
-  | `MARKETING.NOT_REVIEWED_STATEMENT` | (e) | BLOCKER | the statement word for word, in English or German by the draft's language, with one of the three persons |
+  | `MARKETING.PUBLICATION_TIMING` | Art. 7(2) | MAJOR | a labelled dissemination date, or a JSON `date`, on or after the white paper's publication date |
+  | `MARKETING.NOT_REVIEWED_STATEMENT` | (e) | BLOCKER | the statement word for word, in English or German by the draft's language, with one of the three persons; the matcher uses the same reading as `ANNEX_I.NOT_APPROVED_STATEMENT` |
 
   BLOCKER here means that an open finding should keep the communication from being disseminated until it is cured; (d) and (e) are fixed requirements that the text either meets or not. The other three are judgments the check can only prompt, so they are MAJOR.
-- **Not run.** Without `--whitepaper`, `MARKETING.CONSISTENCY` gives no finding (`runs_on`), the report adds one note and the `--json`, SARIF and summary outputs name it under `not_run`, as for the field-level rules of ADR 0005.
+- **Not run.** Without `--whitepaper`, `MARKETING.CONSISTENCY` and `MARKETING.PUBLICATION_TIMING` give no finding (`runs_on`), the report adds one note and the `--json`, SARIF and summary outputs name them under `not_run`, as for the field-level rules of ADR 0005.
+- **Art. 29 and Art. 53.** `--type art` or `emt`, or a JSON `type` of `art` or `emt`, runs the same points (a) to (d) under those articles, `MARKETING.REDEMPTION` (Art. 29(2) or Art. 53(2): a right of redemption at any time, and for an EMT at par value) in place of the Art. 7(1)(e) statement, and `MARKETING.PUBLICATION_TIMING` under Art. 29(6) or Art. 53(6). The white paper given with `--whitepaper` must be of the same regime.
+- **Art. 143(2)(a).** Art. 7 applies to marketing communications of crypto-assets other than ARTs and EMTs admitted to trading before 30 December 2024 that are published after that date. The Title II rule set is the one that applies.
 - **Outputs.** The text report names the document and Art. 7 MiCAR in its header and footer; the JSON report and the SARIF run properties add `document_kind` for a marketing report only, so white paper reports keep their keys. `MARKETING.CONSISTENCY` quotes draft values, so it joins `DRAFT_ECHO_RULES` and CI outputs show a fixed sentence (ADR 0001). The review table, bundle, coverage, audit log, manifest, remediation, workspace, collaboration and batch modes refuse `--marketing` with exit 2 until they are built for it.
 - **No never-pass gate.** A communication that meets all five checks passes, and `--strict` exits 0 on it.
 
 ## Consequences
 
 - Five new rule IDs under `MARKETING.*`, which collides with no other namespace, with generated rule pages (`scripts/build_rule_docs.py`, `SOURCE_MODULES["MARKETING"]`) and a "not yet run against a real marketing communication" note (`UNTESTED_REGIMES`).
-- Art. 7(2) (no dissemination before the white paper is published) is not checked: a communication carries no dissemination date the linter could compare with the white paper's publication date (Table 2 field F.10). A later flag could supply one.
-- Art. 29 and Art. 53 are not covered; `--type art|emt` with `--marketing` exits 2. A later variant would add rule sets for those regimes under the same IDs where the requirement is the same.
+- Art. 7(2) is checked where a dissemination date and a publication date can be read; otherwise the finding is Review.
+- Art. 29 and Art. 53 are covered under the same rule IDs where the requirement is the same.
 - The playground does not offer marketing checks yet. The GitHub Action has no input of its own for them: with the communication as its `whitepaper` input and `extra-args: --marketing --whitepaper <path>`, it runs them and writes its SARIF log, summary and annotations.
 
 ## Non-negotiables check

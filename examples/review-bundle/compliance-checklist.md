@@ -3,8 +3,8 @@
 - **Document Title**: Synthetic EuroStable ART White Paper
 - **Regime/Type**: ART
 - **Source File**: examples/art-stablecoin.json
-- **SHA-256 Checksum**: `eb1fa481e730137719b20c81986c85a1a5343fc350f8e149ef1c55402df01024`
-- **Review Timestamp**: 2026-12-15 20:39:05
+- **SHA-256 Checksum**: `8ed68a4c824d42a34757ab78b886bf8a01d6160508c1eec48e5df7d5a179f2cb`
+- **Review Timestamp**: 2027-01-01 15:23:43
 
 ## Extraction Notes
 

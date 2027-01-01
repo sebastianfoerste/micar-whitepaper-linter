@@ -20,7 +20,7 @@
 <div class="panel"><dl class="facts">
 <dt>Citation</dt><dd>Art. 7(1), point (b) MiCAR</dd>
 <dt>Canonical form</dt><dd lang="de">Art. 7 Abs. 1 Buchst. b MiCAR</dd>
-<dt>Runs for</dt><dd>Marketing communications · crypto-assets other than ARTs and EMTs (Art. 7 MiCAR)</dd>
+<dt>Runs for</dt><dd>Marketing communications · Art. 7, Art. 29 and Art. 53 MiCAR</dd>
 <dt>Severity if open</dt><dd>MAJOR</dd>
 <dt>Section key</dt><dd><code>marketing_communication</code></dd>
 <dt>Minimum words</dt><dd>none: checks for the listed claims</dd>
@@ -32,26 +32,62 @@
 <dt>Source</dt><dd><a href="https://github.com/sebastianfoerste/micar-whitepaper-linter/blob/main/src/micar_linter/rules/marketing.py">rules/marketing.py</a></dd>
 </dl></div>
 <h2>How the status is set</h2>
-<ul class="plain"><li><strong>Missing</strong>: the text is empty or holds only placeholders such as TBD.</li><li><strong>Review</strong>: the text holds one of the listed claims: a guaranteed return, no risk, a rising price or an approval by an authority. The finding names each claim, never the text.</li><li><strong>Pass</strong>: none of the listed claims was found.</li><li><strong>Review in place of a Pass</strong>: the draft is a PDF of which pypdf could not read all the text, because it read no text of a page or left out a form XObject on one. An extraction note names those pages, and so does the finding, which quotes no text of the draft. That text may hold what this check looks for, so the check does not pass on the text that was read.</li></ul>
+<ul class="plain"><li><strong>Missing</strong>: the text is empty or holds only placeholders such as TBD.</li><li><strong>Review</strong>: the text holds one of the listed claims: a guaranteed return, no risk, a rising price or an approval by an authority. The finding names each claim, never the text.</li><li><strong>Pass</strong>: none of the listed claims was found.</li><li><strong>Review in place of a Pass</strong>: the draft is a PDF of which pypdf could not read all the text, because it read no text of a page or left out a form XObject on one. An extraction note names those pages, and so does the finding, which quotes no text of the draft. That text may hold what this check looks for, so the check does not pass on the text that was read.</li></ul><p>Art. 7(1)(b), Art. 29(1)(b) and Art. 53(1)(b) MiCAR each ask that the information be fair, clear and not misleading. The listed claims are the same; the citation follows the regime.</p>
 <h2>Legal basis</h2>
 <p>Art. 7(1), point (b) MiCAR</p>
 <ul class="plain"><li><a href="https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng">https://eur-lex.europa.eu/eli/reg/2023/1114/oj/eng</a></li></ul>
-<p class="callout">Checked on 2026-11-25 against the Official Journal text of Art. 7(1) MiCAR in English and German (OJ L 150, 9.6.2023; CELEX 32023R1114), as the Publications Office Cellar served it that day. Amendments and corrigenda of Art. 7 were not checked separately.</p>
+<p class="callout">Checked on 2027-01-01 against the Official Journal text of Art. 7, Art. 29, Art. 53 and Art. 143(2)(a) MiCAR in English and German (OJ L 150, 9.6.2023; CELEX 32023R1114), as the Publications Office Cellar served it that day. Amendments and corrigenda of those articles were not checked separately.</p>
 <h2>Synthetic examples</h2>
 <p class="small muted">Each example is linted when this page is generated. The build fails if a result differs.</p>
-<div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>Empty communication</strong></div><p class="small muted">An empty text is missing for every marketing rule.</p><pre><code>{
+<div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>Empty communication (Annex I)</strong></div><p class="small muted">An empty text is missing for every marketing rule.</p><pre><code>{
   &quot;title&quot;: &quot;Synthetic token offer&quot;,
   &quot;type&quot;: &quot;other&quot;,
   &quot;text&quot;: &quot;&quot;
 }
 
-No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Listed claims</strong></div><p class="small muted">The finding names the claims (guaranteed return, rising price), never the text.</p><pre><code>{
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Listed claims (Annex I)</strong></div><p class="small muted">The finding names the claims (guaranteed return, rising price), never the text.</p><pre><code>{
   &quot;title&quot;: &quot;Synthetic token offer&quot;,
   &quot;type&quot;: &quot;other&quot;,
   &quot;text&quot;: &quot;Holders earn guaranteed returns, and the price will rise after the listing.&quot;
 }
 
-No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>Negated claims</strong></div><p class="small muted">A negation right before a claim does not count, and &quot;may rise or fall&quot; is no listed claim.</p><pre><code>{
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>Negated claims (Annex I)</strong></div><p class="small muted">A negation right before a claim does not count, and &quot;may rise or fall&quot; is no listed claim.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;There are no guaranteed returns, and the price may rise or fall.&quot;
+}
+
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>Empty communication (Annex II)</strong></div><p class="small muted">An empty text is missing for every marketing rule.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;&quot;
+}
+
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Listed claims (Annex II)</strong></div><p class="small muted">The finding names the claims (guaranteed return, rising price), never the text.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Holders earn guaranteed returns, and the price will rise after the listing.&quot;
+}
+
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>Negated claims (Annex II)</strong></div><p class="small muted">A negation right before a claim does not count, and &quot;may rise or fall&quot; is no listed claim.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;There are no guaranteed returns, and the price may rise or fall.&quot;
+}
+
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge missing">Missing</span><strong>Empty communication (Annex III)</strong></div><p class="small muted">An empty text is missing for every marketing rule.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;&quot;
+}
+
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge review">Review</span><strong>Listed claims (Annex III)</strong></div><p class="small muted">The finding names the claims (guaranteed return, rising price), never the text.</p><pre><code>{
+  &quot;title&quot;: &quot;Synthetic token offer&quot;,
+  &quot;type&quot;: &quot;other&quot;,
+  &quot;text&quot;: &quot;Holders earn guaranteed returns, and the price will rise after the listing.&quot;
+}
+
+No white paper given (no --whitepaper).</code></pre></div><div class="example"><div class="example-head"><span class="badge pass">Pass</span><strong>Negated claims (Annex III)</strong></div><p class="small muted">A negation right before a claim does not count, and &quot;may rise or fall&quot; is no listed claim.</p><pre><code>{
   &quot;title&quot;: &quot;Synthetic token offer&quot;,
   &quot;type&quot;: &quot;other&quot;,
   &quot;text&quot;: &quot;There are no guaranteed returns, and the price may rise or fall.&quot;

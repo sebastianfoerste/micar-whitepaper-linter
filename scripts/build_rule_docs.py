@@ -81,7 +81,7 @@ REGIME_NAMES = {
     WhitepaperType.EMT: "Annex III · e-money tokens",
 }
 # The marketing communication rules (ADR 0009) run on a second kind of document, not on a white paper.
-MARKETING_NAME = "Marketing communications · crypto-assets other than ARTs and EMTs (Art. 7 MiCAR)"
+MARKETING_NAME = "Marketing communications · Art. 7, Art. 29 and Art. 53 MiCAR"
 # The explanation rules (ADR 0013) run on a third kind of document.
 EXPLANATION_NAME = "Explanations under Art. 8(4) MiCAR · crypto-assets other than ARTs and EMTs"
 SOURCE_MODULES = {
@@ -399,6 +399,31 @@ UNTESTED_RULES = {
 # Why a rule runs with other terms or another minimum for some regimes. The build stops when a rule
 # ID has more than one Rule in RULESETS and no note here.
 VARIANT_NOTES = {
+    "MARKETING.IDENTIFIABLE": (
+        "Art. 7(1)(a), Art. 29(1)(a) and Art. 53(1)(a) MiCAR each ask that the communication be clearly "
+        "identifiable as such. The check is the same; the citation follows the regime."
+    ),
+    "MARKETING.MISLEADING_CLAIMS": (
+        "Art. 7(1)(b), Art. 29(1)(b) and Art. 53(1)(b) MiCAR each ask that the information be fair, clear and "
+        "not misleading. The listed claims are the same; the citation follows the regime."
+    ),
+    "MARKETING.CONSISTENCY": (
+        "Art. 7(1)(c), Art. 29(1)(c) and Art. 53(1)(c) MiCAR each ask that the information be consistent with "
+        "the white paper. The check is the same; the citation follows the regime."
+    ),
+    "MARKETING.WHITE_PAPER_AND_CONTACT": (
+        "Art. 7(1)(d) names the website of the offeror, the person seeking admission to trading or the operator "
+        "of the trading platform. Art. 29(1)(d) and Art. 53(1)(d) name the issuer's website. The check looks for "
+        "a website, a telephone number and an e-mail address in every regime and cannot tell whose they are."
+    ),
+    "MARKETING.PUBLICATION_TIMING": (
+        "Art. 7(2), Art. 29(6) and Art. 53(6) MiCAR each bar dissemination before the white paper is published. "
+        "The check is the same; the citation follows the regime."
+    ),
+    "MARKETING.REDEMPTION": (
+        "Art. 29(2) asks for a right of redemption at any time. Art. 53(2) asks for that right at any time and "
+        "at par value. Title II has no such marketing statement."
+    ),
     "COMMON.RISK_WARNING": (
         "Art. 6(5) and Art. 19(4) MiCAR require a statement that the crypto-asset may lose its value in part "
         "or in full, may not always be transferable and may not be liquid, and that investor compensation "
@@ -2550,9 +2575,9 @@ def _point_limitations(rule: Rule) -> list[str]:
 
 # Marketing communications under Art. 7 MiCAR (rules/marketing.py, ADR 0009). Every value below is synthetic.
 MARKETING_VERIFICATION = (
-    "Checked on 2026-11-25 against the Official Journal text of Art. 7(1) MiCAR in English and German (OJ L 150, "
-    "9.6.2023; CELEX 32023R1114), as the Publications Office Cellar served it that day. Amendments and corrigenda "
-    "of Art. 7 were not checked separately."
+    "Checked on 2027-01-01 against the Official Journal text of Art. 7, Art. 29, Art. 53 and Art. 143(2)(a) "
+    "MiCAR in English and German (OJ L 150, 9.6.2023; CELEX 32023R1114), as the Publications Office Cellar "
+    "served it that day. Amendments and corrigenda of those articles were not checked separately."
 )
 OJ_CHECKED.update(dict.fromkeys(sorted(MARKETING_RULE_IDS), MARKETING_VERIFICATION))
 MARKETING_ANSWERS = {
@@ -2561,6 +2586,8 @@ MARKETING_ANSWERS = {
     "MARKETING.CONSISTENCY": "values that the white paper contains",
     "MARKETING.WHITE_PAPER_AND_CONTACT": "a white paper statement, a website, a telephone number and an e-mail address",
     "MARKETING.NOT_REVIEWED_STATEMENT": "the statement's wording",
+    "MARKETING.PUBLICATION_TIMING": "a dissemination date on or after the white paper's publication date",
+    "MARKETING.REDEMPTION": "a right of redemption at any time (and, for an EMT, at par value)",
 }
 MARKETING_STATEMENT_EN = (
     "This crypto-asset marketing communication has not been reviewed or approved by any competent authority in any "
@@ -2587,8 +2614,8 @@ WHITE_PAPER_STATEMENT = (
 )
 
 
-def _marketing(text: str, title: str = "Synthetic token offer") -> dict:
-    return {"title": title, "type": "other", "text": text}
+def _marketing(text: str, title: str = "Synthetic token offer", regime: str = "other") -> dict:
+    return {"title": title, "type": regime, "text": text}
 
 
 def _marketing_examples(rule: Rule) -> list[Example]:
@@ -2659,6 +2686,54 @@ def _marketing_examples(rule: Rule) -> list[Example]:
             ),
             Example("All four items", "pass", _marketing("Advertisement. " + MARKETING_CONTACT), "Each item is there."),
         ]
+    if rule.rule_id == "MARKETING.PUBLICATION_TIMING":
+        published = MARKETING_REFERENCE + " Publication date: 2026-04-06."
+        return [
+            Example(
+                "Empty communication",
+                "missing",
+                _marketing(""),
+                "An empty text is missing for every marketing rule.",
+                reference=published,
+            ),
+            Example(
+                "No white paper given",
+                NOT_RUN,
+                _marketing("Advertisement. Dissemination date: 2026-04-06."),
+                "Without --whitepaper the rule gives no finding, and the report says so.",
+            ),
+            Example(
+                "Disseminated before publication",
+                "review",
+                _marketing("Advertisement. Dissemination date: 2026-04-01."),
+                "The communication's date is earlier than the white paper's publication date.",
+                reference=published,
+            ),
+            Example(
+                "Disseminated on the publication day",
+                "pass",
+                _marketing("Advertisement. Dissemination date: 2026-04-06."),
+                "A date on the publication day meets the bar on dissemination before publication.",
+                reference=published,
+            ),
+        ]
+    if rule.rule_id == "MARKETING.REDEMPTION":
+        art = "art" if "29" in rule.citation else "emt"
+        statement = (
+            "Holders have a right of redemption against the issuer at any time."
+            if art == "art"
+            else "Holders have a right of redemption against the issuer at any time and at par value."
+        )
+        return [
+            Example("Empty communication", "missing", _marketing("", regime=art), "An empty text is missing."),
+            Example(
+                "No redemption statement",
+                "review",
+                _marketing("Advertisement. Read the white paper.", regime=art),
+                "The communication does not state the right of redemption.",
+            ),
+            Example("Redemption stated", "pass", _marketing("Advertisement. " + statement, regime=art), statement),
+        ]
     return [
         empty,
         Example(
@@ -2715,6 +2790,17 @@ def _marketing_status_logic(rule: Rule) -> str:
             "admission to trading or the operator of the trading platform.</li><li><strong>Pass</strong>: the "
             "statement is there in that wording.</li>"
         ),
+        "MARKETING.PUBLICATION_TIMING": (
+            "<li><strong>Review</strong>: the white paper names no publication date, the communication names no "
+            "dissemination date, or the communication's date is earlier than the publication date.</li>"
+            "<li><strong>Pass</strong>: both dates are read and the communication's date is on or after the "
+            "publication date.</li><li><strong>Not run</strong>: no white paper was given.</li>"
+        ),
+        "MARKETING.REDEMPTION": (
+            "<li><strong>Review</strong>: the text does not state a right of redemption at any time (and, for an "
+            "e-money token, at par value).</li><li><strong>Pass</strong>: that statement is found in English or "
+            "German.</li>"
+        ),
     }
     return f'<ul class="plain">{missing}{logic[rule.rule_id]}</ul>'
 
@@ -2744,13 +2830,12 @@ def _marketing_limitations(rule: Rule) -> list[str]:
         ),
         "MARKETING.CONSISTENCY": (
             "Compares only values it can read: LEIs with valid check digits, nine-character codes of capital "
-            "letters and digits such as a DTI, e-mail addresses, web hosts, international telephone numbers (+ or "
-            "00), calendar dates, percentages and amounts with a currency code or symbol (EUR, USD, GBP, CHF, USDC, "
-            "USDT, €, $, £, with million and similar words). A value counts as found where the white paper "
-            "contains it anywhere: a web host also inside an e-mail address, a date in any form the check reads, "
-            "an amount or a percentage of the same value. It does not compare statements, names or descriptions, "
-            "so a claim that the white paper does not support passes where it holds no such value. It does not "
-            "run without a white paper (<code>--whitepaper</code>)."
+            "letters and digits such as a DTI, labelled token names, tickers and party names, e-mail addresses, "
+            "web hosts, international telephone numbers (+ or 00), calendar dates, percentages and amounts with a "
+            "currency code or symbol (EUR, USD, GBP, CHF, USDC, USDT, €, $, £, with million and similar words). A "
+            "value counts as found where the white paper contains it anywhere: a web host also inside an e-mail "
+            "address, a date in any form the check reads, an amount or a percentage of the same value. An "
+            "unlabelled name is not compared. It does not run without a white paper (<code>--whitepaper</code>)."
         ),
         "MARKETING.WHITE_PAPER_AND_CONTACT": (
             "Recognises a sentence that says a white paper has been published, in English or German, a web address "
@@ -2764,7 +2849,19 @@ def _marketing_limitations(rule: Rule) -> list[str]:
             "hyphens are ignored. It cannot see whether the statement is clear and prominent. The German second "
             "subparagraph names the “Person, die die Zulassung zum Handel beantragt” and the "
             "“Betreiber der Handelsplattform” without printing a sentence for them; the check accepts "
-            "both with or without “des Kryptowerts”."
+            "both with or without “des Kryptowerts”. The matcher uses the same reading as "
+            "ANNEX_I.NOT_APPROVED_STATEMENT."
+        ),
+        "MARKETING.PUBLICATION_TIMING": (
+            "Reads a labelled publication date of the white paper (Publication date, date of publication, Datum "
+            "der Veröffentlichung) or, in a numbered-field draft, field F.10, B.12 or B.9, and a labelled "
+            "dissemination date of the communication or a JSON <code>date</code> value. An unlabelled date is "
+            "not read as either. Market soundings are not distinguished. It does not run without a white paper."
+        ),
+        "MARKETING.REDEMPTION": (
+            "Looks for listed English and German wording of a right of redemption at any time, and for an "
+            "e-money token also \"par value\" or \"Nennwert\". Whether the statement is clear and unambiguous "
+            "depends on the whole communication."
         ),
     }
     # rule_page adds UNTESTED_REGIMES["MARKETING"] for the family.
@@ -3242,7 +3339,8 @@ def _fact_line(fact: tag_text.TaggedFact) -> str:
 def lint_example(rule: Rule, example: Example) -> str:
     findings = Linter((rule,)).lint(example_whitepaper(rule, example))
     # A field-level rule gives no finding on a draft without field numbers (linter.runs_on), and
-    # MARKETING.CONSISTENCY and EXPLANATION.WHITE_PAPER_CONSISTENCY none without a white paper.
+    # MARKETING.CONSISTENCY, MARKETING.PUBLICATION_TIMING and EXPLANATION.WHITE_PAPER_CONSISTENCY none
+    # without a white paper.
     return findings[0].status if findings else NOT_RUN
 
 
@@ -3265,12 +3363,19 @@ def example_whitepaper(rule: Rule, example: Example) -> Whitepaper:
         )
     if rule.rule_id in MARKETING_RULE_IDS:
         # The keys load_marketing_communication sets (whitepaper.py); a JSON communication cannot set them.
+        from micar_linter.marketing_checks import publication_dates_in
+
         metadata: dict = {"document_kind": "marketing_communication"}
         if example.reference is not None:
             metadata["reference_text"] = example.reference
+            metadata["reference_publication_dates"] = tuple(
+                day.isoformat() for day in publication_dates_in(example.reference)
+            )
+        if "language" in draft:
+            metadata["language"] = draft["language"]
         return Whitepaper(
             title=draft["title"],
-            type=WhitepaperType.OTHER,
+            type=WhitepaperType(draft.get("type", "other")),
             sections={MARKETING_SECTION: draft["text"]},
             metadata=metadata,
         )
@@ -4238,8 +4343,13 @@ def index_page(rules: list[Rule], regimes: dict[str, list[WhitepaperType]]) -> s
             '<div class="table-wrap"><table><thead><tr><th scope="col">Rule</th><th scope="col">Checks for</th>'
             f'<th scope="col">Severity</th><th scope="col">Citation</th></tr></thead><tbody>{rows}</tbody></table></div>'
         )
+    marketing_names = {
+        WhitepaperType.OTHER: "Marketing communications · other crypto-assets (Art. 7 MiCAR)",
+        WhitepaperType.ART: "Marketing communications · asset-referenced tokens (Art. 29 MiCAR)",
+        WhitepaperType.EMT: "Marketing communications · e-money tokens (Art. 53 MiCAR)",
+    }
     for name, kind_rules in (
-        *((MARKETING_NAME, found) for found in MARKETING_RULESETS.values()),
+        *((marketing_names[regime], found) for regime, found in MARKETING_RULESETS.items()),
         *((EXPLANATION_NAME, found) for found in EXPLANATION_RULESETS.values()),
     ):
         rows = "".join(

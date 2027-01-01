@@ -10,7 +10,7 @@
 | [0006](0006-shared-site-tokens.md) | Shared site tokens (light theme; dark theme removed 2026-10-21) | Accepted |
 | [0007](0007-lei-rules.md) | LEI check-digit and consistency rules | Accepted |
 | [0008](0008-strict-exit-codes.md) | Exit codes of `--coverage --strict` and strict directory runs | Accepted (2026-11-10) |
-| [0009](0009-marketing-communications.md) | Marketing communications under Art. 7 MiCAR | Accepted (2026-11-25) |
+| [0009](0009-marketing-communications.md) | Marketing communications under Art. 7, 29 and 53 MiCAR | Accepted (2026-11-25; amended 2027-01-01) |
 | [0010](0010-strict-signoff-file.md) | A sign-off file for the never-pass gates of `--strict` | Accepted (2026-11-25) |
 | [0011](0011-declared-white-paper-type.md) | Read the declared white-paper type before inferring it from the prose | Accepted (decided 2026-11-10 in a Claude Code session on the owner's instruction to answer the open decisions) |
 | [0012](0012-native-ixbrl-reporting-manual-and-consistency.md) | Native offline iXBRL / ESMA Reporting Manual checks, Table 4 sustainability indicators, and cross-field consistency | Accepted (2026-11-27; amended 2026-12-03 and 2026-12-05) |

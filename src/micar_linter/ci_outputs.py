@@ -266,8 +266,8 @@ def render_summary(report: Report, source_path: Path) -> str:
     if report.not_run and marketing:
         out += [
             "",
-            "MARKETING.CONSISTENCY did not run: no white paper was given with the communication "
-            "(--whitepaper). It is neither counted nor listed here.",
+            "MARKETING.CONSISTENCY and MARKETING.PUBLICATION_TIMING did not run: no white paper was given "
+            "with the communication (--whitepaper). They are neither counted nor listed here.",
         ]
     elif report.not_run and explanation:
         out += [

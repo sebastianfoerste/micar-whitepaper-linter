@@ -155,6 +155,10 @@ _RESERVED_METADATA_KEYS = (
     # paper given with a marketing communication, which MARKETING.CONSISTENCY compares the communication with.
     "document_kind",
     "reference_text",
+    # Set only by load_marketing_communication: a JSON communication's own date, and the publication dates
+    # read from the white paper given with it (MARKETING.PUBLICATION_TIMING).
+    "marketing_date",
+    "reference_publication_dates",
     # Set only by load_explanation (ADR 0013): the type, notification date, text and party sections of the
     # white paper given with an explanation, which EXPLANATION.WHITE_PAPER_CONSISTENCY compares it with.
     "reference_whitepaper",
@@ -1058,14 +1062,19 @@ def reference_text(whitepaper: Whitepaper) -> str:
     return "\n\n".join(part for part in parts if part)
 
 
-def load_marketing_communication(path: Path, reference: Whitepaper | None = None) -> Whitepaper:
-    """Load a marketing communication for the rules of Art. 7 MiCAR (rules/marketing.py, ADR 0009).
+def load_marketing_communication(
+    path: Path,
+    reference: Whitepaper | None = None,
+    whitepaper_type: WhitepaperType | None = None,
+) -> Whitepaper:
+    """Load a marketing communication for the rules of Art. 7, 29 and 53 MiCAR (rules/marketing.py, ADR 0009).
 
     The whole text a reader sees goes into one section, `marketing_communication`; a JSON file gives it under
-    "text", with an optional "title" and "type" (only "other": Art. 29 and 53 MiCAR are not covered). The text
-    of ``reference``, the white paper given with the communication, is kept under the reserved key
-    "reference_text"; without it, MARKETING.CONSISTENCY does not run.
+    "text", with an optional "title", "type" (`other`, `art` or `emt`) and "date" (YYYY-MM-DD). The text of
+    ``reference``, the white paper given with the communication, is kept under the reserved key
+    "reference_text"; without it, MARKETING.CONSISTENCY and MARKETING.PUBLICATION_TIMING do not run.
     """
+    from micar_linter.marketing_checks import publication_dates_in
     from micar_linter.rules.marketing import MARKETING_SECTION
 
     suffix = path.suffix.lower()
@@ -1079,6 +1088,8 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
     title = path.stem.replace("-", " ").replace("_", " ").title()
     extraction_notes: tuple[str, ...] = ()
     unread_pages: tuple[int, ...] = ()
+    stated_type = whitepaper_type
+    marketing_date = ""
     try:
         if suffix == ".json":
             try:
@@ -1087,13 +1098,17 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
                 raise SystemExit(f"Invalid JSON in {path}: {exc}") from exc
             if not isinstance(data, dict) or "text" not in data:
                 raise SystemExit("Marketing communication JSON must be an object with a 'text' value.")
-            if str(data.get("type", "other")).lower() != WhitepaperType.OTHER.value:
+            raw_type = str(data.get("type", stated_type.value if stated_type else "other")).lower()
+            try:
+                stated_type = WhitepaperType(raw_type)
+            except ValueError:
                 raise SystemExit(
-                    "The marketing communication checks cover crypto-assets other than ARTs and EMTs "
-                    "(Art. 7 MiCAR); 'type' must be 'other'."
-                )
+                    "Marketing communication JSON 'type' must be 'other', 'art' or 'emt'."
+                ) from None
             title = str(data.get("title", "Untitled marketing communication"))
             text = _section_text(data["text"])
+            if data.get("date"):
+                marketing_date = str(data["date"]).strip()
         elif suffix in (".md", ".txt"):
             text = path.read_text(encoding="utf-8")
         elif suffix == ".pdf":
@@ -1118,6 +1133,14 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
     except Exception as exc:
         raise SystemExit(f"Error reading document {path}: {exc}") from exc
 
+    if stated_type is None:
+        stated_type = WhitepaperType.OTHER
+    if reference is not None and reference.type is not stated_type:
+        raise SystemExit(
+            f"The marketing communication is checked as {stated_type.value}, but {reference.title!r} is a "
+            f"white paper for {reference.type.value}."
+        )
+
     metadata: dict[str, Any] = {
         "source_file": str(path),
         "document_kind": "marketing_communication",
@@ -1125,11 +1148,23 @@ def load_marketing_communication(path: Path, reference: Whitepaper | None = None
     }
     if unread_pages:
         metadata["unread_pdf_pages"] = unread_pages
+    if marketing_date:
+        metadata["marketing_date"] = marketing_date
     if reference is not None:
-        metadata["reference_text"] = reference_text(reference)
+        compared = reference_text(reference)
+        metadata["reference_text"] = compared
+        dates = publication_dates_in(compared)
+        numbered = reference.metadata.get("numbered_fields")
+        if isinstance(numbered, dict):
+            from micar_linter.template_checks import calendar_dates_in
+
+            field = {"other": "F.10", "art": "B.12", "emt": "B.9"}[reference.type.value]
+            field_dates = calendar_dates_in(str(numbered.get(field, "")))
+            dates = field_dates or dates
+        metadata["reference_publication_dates"] = tuple(day.isoformat() for day in dates)
     return Whitepaper(
         title=title,
-        type=WhitepaperType.OTHER,
+        type=stated_type,
         sections={MARKETING_SECTION: text},
         metadata=metadata,
     )

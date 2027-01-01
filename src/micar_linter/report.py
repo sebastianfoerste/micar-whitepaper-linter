@@ -18,7 +18,11 @@ _FILING_CITATION = (
     "Art. 51 Abs. 11 MiCAR"
 )
 # The provision named in the header and footer of a marketing communication report (ADR 0009).
-_MARKETING_CITATION = "Art. 7 MiCAR"
+_MARKETING_CITATION = {
+    "other": "Art. 7 MiCAR",
+    "art": "Art. 29 MiCAR",
+    "emt": "Art. 53 MiCAR",
+}
 # The provisions named in the header and footer of an explanation report (ADR 0013).
 _EXPLANATION_CITATION = "Art. 8 Abs. 4 MiCAR"
 _EXPLANATION_FILING_CITATION = "Art. 8 Abs. 1, Art. 8 Abs. 4 MiCAR"
@@ -33,9 +37,14 @@ def render_text(report: Report, citation_style: str = "en") -> str:
     lines: list[str] = []
     lines.append(f"MiCAR Whitepaper Linter - {report.title}")
     if marketing:
+        kind = {
+            "other": "crypto-asset other than an ART or EMT",
+            "art": "asset-referenced token",
+            "emt": "e-money token",
+        }[report.whitepaper_type.value]
         lines.append(
-            "Document: marketing communication, crypto-asset other than an ART or EMT "
-            f"({citations.render(_MARKETING_CITATION, citation_style)})"
+            f"Document: marketing communication, {kind} "
+            f"({citations.render(_MARKETING_CITATION[report.whitepaper_type.value], citation_style)})"
         )
     elif explanation:
         lines.append(
@@ -101,8 +110,8 @@ def render_text(report: Report, citation_style: str = "en") -> str:
             "All checked items present. Lawyer review still required."
             if report.is_clean
             else "First-pass screening only. The marketing communication should not be disseminated "
-            f"({citations.render(_MARKETING_CITATION, citation_style)}) until BLOCKER items are cured and a "
-            "lawyer has signed off."
+            f"({citations.render(_MARKETING_CITATION[report.whitepaper_type.value], citation_style)}) until "
+            "BLOCKER items are cured and a lawyer has signed off."
         )
     elif explanation:
         filing = citations.render(_EXPLANATION_FILING_CITATION, citation_style)
