@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const vendorDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../vendor");
-const wheelPath = path.join(vendorDir, "micar_whitepaper_linter-1.5.0-py3-none-any.whl");
+const wheelPath = path.join(vendorDir, "micar_whitepaper_linter-1.6.0-py3-none-any.whl");
 const bridgePath = path.join(vendorDir, "lint_bridge.py");
 const lxmlPath = path.join(vendorDir, "lxml-6.0.0-cp313-cp313-pyodide_2025_0_wasm32.whl");
 
