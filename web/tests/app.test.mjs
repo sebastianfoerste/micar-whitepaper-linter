@@ -74,7 +74,8 @@ describe("hosted checker", { concurrency: 1 }, () => {
 
   test("draft checks reject empty, oversized, and non-JSON input before the engine runs", () => {
     assert.equal(validateDraft({ text: "  ", format: "json" }).error, "The draft is empty.");
-    assert.match(validateDraft({ text: "x", format: "pdf" }).error, /PDF and DOCX/);
+    assert.match(validateDraft({ text: "x", format: "pdf" }).error, /PDF stays/);
+    assert.match(validateDraft({ text: "x", format: "docx" }).error, /not sent to the server/);
     assert.match(validateDraft({ text: "<p>x</p>", format: "xhtml" }).error, /regime/);
     const draft = validateDraft({ text: '{"title":"x"}', format: "json", name: "../../draft.json" });
     assert.equal(draft.name, "draft.json");

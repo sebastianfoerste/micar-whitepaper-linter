@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+- Browser import of a Word (`.docx`) white paper draft in the playground and in the hosted checker ([ADR 0018](docs/adr/0018-browser-docx-import.md)). The file stays in the tab: the playground worker and the hosted checker load a vendored `python-docx` 1.2.0 wheel from the same origin, with `lxml` and `typing-extensions` from Pyodide, and run the same loader as the CLI. JSON and XHTML on the hosted checker still go to its server; a Word draft is refused there so it cannot be posted by mistake, and a Word check is not stored. Older `.doc` files, a file that is not a Word package, a password-protected file and an empty draft get a message and no pass. A drawing, a text box, comments or an embedded object is named in a note that quotes no draft text.
+- The DOCX loader now places the text of table cells in the section then open, reads numbered fields from those cells (so the point rules and the field-only template rules run as on numbered-field XHTML) and, where the numbers are printed outside table cells, fills the sections as a PDF does and leaves the field-level checks off. German headings map as before. `micar-lint draft.docx` uses the same loader.
+- [ADR 0019](docs/adr/0019-word-add-in.md) records a later Word add-in that would reuse this engine inside Word without upload. No add-in code is included.
+
 ## 1.5.0 - 2026-12-31
 
 ### Upgrading

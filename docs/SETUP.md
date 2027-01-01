@@ -118,7 +118,7 @@ uv run micar-lint examples/incomplete.json \
 
 ## Browser workbench (local preview)
 
-The repository includes a browser workbench in `docs/playground/`. It runs the linter's rules client-side via Pyodide on JSON and XHTML or HTML drafts; PDF, DOCX and Markdown drafts, review bundles and CI outputs need the CLI. Nothing you paste leaves the page.
+The repository includes a browser workbench in `docs/playground/`. It runs the linter's rules client-side via Pyodide on JSON, XHTML or HTML drafts and on Word (`.docx`) drafts; PDF and Markdown drafts, review bundles and CI outputs need the CLI. Nothing you paste or import leaves the page.
 
 For local preview, run `python3 -m http.server 8765 --bind 127.0.0.1 --directory docs` and open `http://127.0.0.1:8765/playground/`. The first runtime load needs an internet connection. The app does not persist drafts in browser storage.
 
