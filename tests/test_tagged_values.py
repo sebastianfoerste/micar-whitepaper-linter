@@ -55,9 +55,9 @@ def test_a_flag_shown_as_no_passes_on_its_tagged_value(tmp_path: Path):
     found = _findings(tmp_path, rows, hidden)
     assert "A.15" not in _issues(found["ITS.FIELD_FORMATS"])
     assert found["ITS.TAG_TEXT_CONSISTENCY"].status == "pass", found["ITS.TAG_TEXT_CONSISTENCY"].issues
-    # Without a fact the answer is read, and "No" is not true or false.
+    # Without a fact the gloss "No" is read as false, as the form column writes it.
     untagged = _findings(tmp_path, {**AGREEING, "A.15": "No"})
-    assert "A.15" in _issues(untagged["ITS.FIELD_FORMATS"])
+    assert "A.15" not in _issues(untagged["ITS.FIELD_FORMATS"])
 
 
 def test_a_date_written_out_passes_on_its_transformed_value(tmp_path: Path):
@@ -76,6 +76,9 @@ def test_the_date_of_notification_is_read_from_its_fact(tmp_path: Path):
     untagged = _findings(tmp_path, {**AGREEING, "01": "02.03.2026"})
     assert untagged["ITS.NOTIFICATION_DATE_FORMAT"].status == "review"
     assert NOTE not in _issues(untagged["ITS.NOTIFICATION_DATE_FORMAT"])
+    hidden = _nn("DateOfNotificationForOtherTokenWhitePaper", "02.03.2026")
+    found = _findings(tmp_path, {**AGREEING, "01": "02.03.2026"}, hidden)
+    assert found["ITS.NOTIFICATION_DATE_FORMAT"].status == "pass"
 
 
 def test_a_code_list_field_passes_on_its_member(tmp_path: Path):

@@ -130,7 +130,7 @@ CASES: dict[str, tuple[list[str], WhitepaperType | None, str]] = {
     "gloss": (["F.4 Type of white paper OTHR - other crypto-assets"], None, TEXT),
     "gloss in brackets": (["F.4 Type of white paper", "OTHR (Other crypto-asset token white paper)."], None, TEXT),
     "code in a sentence": (["F.4 Type of crypto-asset white paper", "The white paper type is OTHR."], None, TEXT),
-    "label words only": (["F.4 Type of crypto-asset white paper", "Other crypto-asset token white paper"], None, TEXT),
+    "label words only": (["F.4 Type of crypto-asset white paper", "Other crypto-asset token white paper"], OTHER, ""),
     "negated code": (["F.4 Type of white paper not ARTW"], None, TEXT),
     "code inside a word": (["F.4 Type of white paper OTHRX"], None, TEXT),
     "code after letters": (["F.4 Type of white paper XOTHR"], None, TEXT),
@@ -479,6 +479,12 @@ NUMBERED_ROWS = {
         None,
         TEXT,
     ),
+    "label words only": (
+        "<tr><td>F.4</td><td>Type of crypto-asset white paper</td>"
+        "<td>Other crypto-asset token white paper</td></tr>",
+        OTHER,
+        "",
+    ),
 }
 
 
@@ -517,6 +523,33 @@ def test_a_numbered_field_draft_that_the_field_level_reading_splits_otherwise_de
     with pytest.raises(SystemExit, match="as the field-level checks read it, does not hold exactly the code"):
         load_whitepaper(path)
     assert read_declared_type(*document_texts(path)) == DeclaredType("OTHR", "F.4")
+
+
+def test_a_numbered_field_draft_takes_its_regime_from_the_ixbrl_entry_point(tmp_path: Path):
+    from micar_linter.mica_taxonomy import ENTRY_POINT_HREFS
+
+    path = tmp_path / "tagged.xhtml"
+    href = ENTRY_POINT_HREFS[OTHER]
+    path.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ix="http://www.xbrl.org/2013/inlineXBRL" '
+        'xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink">\n'
+        "<body><div style='display:none'><ix:header><ix:references>"
+        f'<link:schemaRef xlink:type="simple" xlink:href="{href}"/>'
+        "</ix:references></ix:header></div>"
+        "<table>"
+        "<tr><td>A.1</td><td>Name</td><td>Meadow Labs</td></tr>"
+        "<tr><td>D.1</td><td>Crypto-asset project name</td><td>Meadow</td></tr>"
+        "<tr><td>H.1</td><td>Distributed ledger</td><td>Ledger</td></tr>"
+        "<tr><td>F.6</td><td>Crypto-asset characteristics</td><td>Units</td></tr>"
+        "</table></body></html>\n",
+        encoding="utf-8",
+    )
+    whitepaper = load_whitepaper(path)
+    assert whitepaper.type is OTHER
+    assert any("Inline XBRL" in note for note in whitepaper.metadata["extraction_notes"])
+    stated = load_whitepaper(path, ART)
+    assert stated.type is ART
 
 
 def test_a_numbered_field_draft_without_a_type_field_still_needs_the_regime(capsys):

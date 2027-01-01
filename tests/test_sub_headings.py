@@ -239,8 +239,16 @@ def test_the_point_rule_reads_the_marks_under_the_sub_headings(tmp_path: Path, a
     assert any(issue.startswith("Field A.12 ") and says in issue for issue in finding.issues), finding.issues
 
 
-def test_the_point_rule_takes_the_answer_under_one_sub_heading(tmp_path: Path):
+def test_the_point_rule_reviews_an_open_sub_heading_beside_an_answer(tmp_path: Path):
     row = f"<p>Identity</p><p>Alex Example</p><p>Business address</p><p>{NOT_FOUND}</p><p>Function</p><p>Director</p>"
+    _, findings = _report(tmp_path, {"A.12": row})
+    finding = findings["ANNEX_I.A.P8"]
+    assert finding.status == "review"
+    assert any("Business address" in issue and "without an answer" in issue for issue in finding.issues)
+
+
+def test_the_point_rule_passes_when_every_required_sub_heading_answers(tmp_path: Path):
+    row = "<p>Identity</p><p>Alex Example</p><p>Business address</p><p>1 Example Street</p><p>Function</p><p>Director</p>"
     _, findings = _report(tmp_path, {"A.12": row})
     assert findings["ANNEX_I.A.P8"].status == "pass"
 
@@ -283,3 +291,12 @@ def test_a_placeholder_beside_not_applicable_leaves_the_field_open(tmp_path: Pat
     for rule_id in ("ANNEX_I.C.P1", "ANNEX_I.C.P2", "ANNEX_I.C.P3"):
         assert (findings[rule_id].status, findings[rule_id].issues) == (bare[rule_id].status, bare[rule_id].issues)
     assert findings["ANNEX_I.C.P2"].status != "pass"
+
+
+def test_a_german_open_sub_heading_goes_to_review(tmp_path: Path):
+    row = "<p>Identität</p><p>Alex Example</p><p>Geschäftsanschrift</p><p>Unbekannt</p><p>Funktion</p><p>Mitglied</p>"
+    path_rows = {"A.1": "Meadow Labs GmbH (fiktiv)", "A.12": row}
+    _, findings = _report(tmp_path, path_rows)
+    finding = findings["ANNEX_I.A.P8"]
+    assert finding.status == "review"
+    assert any("Geschäftsanschrift" in issue or "Business address" in issue for issue in finding.issues)

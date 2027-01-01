@@ -530,12 +530,28 @@ _NUMBER_REASONS = {
 _DURATION = re.compile(r"^\d{1,3}(?:\s*(?:calendar\s+)?days?|\s*(?:kalender)?tag(?:e|en)?)?$", re.I)
 # A flag may be followed by its reason: "False - not operated", "false (no)", "False. DLT is not operated".
 # A second flag in place of the reason ("true, false") answers both ways and does not count.
+# The form column glosses true and false as Yes and No (Ja and Nein); a draft that writes the gloss gives
+# the same value. "No" counts only as the whole answer or with a reason after a separator, so "No
+# information available" stays no flag.
 _FLAG = re.compile(
-    r"^(?:true|false|richtig|falsch)"
+    r"^(?:true|false|richtig|falsch|yes|ja|no|nein)\b"
     r"(?!\s*[-\u2013\u2014:(.,;]\s*(?:true|false|richtig|falsch)\b)"
     r"(?:\s*[-\u2013\u2014:(.,;].*)?$",
     re.I | re.S,
 )
+# The data-type words ESMA's Excel show case prints before an answer, also where they stand in the answer
+# cell rather than in a column of their own ("date 2026-03-02", "boolean true").
+_TYPE_PREFIX = re.compile(
+    r"^(?:boolean(?:\s+(?:true|false))?|textBlock|enumerationSet|enumeration|text|date|id|"
+    r"monetary|decimal|integer|LEI|percent)\s*[:\-]?\s+",
+    re.I,
+)
+
+
+def without_type_prefix(answer: str) -> str:
+    """The answer without a leading data-type word of the show case export, or the answer as it is."""
+    stripped = _TYPE_PREFIX.sub("", answer.strip(), count=1).strip()
+    return stripped or answer
 # A code of 18 to 22 letters and digits with at least one digit: an LEI, or a code meant as one.
 _LEI_LIKE = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z]*\d)[A-Za-z0-9]{18,22}(?![A-Za-z0-9])")
 _LEI = re.compile(r"^[A-Z0-9]{18}[0-9]{2}$")
@@ -664,6 +680,7 @@ def type_issue(field: FieldType, answer: str) -> str | None:
     """Why an answer is not of the field's type, as a reason code, or None. The answer is neither empty nor
     a placeholder nor marked not applicable."""
     kind = field.kind
+    answer = without_type_prefix(answer)
     bare = _bare(answer)
     if kind == DATE:
         return None if is_iso_date(bare) else "date"
@@ -822,7 +839,7 @@ def field_type_issues(
         given = False
         name = _field_name(number, regime, is_de)
         for line in text.split("\n"):
-            answer = strip_name(line, own_names)
+            answer = without_type_prefix(strip_name(line, own_names))
             if _blank(answer) or opens_not_applicable(answer):
                 continue
             reason = type_issue(field, answer)
@@ -941,6 +958,7 @@ def field_flag(number: str, answer: str, regime: WhitepaperType) -> bool | None:
     for line in _own_lines(number, answer, regime):
         if not_known(line):
             continue  # "No information available" is no "No"
+        line = without_type_prefix(line)
         if _is_flag(line, _TRUE) or _is_flag(line, _YES):
             return True
         if _is_flag(line, _FALSE) or _is_flag(line, _NO):
@@ -957,7 +975,7 @@ def field_codes(number: str, answer: str, regime: WhitepaperType) -> set[str]:
     return {
         code
         for line in _own_lines(number, answer, regime)
-        for item in _code_head(line)
+        for item in _code_head(without_type_prefix(line))
         if (code := _code_of(item, allowed))
     }
 
@@ -1290,7 +1308,7 @@ def _plain_format_issue(number: str, answer: str, is_de: bool) -> str | None:
     kind = SUSTAINABILITY_FIELDS[number][2]
     name = _indicator_name(number, is_de)
     if kind == DATE:
-        if is_iso_date(answer):
+        if is_iso_date(without_type_prefix(answer)):
             return None
         return (
             f"Feld {name} enthält kein Datum im Format JJJJ-MM-TT ({{DATEFORMAT}})."
@@ -1511,4 +1529,5 @@ __all__ = [
     "sustainability_issues",
     "type_issue",
     "typed_fields",
+    "without_type_prefix",
 ]

@@ -58,6 +58,7 @@ from micar_linter.template_checks import (
     predefined_text_issues,
     strip_name,
     sustainability_issues,
+    without_type_prefix,
 )
 from micar_linter.template_fields import FIELD_NAMES
 from micar_linter.template_types import NOTIFICATION_DATE_FIELDS, NOTIFICATION_DATE_NAMES
@@ -1572,7 +1573,7 @@ def _notification_date_format_finding(rule: Rule, whitepaper: Whitepaper) -> Fin
         return Finding(rule=rule, status="review", word_count=_count_words(text), issues=(msg,))
     answers, _ = numbered
     number = NOTIFICATION_DATE_FIELDS[whitepaper.type]
-    answer = strip_name(str(answers.get(number, "")), NOTIFICATION_DATE_NAMES)
+    answer = without_type_prefix(strip_name(str(answers.get(number, "")), NOTIFICATION_DATE_NAMES))
     name = number if is_de else f"{number} (Date of notification)"
     tagged = _tagged(whitepaper, answers).get(number)
     if not answer.strip() or is_placeholder(answer):

@@ -92,9 +92,10 @@ def build_parser() -> argparse.ArgumentParser:
         choices=[item.value for item in WhitepaperType],
         help=(
             "Regime of a single PDF, DOCX, Markdown or XHTML draft; it overrides the type a draft declares "
-            "in the type field of the template (F.4 OTHR, B.7 ARTW, B.4 EMTW) and, for a PDF, the template "
-            "table it prints. Required for XHTML white papers in the numbered-field layout that declare no "
-            "type; a JSON draft states its own type."
+            "in the type field of the template (F.4 OTHR, B.7 ARTW, B.4 EMTW, or the name of that type) "
+            "and, for a numbered-field XHTML draft, the Inline XBRL type fact or table entry point, "
+            "and, for a PDF, the template table it prints. Required for XHTML white papers in the "
+            "numbered-field layout that declare no type; a JSON draft states its own type."
         ),
     )
     parser.add_argument(
