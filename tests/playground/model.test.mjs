@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
-import { MAX_BYTES, MAX_XHTML_BYTES, checksLabel, displayCitation, draftFormat, findingScope, inspectableSection, validateDraft, formatDraft, parseDraft, reportIsCurrent, ruleDocHref, sectionSelection, selectFindings } from "../../docs/playground/model.mjs";
+import { MAX_BYTES, MAX_DOCX_BYTES, MAX_XHTML_BYTES, checksLabel, displayCitation, draftFormat, findingScope, inspectableSection, validateDraft, formatDraft, parseDraft, reportIsCurrent, ruleDocHref, sectionSelection, selectFindings } from "../../docs/playground/model.mjs";
 
 const valid = { type: "art", sections: { summary: "A synthetic draft." } };
 const parse = data => parseDraft(JSON.stringify(data));
@@ -48,6 +48,13 @@ test("combines search with status and searches citations, issues and section key
   assert.deepEqual(selectFindings(findings, "review", " human ").map(f => f.rule_id), ["C"]);
   assert.deepEqual(selectFindings(findings, "missing", "reserve"), []);
   assert.deepEqual(selectFindings(findings, "open", "<script>"), []);
+});
+
+test("a Word draft is named by the page, not guessed from the preview text", () => {
+  assert.equal(draftFormat("Plain summary", "docx"), "docx");
+  assert.deepEqual(validateDraft("Plain summary", "docx"), { format: "docx", regime: null });
+  assert.equal(MAX_DOCX_BYTES, 8 * 1024 * 1024);
+  assert.equal(inspectableSection({ rule_id: "COMMON.SUMMARY", section: "summary" }, "docx"), null);
 });
 
 test("edits made during or after a run invalidate exports until the exact text is restored", () => {

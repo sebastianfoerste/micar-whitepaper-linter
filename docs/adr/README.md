@@ -19,7 +19,9 @@
 | [0015](0015-tag-text-consistency.md) | Tagged Inline XBRL facts compared with the answers a reader sees | Accepted (2026-12-15) |
 | [0016](0016-fail-on-severity.md) | A severity threshold for the exit code: `--fail-on` | Accepted (2026-12-23) |
 | [0017](0017-pdf-sections-by-field-number.md) | Read the sections of a PDF by the field numbers it prints | Proposed (built 2026-12-22; three points for the owner) |
-| [0018](0018-notification-lead-time.md) | Notification lead times of Art. 8(5), Art. 12(2) and Art. 51(11) MiCAR | Accepted (2027-01-01) |
+| [0018](0018-browser-docx-import.md) | Browser import of a Word white paper draft | Proposed (built 2027-01-01; two points for the owner) |
+| [0019](0019-word-add-in.md) | A Word add-in that runs the same engine without upload | Proposed (design note only) |
+| [0020](0020-notification-lead-time.md) | Notification lead times of Art. 8(5), Art. 12(2) and Art. 51(11) MiCAR | Accepted (2027-01-01) |
 
 Each record has Status, Context, Options, Decision, Consequences and a non-negotiables check. "Accepted" records describe code in this repository; "Proposed" records describe nothing built yet, except ADR 0005, whose point rules are built for every Annex point that a template field carries, ADR 0016, whose flag is built and awaits the owner's decision, and ADR 0017, whose reader is built and whose open points are the owner's.
 
