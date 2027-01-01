@@ -64,3 +64,40 @@ def test_emt_cites_article_51_11_and_german_messages():
 def test_missing_notification_date_fails_closed():
     missing = finding(draft({"notification_date": "TBD", "offer_or_admission": "Publication date: 2026-04-06."}))
     assert missing.status == "missing"
+
+
+def test_missing_publication_date_goes_to_review():
+    review = finding(draft({"notification_date": "Date of notification: 2026-03-02"}))
+    assert review.status == "review"
+    assert "publication date" in review.issues[0].lower()
+
+
+def test_numbered_fields_of_tables_2_and_4():
+    other = finding(
+        draft(
+            {"notification_date": "Date of notification: 2026-03-02"},
+            numbered_fields={"01": "2026-03-02", "F.10": "2026-04-06"},
+        )
+    )
+    assert other.status == "pass"
+    emt = finding(
+        draft(
+            {"notification_date": "Date of notification: 2026-03-02"},
+            WhitepaperType.EMT,
+            numbered_fields={"I.01": "2026-03-02", "B.9": "2026-04-06"},
+        )
+    )
+    assert emt.status == "pass"
+
+
+def test_publication_before_notification_goes_to_review():
+    review = finding(
+        draft(
+            {
+                "notification_date": "Date of notification: 2026-04-06",
+                "offer_or_admission": "Publication date: 2026-03-02.",
+            }
+        )
+    )
+    assert review.status == "review"
+    assert "earlier" in review.issues[0]
