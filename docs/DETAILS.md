@@ -111,7 +111,7 @@ In the GitHub Action, pass it with `extra-args: --signoff signoff.json`.
 uv run micar-lint whitepaper.xhtml --type other --fail-on major --signoff signoff.json
 ```
 
-`--fail-on` is not in 1.4.0, the release `@v1` points to. Once `@v1` points to a release that has it, pass it in the Action with `extra-args: --fail-on major`; it applies with `strict: 'false'` too.
+`--fail-on` is available from 1.5.0. Pass it in the Action with `extra-args: --fail-on major`; it applies with `strict: 'false'` too.
 
 ## Coverage caveats
 
